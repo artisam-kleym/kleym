@@ -549,7 +549,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         setPairingUri(uri)
         if (phoneBrowser) {
           // Some browsers require another tap after async pairing initialization.
-          // Keep the session pending and show Open Varial if launch is blocked.
+          // Keep the session pending and show Open Varial Wallet if launch is blocked.
           try { window.location.assign(appLink) } catch { /* explicit launch remains available */ }
         }
       }, attempt.signal)
@@ -558,7 +558,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       setConnectedRecipient(address)
     } catch {
       if (attempt.signal.aborted) return
-      setError('The phone wallet could not connect. Select the correct network in Varial, approve the connection, and try again.')
+      setError('The phone wallet could not connect. Select the correct network in Varial Wallet, approve the connection, and try again.')
     } finally {
       if (pairing.current === attempt && !attempt.signal.aborted) {
         pairing.current = null

@@ -13,8 +13,8 @@ beforeEach(() => {
   freighter.getNetwork.mockResolvedValue({ networkPassphrase: 'Test SDF Network ; September 2015' })
   freighter.signTransaction.mockResolvedValue({ signedTxXdr: 'signed-envelope', signerAddress: 'public-account' })
 })
-describe('official Varial API transport', () => {
-  it('leaves the Varial mobile provider to the mobile transport', async () => {
+describe('official Varial Wallet API transport', () => {
+  it('leaves the Varial Wallet mobile provider to the mobile transport', async () => {
     vi.stubGlobal('window', { stellar: { provider: 'freighter', platform: 'mobile' } })
     expect(await new FreighterDesktop().isAvailable()).toBe(false)
     expect(freighter.isConnected).not.toHaveBeenCalled()
@@ -36,7 +36,7 @@ describe('official Varial API transport', () => {
   })
   it('does not call signing or request access when detection fails', async () => {
     freighter.isConnected.mockResolvedValue({ isConnected: false })
-    await expect(new FreighterDesktop().signTransaction('reviewed', { address: 'public-account', networkPassphrase: 'test' })).rejects.toThrow('Open Varial')
+    await expect(new FreighterDesktop().signTransaction('reviewed', { address: 'public-account', networkPassphrase: 'test' })).rejects.toThrow('Open Varial Wallet')
     expect(freighter.signTransaction).not.toHaveBeenCalled()
     expect(freighter.requestAccess).not.toHaveBeenCalled()
   })

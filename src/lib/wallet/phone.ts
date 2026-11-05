@@ -16,7 +16,7 @@ export function subscribePhoneBrowser(onChange: () => void): () => void {
 }
 
 /**
- * Official WalletConnect listing and Varial v1.28.29 source checked 2026-11-05.
+ * Official WalletConnect listing and Varial Wallet v1.28.29 source checked 2026-11-05.
  * The wallet retains the freighterwallet scheme after its rebrand. Its
  * useWalletKitEventsManager decodes its `uri` query and starts pairing.
  * Only this session URI crosses to the wallet, never the private claim URL.
@@ -27,7 +27,7 @@ export const FREIGHTER_APP_LINK = 'freighterwallet://wc-redirect'
 export function openFreighterApp(link: string): void {
   if (link !== FREIGHTER_APP_LINK) {
     const uri = new URL(link).searchParams.get('uri')
-    if (!uri || freighterPairingLink(uri) !== link) throw new Error('Invalid Varial app link.')
+    if (!uri || freighterPairingLink(uri) !== link) throw new Error('Invalid Varial Wallet app link.')
   }
   // A new browsing context avoids navigating the guarded Review document.
   // If Chrome blocks automatic opening, the visible retry link is a user gesture.

@@ -24,13 +24,13 @@ async function adapter(network: Network) {
   const { FreighterDesktop, Networks } = await import('@/lib/wallet/desktop')
   const wallet = new FreighterDesktop()
   const passphrase = network === 'public' ? Networks.PUBLIC : Networks.TESTNET
-  if (!(await wallet.isAvailable())) throw new Error('Open Varial in this desktop browser, unlock it, then try again.')
+  if (!(await wallet.isAvailable())) throw new Error('Open Varial Wallet in this desktop browser, unlock it, then try again.')
   return { wallet, passphrase }
 }
 
 async function checkNetwork(wallet: Awaited<ReturnType<typeof adapter>>['wallet'], passphrase: string, network: Network) {
   if ((await wallet.getNetwork()).networkPassphrase !== passphrase) {
-    throw new Error(`Switch Varial to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}, then try again.`)
+    throw new Error(`Switch Varial Wallet to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}, then try again.`)
   }
 }
 
@@ -53,8 +53,8 @@ export async function signBatch(xdr: string, network: Network, recipientPublicKe
   const { signedTxXdr, signerAddress } = await wallet.signTransaction(xdr, {
     address: recipientPublicKey, networkPassphrase: passphrase,
   })
-  if (!signedTxXdr) throw new Error('Varial did not return a signed transaction.')
-  if (signerAddress && signerAddress !== recipientPublicKey) throw new Error('Varial signed with a different account. Select the recipient account and try again.')
+  if (!signedTxXdr) throw new Error('Varial Wallet did not return a signed transaction.')
+  if (signerAddress && signerAddress !== recipientPublicKey) throw new Error('Varial Wallet signed with a different account. Select the recipient account and try again.')
   return signedTxXdr
 }
 

@@ -1,6 +1,6 @@
 'use client'
 
-/** Campaign wallet routing: embedded Lantern, phone Varial, desktop Varial. */
+/** Campaign wallet routing: embedded Lantern, phone Varial Wallet, desktop Varial Wallet. */
 type Network = 'testnet' | 'public'
 import { connectLantern, lanternParentOrigin, signLantern } from './lantern'
 import { FREIGHTER_APP_LINK, freighterPairingLink, openFreighterApp, phoneBrowserSnapshot } from './phone'
@@ -20,20 +20,20 @@ async function adapter(network: Network) {
   const { FreighterDesktop, Networks } = await import('@/lib/wallet/desktop')
   const wallet = new FreighterDesktop()
   const passphrase = network === 'public' ? Networks.PUBLIC : Networks.TESTNET
-  if (!(await wallet.isAvailable())) throw new Error('Open Varial in this desktop browser, unlock it, then try again.')
+  if (!(await wallet.isAvailable())) throw new Error('Open Varial Wallet in this desktop browser, unlock it, then try again.')
   return { wallet, passphrase }
 }
 
 async function checkNetwork(wallet: Awaited<ReturnType<typeof adapter>>['wallet'], passphrase: string, network: Network) {
   if ((await wallet.getNetwork()).networkPassphrase !== passphrase) {
-    throw new Error(`Switch Varial to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}, then try again.`)
+    throw new Error(`Switch Varial Wallet to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}, then try again.`)
   }
 }
 
 /** Connecting is an explicit access request, never a signature or submission. */
 export async function connectWallet(network: Network, options?: { walletIds?: readonly string[]; reuseSession?: boolean }): Promise<string> {
   if (lanternParentOrigin()) return connectLantern(network)
-  if (options?.walletIds && !options.walletIds.includes('freighter')) throw new Error('No supported wallet matches this connection request. This pilot uses Varial.')
+  if (options?.walletIds && !options.walletIds.includes('freighter')) throw new Error('No supported wallet matches this connection request. This pilot uses Varial Wallet.')
   if (phoneBrowserSnapshot()) {
     if (!/^[a-f0-9]{32}$/i.test(mobileProjectId)) throw new Error('Phone wallet connections are not configured. Open Kleym in Lantern or ask the sender to enable phone connections.')
     if (connecting) throw new Error('Finish or cancel the current phone connection first.')
@@ -70,8 +70,8 @@ export async function signEnvelope(xdr: string, network: Network, senderPublicKe
   const { signedTxXdr, signerAddress } = await wallet.signTransaction(xdr, {
     address: senderPublicKey, networkPassphrase: passphrase,
   })
-  if (!signedTxXdr) throw new Error('Varial did not return a signed transaction.')
-  if (signerAddress && signerAddress !== senderPublicKey) throw new Error('Varial signed with a different account. Select the funding account and try again.')
+  if (!signedTxXdr) throw new Error('Varial Wallet did not return a signed transaction.')
+  if (signerAddress && signerAddress !== senderPublicKey) throw new Error('Varial Wallet signed with a different account. Select the funding account and try again.')
   return signedTxXdr
 }
 

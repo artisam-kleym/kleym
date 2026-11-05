@@ -17,9 +17,9 @@ const render = (props: { walletError?: string; walletConnecting?: boolean } = {}
 
 describe('sender wallet feedback on the asset step', () => {
   it('shows an actionable connection error beside the funding control', () => {
-    const html = render({ walletError: 'Switch Varial to Testnet, then try again.' })
+    const html = render({ walletError: 'Switch Varial Wallet to Testnet, then try again.' })
     expect(html).toContain('role="alert"')
-    expect(html).toContain('Switch Varial to Testnet, then try again.')
+    expect(html).toContain('Switch Varial Wallet to Testnet, then try again.')
   })
   it('makes a pending connection visible and prevents repeat clicks', () => {
     const html = render({ walletConnecting: true })

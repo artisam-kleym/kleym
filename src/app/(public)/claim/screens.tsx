@@ -115,16 +115,16 @@ function MobilePairing({ uri, network, phoneBrowser, onCancel }: { uri: string; 
   const [copyError, setCopyError] = useState(false)
   const appLink = freighterPairingLink(uri)
   return <div className="flex flex-col gap-md">
-    <h2 className="text-headline-sm text-on-surface">Connect Varial on your phone</h2>
-    <p className="text-body-md text-on-surface-variant">Select {network === 'testnet' ? 'Testnet' : 'Mainnet'} in Varial, approve the connection, then return to this tab to review where your funds will go.</p>
+    <h2 className="text-headline-sm text-on-surface">Connect Varial Wallet on your phone</h2>
+    <p className="text-body-md text-on-surface-variant">Select {network === 'testnet' ? 'Testnet' : 'Mainnet'} in Varial Wallet, approve the connection, then return to this tab to review where your funds will go.</p>
     {phoneBrowser && <a href={appLink} rel="noreferrer" data-testid="open-freighter"
       className="inline-flex min-h-11 items-center justify-center rounded-lg bg-action px-4 py-3 font-mono text-label-md font-semibold text-action-on hover:bg-action-hover">
-      Open Varial
+      Open Varial Wallet
     </a>}
-    {phoneBrowser && <p className="text-body-md text-on-surface-variant">If Varial did not open automatically, tap Open Varial.</p>}
+    {phoneBrowser && <p className="text-body-md text-on-surface-variant">If Varial Wallet did not open automatically, tap Open Varial Wallet.</p>}
     <details open={!phoneBrowser} className="text-body-md text-on-surface-variant">
-      <summary className="min-h-11 cursor-pointer py-sm">{phoneBrowser ? 'Varial did not open?' : 'Connect on another device'}</summary>
-      <p className="my-sm">If Varial is not installed, install it first. Otherwise copy the code, open Varial’s QR scanner and paste it there.</p>
+      <summary className="min-h-11 cursor-pointer py-sm">{phoneBrowser ? 'Varial Wallet did not open?' : 'Connect on another device'}</summary>
+      <p className="my-sm">If Varial Wallet is not installed, install it first. Otherwise copy the code, open Varial Wallet’s QR scanner and paste it there.</p>
     <label className="text-label-md" htmlFor="wallet-pairing">Wallet connection code</label>
     <textarea id="wallet-pairing" readOnly value={uri} rows={3} className="w-full break-all rounded-lg border border-outline-variant bg-surface-container-low p-md font-mono text-label-sm" />
     <Button variant="claim" onClick={async () => {
@@ -273,7 +273,7 @@ export function ClaimScreen({
           )}
 
           {connectedRecipient && (phoneBrowser || lanternWallet) && <p role="status" className="text-center text-body-md text-on-surface" data-testid="phone-connected">
-            {lanternWallet ? 'Lantern' : 'Varial'} connected. Your funds have not been claimed yet. Review the destination below, then tap Claim. {lanternWallet ? 'If approval is needed, review it inside Lantern.' : 'If approval is needed, Varial will open again.'}
+            {lanternWallet ? 'Lantern' : 'Varial Wallet'} connected. Your funds have not been claimed yet. Review the destination below, then tap Claim. {lanternWallet ? 'If approval is needed, review it inside Lantern.' : 'If approval is needed, Varial Wallet will open again.'}
           </p>}
           {connectedRecipient && <p className="break-all text-center font-mono text-label-sm text-on-surface-variant">Destination: {connectedRecipient}</p>}
           {(connectedRecipient || !usePhoneFreighter) && <Button
@@ -284,10 +284,10 @@ export function ClaimScreen({
             // Not while a price is still being fetched: the button commits to what is shown.
             disabled={quote?.status === 'loading'}
           >
-            {connectedRecipient ? `Claim ${link?.amount ?? ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial'}
+            {connectedRecipient ? `Claim ${link?.amount ?? ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
           </Button>}
           {connectedRecipient && <Button variant="secondary" onClick={usePhoneFreighter ? onConnectMobile : onConnect}>Change wallet</Button>}
-          {usePhoneFreighter && !connectedRecipient && <Button variant="claim" onClick={onConnectMobile} disabled={!onConnectMobile} data-testid="claim-connect-mobile">Connect Varial on phone</Button>}
+          {usePhoneFreighter && !connectedRecipient && <Button variant="claim" onClick={onConnectMobile} disabled={!onConnectMobile} data-testid="claim-connect-mobile">Connect Varial Wallet on phone</Button>}
           {usePhoneFreighter && !onConnectMobile && !connectedRecipient && <p role="alert" className="text-body-md text-error">Phone wallet connections are unavailable here. Ask the sender to check Kleym’s phone connection setup.</p>}
 
           {link?.exchangeDeposit && onDeposit && (
@@ -359,14 +359,14 @@ export function ClaimScreen({
 
     case 'awaiting_signature':
       if (usePhoneFreighter && mobileApprovalPending) return <div className="flex flex-col gap-md">
-        <Waiting heading="Approve your claim in Varial" detail="Review and approve the transaction in Varial, then return to this tab for confirmation." />
+        <Waiting heading="Approve your claim in Varial Wallet" detail="Review and approve the transaction in Varial Wallet, then return to this tab for confirmation." />
         <a href={FREIGHTER_APP_LINK} rel="noreferrer" data-testid="open-freighter-approval"
           className="inline-flex min-h-11 items-center justify-center rounded-lg bg-action px-4 py-3 font-mono text-label-md font-semibold text-action-on hover:bg-action-hover">
-          Open Varial to approve
+          Open Varial Wallet to approve
         </a>
         <p className="text-body-md text-on-surface-variant">Keep this tab open. This button reopens your wallet; it does not send another claim request.</p>
       </div>
-      return <Waiting heading={lanternWallet ? 'Approve your claim in Lantern' : 'Confirm in Varial'} detail="Review the destination and amount before approving. Kleym will check the ledger after submission." />
+      return <Waiting heading={lanternWallet ? 'Approve your claim in Lantern' : 'Confirm in Varial Wallet'} detail="Review the destination and amount before approving. Kleym will check the ledger after submission." />
 
     case 'submitting':
       return <Waiting heading="Sending to Stellar" />
