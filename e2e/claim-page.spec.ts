@@ -27,9 +27,11 @@ function record(page: Page): Request[] {
 }
 
 /** Resolve, stubbed, so these tests need no database state. */
-async function stubResolve(page: Page, body: Record<string, unknown>) {
+async function stubResolve(page: Page, body: Record<string, unknown>, serverSeconds?: number) {
   await page.route('**/api/claims/resolve*', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }),
+    route.fulfill({ status: 200, contentType: 'application/json',
+      headers: { 'x-kleym-server-time': String(serverSeconds ?? Math.floor(Date.now() / 1000)), 'cache-control': 'no-store' },
+      body: JSON.stringify(body) }),
   )
 }
 
@@ -178,16 +180,20 @@ test.describe('deliberate claim commitment', () => {
     await expect(page.getByTestId('claim-connect')).toHaveText('Connect Varial')
   })
 
-  test('claim preparation carries a holder signature bound to its reviewed destination', async ({ page }) => {
+  for (const deviceAheadSeconds of [0, 44]) test(`claim proof binds destination with device ${deviceAheadSeconds}s ahead`, async ({ page }) => {
     const address = Keypair.random().publicKey()
+    const serverSeconds = Math.floor(Date.now() / 1000) - deviceAheadSeconds
     await stubWallet(page, address)
-    await stubResolve(page, CLAIMABLE)
+    await stubResolve(page, CLAIMABLE, serverSeconds)
     await page.route('**/api/claims/prepare/materialise', (route) => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ alreadyExists: true, xdr: null, operations: 0 }) }))
     let verified = false
     await page.route('**/api/claims/prepare/claim', (route) => {
       const request = route.request(), input = request.postDataJSON(), headers = request.headers()
       expect(input.recipientPublicKey).toBe(address)
+      const expires = Number(headers['x-kleym-proof-expires'])
+      expect(expires).toBeGreaterThanOrEqual(serverSeconds + 90)
+      expect(expires).toBeLessThanOrEqual(serverSeconds + 120)
       const message = prepareProofMessage(new URL(request.url()).origin, 'testnet', 'claim', Number(headers['x-kleym-proof-expires']), input)
       verified = Keypair.fromPublicKey(PUBLIC_KEY).verify(Buffer.from(message), Buffer.from(headers['x-kleym-link-proof'], 'base64'))
       expect(verified).toBe(true)

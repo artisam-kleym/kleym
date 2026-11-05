@@ -10,7 +10,7 @@ for(const platform of ['desktop','android'] as const){
     const secret=Keypair.random().secret(),requests:string[]=[],posts:string[]=[];let reads=0
     page.on('request',request=>{requests.push(request.url()+' '+(request.postData()??''));if(request.method()==='POST')posts.push(new URL(request.url()).pathname)})
     await page.route('**/api/claims/resolve*',route=>{
-     if(++reads>1)return route.fulfill({json:claimable})
+     if(++reads>1)return route.fulfill({json:claimable,headers:{'x-kleym-server-time':String(Math.floor(Date.now()/1000)),'cache-control':'no-store'}})
      if(failure==='offline')return route.abort('internetdisconnected')
      if(failure==='malformed-json')return route.fulfill({contentType:'application/json',body:'not-json'})
      return route.fulfill({status:Number(failure),json:{status:Number(failure)}})

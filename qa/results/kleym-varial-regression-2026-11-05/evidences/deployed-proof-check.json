@@ -1,0 +1,33 @@
+{
+  "checkedAt": "2026-11-05T13:57:26.971Z",
+  "origin": "https://kleym-testnet.up.railway.app",
+  "serverClockHeader": true,
+  "noStore": true,
+  "results": [
+    {
+      "scenario": "server-clock-valid",
+      "status": 404,
+      "expected": 404,
+      "passed": true
+    },
+    {
+      "scenario": "wrong-signature",
+      "status": 409,
+      "expected": 409,
+      "passed": true
+    },
+    {
+      "scenario": "expired",
+      "status": 409,
+      "expected": 409,
+      "passed": true
+    },
+    {
+      "scenario": "excessive-lifetime",
+      "status": 409,
+      "expected": 409,
+      "passed": true
+    }
+  ],
+  "scope": "Disposable unrelated unfunded keys; no claim URLs, no transaction submission, no asset movement. Real owner wallet claim still needs retest."
+}
