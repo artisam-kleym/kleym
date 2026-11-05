@@ -21,6 +21,13 @@ export const dynamic = 'force-dynamic'
 
 const PUBLIC_KEY = /^G[A-Z2-7]{55}$/
 
+function resolved(body: unknown): Response {
+  // Public clock only, identical for every lookup outcome. The proof verifier
+  // uses this same runtime clock; device clocks need not be synchronised.
+  return Response.json(body, { headers: { 'cache-control': 'no-store',
+    'x-kleym-server-time': String(Math.floor(Date.now() / 1000)) } })
+}
+
 export async function GET(request: Request) {
   const ip = clientIp(request)
   const limit = await rateLimit(`claims:resolve:${ip}`, RESOLVE_LIMIT.limit, RESOLVE_LIMIT.windowSeconds)
@@ -39,7 +46,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    return Response.json(await resolveLink(pk), { headers: { 'cache-control': 'no-store' } })
+    return resolved(await resolveLink(pk))
   } catch (error) {
     // Never the key, and never the request. AGENT.md §4.5 forbids logging
     // request bodies on claim routes; the key identifies the link, so it is
@@ -51,6 +58,6 @@ export async function GET(request: Request) {
      * differential response by another name: it would tell an enumerator that
      * this key hit a code path an unknown key does not.
      */
-    return Response.json(unavailableLink(), { headers: { 'cache-control': 'no-store' } })
+    return resolved(unavailableLink())
   }
 }

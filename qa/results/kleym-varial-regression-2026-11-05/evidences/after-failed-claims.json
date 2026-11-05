@@ -1,0 +1,26 @@
+{
+  "checkedAt": "2026-11-05T13:38:59.6286471Z",
+  "campaignId": "cmw3ket4c00020dn1t1ztg8cu",
+  "balancesStillPresent": [
+    {
+      "id": "0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9",
+      "amount": "1.0000000",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "lastModifiedLedger": 5572140
+    },
+    {
+      "id": "00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597",
+      "amount": "1.0000000",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "lastModifiedLedger": 5572140
+    },
+    {
+      "id": "000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e",
+      "amount": "1.0000000",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "lastModifiedLedger": 5572140
+    }
+  ],
+  "totalUsdc": 3.0,
+  "conclusion": "All three original claimable balances remain present. No principal from these balances has been claimed."
+}
