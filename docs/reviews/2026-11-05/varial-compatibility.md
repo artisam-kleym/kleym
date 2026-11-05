@@ -13,7 +13,8 @@ changes must be distinguished from this hosted baseline until deployment is veri
 - Official repository remains https://github.com/stellar/freighter. Its SDK package
   is now named `@stellar/varial-sdk` 7.0.0; the inspected connection/access/signing
   functions retain their existing request and response shapes. This is source
-  compatibility evidence, not proof of a completed wallet approval.
+  compatibility evidence. The owner subsequently confirmed that connection works
+  after switching Varial to Testnet; fresh transaction signing remains unverified.
 - Android v1.28.29 was installed from Google Play in `kleym-qa-api36`.
   Package remains `org.stellar.freighterwallet`, build code 1793219158. The package
   manager resolves `freighterwallet://wc-redirect` to its MainActivity.
@@ -40,6 +41,13 @@ upcoming in the announcement is not assumed to have shipped.
 4. `minimatch` 10.2.6 is flagged Moderate by GHSA-g3hv-75wg-m249. The owner approved
    the focused 11.0.1 override for tooling. Lint and typecheck pass; the audit gate
    remains enabled without ignores or severity reductions.
+5. Funding setup caught connection errors in `wizard.error` but rendered that
+   error only in Review. After wallet recovery the owner approved a connection
+   without a populated funding address; switching Varial to Testnet resolved it.
+   Display the error beside Funding account, show pending connection state and
+   prevent repeated clicks. Two focused tests failed before the change; all
+   three feedback tests and 100 wallet boundary tests pass afterward. Hosted
+   confirmation of the changed feedback still awaits deployment.
 
 ## Evidence and limits
 
@@ -51,10 +59,14 @@ funding/claim/reclaim proof.
 
 Local Docker could not expose its Linux engine, so isolated database and browser
 harnesses must be qualified in CI rather than pointed at the live campaign
-database. Do not seed or reset the team's live database for testing.
+database. Do not seed or reset the team's live database for testing. CI run
+42030306638 could not start because of the repository owner's billing/spending
+limit, as stated in the actual GitHub run annotation. It has no jobs or failing
+test output. Do not treat its empty check rollup as a passing CI gate or change
+the owner's billing settings. The draft PR must not merge on that basis.
 
 The desktop connection request was retried after the user reported no prompt.
-Final connection, network/account switching, real wallet signing and Android
+Connection on Testnet is now owner-confirmed; network/account switching, real wallet signing and Android
 setup/approval outcomes must be recorded from actual results, not assumed from
 the preserved extension ID or a package installation. No private phrase, key,
 claim URL, OTP or current session credential belongs in the evidence package.

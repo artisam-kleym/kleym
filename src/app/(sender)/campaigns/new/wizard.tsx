@@ -56,6 +56,8 @@ export function CampaignWizard(config: WizardConfig) {
   const stepUp = useStepUp()
   const registeredCampaign = useRef<string | null>(null)
   const signingInProgress = useRef(false)
+  const connectionInProgress = useRef(false)
+  const [walletConnecting, setWalletConnecting] = useState(false)
 
   // A public app-opening link restarts in another document; it cannot move keys.
   useEffect(() => {
@@ -496,9 +498,16 @@ export function CampaignWizard(config: WizardConfig) {
             stellar={config.stellar}
             draft={draft}
             onChange={patch}
+            walletError={wizard.error}
+            walletConnecting={walletConnecting}
             onConnect={reissue || template ? undefined : async () => {
+              if (connectionInProgress.current) return
+              connectionInProgress.current = true
+              setWalletConnecting(true)
+              wizard.setError(null)
               try { patch({ senderPublicKey: await connectWallet(draft.network) }); wizard.setError(null) }
               catch (error) { wizard.setError(await walletErrorMessage(error)) }
+              finally { connectionInProgress.current = false; setWalletConnecting(false) }
             }}
             balances={balances}
             accountExists={accountExists}

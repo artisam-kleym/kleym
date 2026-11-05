@@ -23,6 +23,8 @@ export function AssetStep({
   draft,
   onChange,
   onConnect,
+  walletError = null,
+  walletConnecting = false,
   balances,
   accountExists,
   checking,
@@ -39,6 +41,8 @@ export function AssetStep({
   lookupFailed?: boolean
   onRetryBalance?: () => void
   onConnect?: () => void
+  walletError?: string | null
+  walletConnecting?: boolean
   draft: { network: 'testnet' | 'public'; senderPublicKey: string; assetCode: string; assetIssuer: string; amountPerLink: string; name: string }
   onChange: (patch: Partial<typeof draft>) => void
   balances: { assetCode: string; assetIssuer: string | null; balance: string }[]
@@ -98,7 +102,8 @@ export function AssetStep({
           autoComplete="off"
           required
         />
-        {onConnect && <Button variant="secondary" onClick={onConnect} data-testid="sender-connect-wallet">{inLantern ? 'Connect Lantern' : phoneBrowser ? 'Connect Varial on phone' : 'Connect Varial'}</Button>}
+        {onConnect && <Button variant="secondary" onClick={onConnect} disabled={walletConnecting} aria-busy={walletConnecting} data-testid="sender-connect-wallet">{walletConnecting ? 'Connecting wallet…' : inLantern ? 'Connect Lantern' : phoneBrowser ? 'Connect Varial on phone' : 'Connect Varial'}</Button>}
+        {walletError && <p role="alert" data-testid="sender-wallet-error" className="text-body-md text-error">{walletError}</p>}
         <p className="text-body-md text-on-surface-variant" data-testid="funding-address-guidance">Connect to use your wallet address, or enter it above to check its balance. Funding and reclaim still need approval from that account&apos;s wallet.</p>
         {lookupFailed && onRetryBalance && <Button variant="secondary" onClick={onRetryBalance}>Retry balance check</Button>}
 
