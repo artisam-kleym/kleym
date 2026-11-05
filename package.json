@@ -143,7 +143,8 @@
       "sharp": ">=0.35.5 <0.36",
       "@next/eslint-plugin-next>fast-glob": "npm:tinyglobby@^0.2.17",
       "vite": "8.2.4",
-      "follow-redirects": ">=1.16.1 <2"
+      "follow-redirects": ">=1.16.2 <2",
+      "minimatch@10": ">=11.0.1 <12"
     },
     "overridesReason": {
       "deepmerge-ts": "GHSA-ggr8-5vv4-36mx (high, stack exhaustion) via prisma > @prisma/config, which still pins 7.1.5. Remove when Prisma ships a fixed release. See README.",
@@ -162,7 +163,8 @@
       "sharp": "GHSA-wq5f-xc86-pv6w via Next image processing; patch within 0.35.",
       "@next/eslint-plugin-next>fast-glob": "braces GHSA-vfj7-8cjw-p6xm has no patched release. Next uses only globSync(pattern, { onlyDirectories: true }); tinyglobby provides that API without braces. Scoped compatibility is tested; remove when upstream replaces fast-glob.",
       "vite": "October 2026 file access/editor injection advisories in test tooling; pin the patched 8.2.4 release for the Vitest 4 toolchain.",
-      "follow-redirects": "GHSA-q3jh-wrc6-jgq8 and GHSA-8r9p-f939-6h3c cross-origin credential stripping bypasses; patched in 1.16.1, same major."
+      "follow-redirects": "GHSA-mrwp-f3q8-3g9p cross-realm sensitive-header handling, plus earlier cross-origin credential stripping advisories; patched in 1.16.2, same major. The audit finding is not proof of exploitability through Kleym's Axios path.",
+      "minimatch@10": "GHSA-g3hv-75wg-m249 globparts amplification in ESLint/TypeScript tooling. Fixed only in 11.0.1; owner approved the focused major override on 2026-11-05. Verify lint, types, test discovery and build compatibility; remove when upstream adopts the patched major."
     },
     "patchedDependencies": {
       "@next/eslint-plugin-next@16.4.3": "patches/@next__eslint-plugin-next@16.4.3.patch"

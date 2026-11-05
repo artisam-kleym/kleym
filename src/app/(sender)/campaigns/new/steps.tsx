@@ -98,7 +98,7 @@ export function AssetStep({
           autoComplete="off"
           required
         />
-        {onConnect && <Button variant="secondary" onClick={onConnect} data-testid="sender-connect-wallet">{inLantern ? 'Connect Lantern' : phoneBrowser ? 'Connect Freighter on phone' : 'Connect Freighter'}</Button>}
+        {onConnect && <Button variant="secondary" onClick={onConnect} data-testid="sender-connect-wallet">{inLantern ? 'Connect Lantern' : phoneBrowser ? 'Connect Varial on phone' : 'Connect Varial'}</Button>}
         <p className="text-body-md text-on-surface-variant" data-testid="funding-address-guidance">Connect to use your wallet address, or enter it above to check its balance. Funding and reclaim still need approval from that account&apos;s wallet.</p>
         {lookupFailed && onRetryBalance && <Button variant="secondary" onClick={onRetryBalance}>Retry balance check</Button>}
 

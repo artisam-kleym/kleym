@@ -1,10 +1,10 @@
 'use client'
 
-/** Desktop-only Freighter adapter. Mobile WalletConnect and Lantern remain separate transports. */
+/** Desktop-only Varial adapter. Mobile WalletConnect and Lantern remain separate transports. */
 import { Networks } from '@stellar/stellar-sdk'
 export { Networks }
 
-const missing = () => new Error('Open Freighter in this desktop browser, unlock it, then try again.')
+const missing = () => new Error('Open Varial in this desktop browser, unlock it, then try again.')
 const api = () => import('@stellar/freighter-api')
 
 export class FreighterDesktop {
@@ -28,7 +28,7 @@ export class FreighterDesktop {
     }
     const result = await freighter.getAddress()
     if (result.error) throw result.error
-    if (!result.address) throw new Error('Freighter did not return an address. Connect your wallet and try again.')
+    if (!result.address) throw new Error('Varial did not return an address. Connect your wallet and try again.')
     return { address: result.address }
   }
   async getNetwork() {

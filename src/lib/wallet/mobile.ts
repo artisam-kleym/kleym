@@ -27,7 +27,7 @@ export function sessionAddress(session: Session, network: Network): string {
   const prefix = `${chain(network)}:`
   const accounts = namespace?.accounts.filter((account) => account.startsWith(prefix)) ?? []
   if (session.expiry <= Math.floor(Date.now() / 1000) || !namespace?.methods.includes('stellar_signXDR') || accounts.length !== 1) {
-    throw new Error(`Connect one Freighter account on ${network === 'testnet' ? 'Testnet' : 'Mainnet'} with transaction signing enabled.`)
+    throw new Error(`Connect one Varial account on ${network === 'testnet' ? 'Testnet' : 'Mainnet'} with transaction signing enabled.`)
   }
   const address = accounts[0].slice(prefix.length)
   if (!StrKey.isValidEd25519PublicKey(address)) throw new Error('The wallet returned an invalid account.')
@@ -161,6 +161,6 @@ export async function signMobile(xdr: string, network: Network, address: string,
     if (onRequestSent) current.client.off('session_request_sent', onSent)
   }
   if (active !== current || mobileAddress(network) !== address) throw new Error('The wallet session changed. Reconnect before claiming.')
-  if (!result?.signedXDR) throw new Error('Freighter did not return a signed transaction.')
+  if (!result?.signedXDR) throw new Error('Varial did not return a signed transaction.')
   return verifyMobileSignature(xdr, result.signedXDR, network, address)
 }
