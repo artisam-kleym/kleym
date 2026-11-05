@@ -1,0 +1,70 @@
+{
+  "commit": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "results": [
+    {
+      "case": "reject-invalid-amount-with-valid-funded-sender",
+      "input": "-1",
+      "continueEnabled": false
+    },
+    {
+      "case": "reject-invalid-amount-with-valid-funded-sender",
+      "input": "0",
+      "continueEnabled": false
+    },
+    {
+      "case": "reject-invalid-amount-with-valid-funded-sender",
+      "input": "1.00000001",
+      "continueEnabled": false
+    },
+    {
+      "case": "reject-invalid-amount-with-valid-funded-sender",
+      "input": "922337203685.4775808",
+      "continueEnabled": false
+    },
+    {
+      "case": "valid-manual-sender-and-amount",
+      "continueEnabled": true
+    },
+    {
+      "case": "reject-invalid-count",
+      "input": "0",
+      "continueEnabled": false
+    },
+    {
+      "case": "reject-invalid-count",
+      "input": "10001",
+      "continueEnabled": false
+    },
+    {
+      "case": "reject-negative-individual-prize",
+      "continueEnabled": false
+    },
+    {
+      "case": "three-link-custom-prize-review",
+      "values": [
+        {
+          "label": "Links",
+          "value": "3"
+        },
+        {
+          "label": "Signatures",
+          "value": "1"
+        },
+        {
+          "label": "Total to send",
+          "value": "6"
+        },
+        {
+          "label": "Kleym reserve locked",
+          "value": "3 XLM"
+        },
+        {
+          "label": "Kleym fee bid",
+          "value": "0.0005 XLM"
+        }
+      ],
+      "generateDisabled": true
+    }
+  ],
+  "screenshotNote": "Full-page Review capture timed out; DOM values were independently recorded before any keys were generated."
+}

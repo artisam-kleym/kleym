@@ -1,0 +1,30 @@
+{
+  "desktop": {
+    "product": "Varial Wallet",
+    "version": "5.51.0",
+    "extensionId": "bcacfldlkkdogcmkkibnjlakofdplcbk",
+    "proof": "Installed Brave extension manifest, official Chrome marketplace"
+  },
+  "android": {
+    "avd": "kleym-qa-api36",
+    "package": "org.stellar.freighterwallet",
+    "version": "1.28.29",
+    "buildCode": 1793219158,
+    "source": "Official Google Play",
+    "schemeResolution": "freighterwallet://wc-redirect -> org.stellar.freighterwallet/.MainActivity",
+    "chromeVersion": "134.0.6998.135",
+    "limitation": "Browser image is old; current-browser and wallet approvals remain unqualified."
+  },
+  "owner_report": {
+    "testnetConnection": "Passed after selecting Testnet in Varial",
+    "publicAddressCaptured": false,
+    "signing": "Not Run",
+    "actualFinancialWritesByAgent": 0
+  },
+  "networkMismatchFeedback": {
+    "source": "wizard.tsx caught error but only passed it to ExportStep",
+    "before": "2 failed / 1 passed focused feedback tests",
+    "after": "3 feedback and 100 wallet tests passed",
+    "hostedFixRetested": false
+  }
+}

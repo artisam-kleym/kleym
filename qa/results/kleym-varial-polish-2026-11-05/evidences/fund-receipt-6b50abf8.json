@@ -1,0 +1,360 @@
+{
+  "checkedAt": "2026-11-05T13:20:33.067Z",
+  "stage": "fund",
+  "network": "testnet",
+  "hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+  "ledger": 5572140,
+  "successful": true,
+  "source": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+  "feeChargedStroops": "500",
+  "operationTypes": [
+    "beginSponsoringFutureReserves",
+    "createClaimableBalance",
+    "createClaimableBalance",
+    "createClaimableBalance",
+    "endSponsoringFutureReserves"
+  ],
+  "publicOperations": [
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745729"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745729/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23932159068745729"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23932159068745729"
+        }
+      },
+      "id": "23932159068745729",
+      "paging_token": "23932159068745729",
+      "transaction_successful": true,
+      "source_account": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "type": "begin_sponsoring_future_reserves",
+      "type_i": 16,
+      "created_at": "2026-11-05T13:12:20Z",
+      "transaction_hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+      "sponsored_id": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745730"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745730/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23932159068745730"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23932159068745730"
+        }
+      },
+      "id": "23932159068745730",
+      "paging_token": "23932159068745730",
+      "transaction_successful": true,
+      "source_account": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+      "type": "create_claimable_balance",
+      "type_i": 14,
+      "created_at": "2026-11-05T13:12:20Z",
+      "transaction_hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "claimants": [
+        {
+          "destination": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745731"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745731/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23932159068745731"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23932159068745731"
+        }
+      },
+      "id": "23932159068745731",
+      "paging_token": "23932159068745731",
+      "transaction_successful": true,
+      "source_account": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+      "type": "create_claimable_balance",
+      "type_i": 14,
+      "created_at": "2026-11-05T13:12:20Z",
+      "transaction_hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "claimants": [
+        {
+          "destination": "GD5S46EKWSF7QIOFOE676XDBOO642MEHAYRO4UYTNPCKAI2NR5YRGVV7",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745732"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745732/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23932159068745732"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23932159068745732"
+        }
+      },
+      "id": "23932159068745732",
+      "paging_token": "23932159068745732",
+      "transaction_successful": true,
+      "source_account": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+      "type": "create_claimable_balance",
+      "type_i": 14,
+      "created_at": "2026-11-05T13:12:20Z",
+      "transaction_hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "claimants": [
+        {
+          "destination": "GDLVAPYI3TP7P7JYLMJ3THNLAWRZHQ7HWZBV7HUFQUIBTFAXH5R6PEJI",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745733"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23932159068745733/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23932159068745733"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23932159068745733"
+        }
+      },
+      "id": "23932159068745733",
+      "paging_token": "23932159068745733",
+      "transaction_successful": true,
+      "source_account": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+      "type": "end_sponsoring_future_reserves",
+      "type_i": 17,
+      "created_at": "2026-11-05T13:12:20Z",
+      "transaction_hash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+      "begin_sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK"
+    }
+  ],
+  "sourceSignatureVerified": true,
+  "writes": 0,
+  "limitation": "Ledger proof; device and reviewed-wallet intent need owner evidence. No whole-release or Mainnet approval.",
+  "balanceIds": [
+    "0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9",
+    "00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597",
+    "000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e"
+  ],
+  "senderSignatureVerified": true,
+  "createdPrincipal": "3.0000000",
+  "balancesCurrentlyPresent": [
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9"
+        },
+        "transactions": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9/transactions{?cursor,limit,order}",
+          "templated": true
+        },
+        "operations": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9/operations{?cursor,limit,order}",
+          "templated": true
+        }
+      },
+      "id": "0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "last_modified_ledger": 5572140,
+      "last_modified_time": "2026-11-05T13:12:20Z",
+      "claimants": [
+        {
+          "destination": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ],
+      "flags": {
+        "clawback_enabled": false
+      },
+      "paging_token": "5572140-0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597"
+        },
+        "transactions": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597/transactions{?cursor,limit,order}",
+          "templated": true
+        },
+        "operations": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597/operations{?cursor,limit,order}",
+          "templated": true
+        }
+      },
+      "id": "00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "last_modified_ledger": 5572140,
+      "last_modified_time": "2026-11-05T13:12:20Z",
+      "claimants": [
+        {
+          "destination": "GD5S46EKWSF7QIOFOE676XDBOO642MEHAYRO4UYTNPCKAI2NR5YRGVV7",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ],
+      "flags": {
+        "clawback_enabled": false
+      },
+      "paging_token": "5572140-00000000836d59809ce86e3260cb1bfecaf53e6dd5e5e5e7a9faa16ad3f123880e7c7597"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e"
+        },
+        "transactions": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e/transactions{?cursor,limit,order}",
+          "templated": true
+        },
+        "operations": {
+          "href": "https://horizon-testnet.stellar.org/claimable_balances/000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e/operations{?cursor,limit,order}",
+          "templated": true
+        }
+      },
+      "id": "000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e",
+      "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "amount": "1.0000000",
+      "sponsor": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+      "last_modified_ledger": 5572140,
+      "last_modified_time": "2026-11-05T13:12:20Z",
+      "claimants": [
+        {
+          "destination": "GDLVAPYI3TP7P7JYLMJ3THNLAWRZHQ7HWZBV7HUFQUIBTFAXH5R6PEJI",
+          "predicate": {
+            "abs_before": "2026-11-05T21:30:00Z",
+            "abs_before_epoch": "1793914200"
+          }
+        },
+        {
+          "destination": "GBV6O3M2T6MEAC452TFCRJIQ7OUDD3GUZR3VXTVSME6WLQDXGFOQQY5A",
+          "predicate": {
+            "not": {
+              "abs_before": "2026-11-05T21:30:00Z",
+              "abs_before_epoch": "1793914200"
+            }
+          }
+        }
+      ],
+      "flags": {
+        "clawback_enabled": false
+      },
+      "paging_token": "5572140-000000002ff587ad4e390f492e968d3ad9836c9de6251d7810ed33057350d859b184235e"
+    }
+  ]
+}

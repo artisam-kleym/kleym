@@ -1,0 +1,212 @@
+{
+  "candidate": "e94405a",
+  "observations": [
+    {
+      "route": "/dashboard",
+      "width": 1440,
+      "appError": false,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/campaigns",
+      "width": 1440,
+      "appError": false,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/templates",
+      "width": 1440,
+      "appError": false,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/approvals",
+      "width": 1440,
+      "appError": false,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/history",
+      "width": 1440,
+      "appError": false,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/settings",
+      "width": 1440,
+      "appError": false,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 45.33333587646485,
+          "width": 760
+        },
+        {
+          "height": 45.33333587646485,
+          "width": 760
+        },
+        {
+          "height": 45.33333587646485,
+          "width": 372
+        }
+      ]
+    },
+    {
+      "route": "/admin",
+      "width": 1440,
+      "appError": false,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/dashboard",
+      "width": 393,
+      "appError": false,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/campaigns",
+      "width": 393,
+      "appError": false,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/templates",
+      "width": 393,
+      "appError": false,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/approvals",
+      "width": 393,
+      "appError": false,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/history",
+      "width": 393,
+      "appError": false,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/settings",
+      "width": 393,
+      "appError": false,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 49.33333587646485,
+          "width": 320.66668701171875
+        },
+        {
+          "height": 49.33333587646485,
+          "width": 320.66668701171875
+        },
+        {
+          "height": 49.33333587646485,
+          "width": 320.66668701171875
+        }
+      ]
+    },
+    {
+      "route": "/admin",
+      "width": 393,
+      "appError": false,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/dashboard",
+      "width": 320,
+      "appError": false,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/campaigns",
+      "width": 320,
+      "appError": false,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/templates",
+      "width": 320,
+      "appError": false,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/approvals",
+      "width": 320,
+      "appError": false,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/history",
+      "width": 320,
+      "appError": false,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": []
+    },
+    {
+      "route": "/settings",
+      "width": 320,
+      "appError": false,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 49.33333587646485,
+          "width": 247.33334350585935
+        },
+        {
+          "height": 49.33333587646485,
+          "width": 247.33334350585935
+        },
+        {
+          "height": 49.33333587646485,
+          "width": 247.33334350585935
+        }
+      ]
+    },
+    {
+      "route": "/admin",
+      "width": 320,
+      "appError": false,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": []
+    }
+  ]
+}

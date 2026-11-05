@@ -1,0 +1,18 @@
+{
+  "checkedAt": "2026-11-05T12:42:19.777Z",
+  "network": "testnet",
+  "asset": {
+    "assetCode": "USDC",
+    "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
+  },
+  "provider": "https://horizon-testnet.stellar.org",
+  "providerPassphraseVerified": true,
+  "issuerAccountExists": true,
+  "ledger": 5571770,
+  "closedAt": "2026-11-05T12:41:30Z",
+  "protocolVersion": 30,
+  "baseFeeStroops": "100",
+  "baseReserveStroops": "5000000",
+  "writes": 0,
+  "qualification": "Identity and public ledger read only. No wallet, funding, claim, reclaim or release qualification."
+}

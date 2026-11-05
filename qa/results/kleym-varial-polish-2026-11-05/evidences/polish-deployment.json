@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-11-05T14:34:48.5126836Z",
+  "candidate": "e94405a9c76a4fc237e012d74ad45989c143ebe2",
+  "project": "57849f8f-8c9f-4565-8b88-6faf9ce085dd",
+  "webDeployment": "e7c5bd16-fa26-4c5d-b3c1-600e3f7c5a8f",
+  "webSourceDigest": "af2a1f031405969810571c6f3b2151a5f3dbbdf9e89370816e5c3b86c83953f6",
+  "homeDeployment": "1e641432-6043-434c-be9b-ae21dfbeb266",
+  "homeSourceDigest": "27e32fa2d7ff1e58f9a557f619f9d6cfb5f3525cdd4453b120d414a69d6edcf1",
+  "webStatus": "SUCCESS",
+  "homeStatus": "SUCCESS",
+  "workerSource": "2f4adae, unchanged worker logic",
+  "network": "testnet",
+  "mainnetEnabled": false,
+  "ci": "Unavailable; owner-approved Testnet release exception continues. PR unmerged."
+}

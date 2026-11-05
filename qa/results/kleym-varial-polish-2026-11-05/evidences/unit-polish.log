@@ -1,0 +1,30 @@
+
+> kleym@ test [repository]
+> vitest run
+
+
+ RUN  v4.1.12 [repository]
+
+{"level":30,"time":1793888080102,"pid":31836,"hostname":"Adealix","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793888080117,"pid":31836,"hostname":"Adealix","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793888080122,"pid":31836,"hostname":"Adealix","created":0,"checked":2,"priced":1,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793888083514,"pid":5568,"hostname":"Adealix","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793888083531,"pid":5568,"hostname":"Adealix","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793888083535,"pid":5568,"hostname":"Adealix","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":50,"time":1790676000000,"pid":32524,"hostname":"Adealix","templateId":"template","campaignId":"campaign","reason":"audit unavailable","msg":"prepared run audit could not be recorded"}
+{"level":30,"time":1790676000000,"pid":32524,"hostname":"Adealix","templateId":"template","campaignId":"campaign","kind":"SCHEDULED","linkCount":1,"msg":"template run prepared"}
+{"level":30,"time":1790676000000,"pid":32524,"hostname":"Adealix","templateId":"template","campaignId":"campaign","kind":"SCHEDULED","linkCount":1,"msg":"template run prepared"}
+{"level":50,"time":1790676000000,"pid":32524,"hostname":"Adealix","templateId":"template","campaignId":"campaign","reason":"notification unavailable","msg":"prepared run notification failed"}
+{"level":50,"time":1793888086728,"pid":21772,"hostname":"Adealix","deliveryId":"d1","reason":"redis gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793888086737,"pid":21772,"hostname":"Adealix","deliveryId":"d1","reason":"db gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793888086738,"pid":21772,"hostname":"Adealix","deliveryId":"d1","reason":"connection dropped after the write","msg":"could not queue a reminder; continuing"}
+{"level":30,"time":1793888086739,"pid":21772,"hostname":"Adealix","actorId":"admin","redacted":1,"msg":"erasure request honoured"}
+(node:28360) ExperimentalWarning: The supports Web Crypto API method is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:28360) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
+
+ Test Files  93 passed (93)
+      Tests  958 passed (958)
+   Start at  22:14:31
+   Duration  19.93s (transform 35.00s, setup 70.99s, import 124.45s, tests 24.44s, environment 12ms)
+

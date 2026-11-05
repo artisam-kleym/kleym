@@ -1,5 +1,19 @@
 # Desktop, Android and Lantern support
 
+## Varial rebrand — 5 November 2026
+
+Freighter is now Varial Wallet. The existing extension ID, Kleym's desktop API transport
+and the `freighterwallet` Android scheme remain compatible with the inspected
+release. The owner confirmed Testnet connection after correcting wallet network
+selection. Current results and remaining signing/device checks are in the
+[Varial Wallet QA package](../qa/results/kleym-varial-polish-2026-11-05/README.md).
+The actual desktop 1-USDC Testnet claim is now verified after the proof-clock fix.
+Creator controls use Varial Wallet naming and campaign steps restore top position
+and accessible focus; these changes are deployed on the Testnet app. Fresh Android
+wallet claim and refund confirmation remain separate qualification gates.
+The dated October evidence below retains the wallet's historical name and does
+not qualify fresh Varial funding, claiming, reclaim or Mainnet use.
+
 Updated October 12, 2026 (Asia/Manila). Current public deployment: **https://kleym-testnet.up.railway.app**, inside the senior developer's shared Railway project. Mainnet remains unavailable. Earlier October 9 deployment addresses and receipts below are historical.
 
 October13 local preparation now names each actual wallet in creator/recipient controls, prioritizes Lantern within its frame, blocks the Android launcher during campaign Review, withholds it for extension-only origins and retires interrupted Lantern approvals. Embedded Review explains the required file-save confirmation. These changes have passed801units/73files, types/lint/build, seven component browser journeys and fourteen production policy checks, but are not deployed. Manual balance lookup remains; ordinary-address recipient claiming and private-link app handoff remain unfinished. See [the dated integration evidence](lantern-integration.md#october-13-local-preparation-completed).
