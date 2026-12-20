@@ -53,6 +53,8 @@ for (const scenario of ['wrong-network', 'cancelled'] as const) {
             : { publicKey: sender },
           REQUEST_PUBLIC_KEY: { publicKey: sender },
           REQUEST_NETWORK: { network: 'PUBLIC', networkPassphrase: 'Public Global Stellar Network ; September 2015' },
+          // @stellar/freighter-api 6 asks for network details; an unanswered request never settles.
+          REQUEST_NETWORK_DETAILS: { networkDetails: { network: 'PUBLIC', networkPassphrase: 'Public Global Stellar Network ; September 2015' } },
         }
         const response = replies[request.type as string]
         if (response) window.postMessage({ ...response, source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: request.messageId }, location.origin)
