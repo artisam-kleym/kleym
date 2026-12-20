@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-05",
+  "applicationSource": "2f4adaeedc99f334f44611a0d914dbbd5c647a9c",
+  "localProductionBuild": {
+    "files": ["e2e/claim-page.spec.ts", "e2e/claim-resolution.spec.ts"],
+    "passed": 31,
+    "failed": 1,
+    "skipped": 1,
+    "failure": "Backend public-key-only check expected proof rejection 409, received rate-limiter 429 because local Redis was unavailable. No weaker assertion or bypass was introduced."
+  },
+  "targetedClockBrowserRun": {
+    "passed": 2,
+    "deviceAheadSeconds": [0, 44],
+    "assertions": "Rendered claim flow signs a valid holder proof for the reviewed destination with expiry within server time +90..120 seconds. No funded key or chain write."
+  },
+  "hostedBrowserRerun": {
+    "origin": "https://kleym-testnet.up.railway.app",
+    "passed": 1,
+    "case": "real preparation endpoints refuse public-key-only requests before lookup or reservation",
+    "assertions": "Both materialise and claim endpoints reject unsigned public-key-only calls with proof conflict 409."
+  },
+  "limitations": "Mixed environments, not a single all-green suite. WalletConnect fixture skipped. Real Varial approvals and funded desktop/Android claim receipts pending. Full isolated database/browser CI remains unavailable."
+}

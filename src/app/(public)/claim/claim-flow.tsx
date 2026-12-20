@@ -13,6 +13,7 @@ import { ClaimPanel } from '@/components/ui'
 import { clearFragment, readFragment } from '@/lib/claim/fragment'
 import { claimTraceHeaders } from '@/lib/claim/trace'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
+import { claimProofClock } from '@/lib/claim/proof-clock'
 import { isConversionRefused, isDepositRefused, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
 import { ClaimScreen, type Deposit, type DepositDraft, type LinkDetails, type ReceiveAsOption, type ReceiveAsQuote } from './screens'
 import type { DepositMemo } from '@/lib/stellar/memo'
@@ -90,6 +91,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
    */
   const seed = useRef<string | null>(null)
   const ephemeral = useRef<string | null>(null)
+  const proofClock = useRef<((now: number) => number) | null>(null)
 
   /*
    * The OTP token, in a ref for the same reason the seed is: it is a
@@ -145,6 +147,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         if (cancelled) return
 
         if (!response.ok) throw new Error('Link lookup unavailable')
+        proofClock.current = claimProofClock(response.headers.get('x-kleym-server-time'), performance.now())
         const body = await response.json()
         if (cancelled) return
 
@@ -251,7 +254,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     const passphrase = network === 'public' ? Networks.PUBLIC : Networks.TESTNET
     const ephemeralKeypair = Keypair.fromSecret(secret)
     const prepareHeaders = (phase: 'materialise' | 'claim', input: PrepareProofInput) => {
-      const expires = Math.floor(Date.now() / 1000) + 90
+      if (!proofClock.current) throw new Error('Reopen your saved claim link to refresh its timing.')
+      const expires = proofClock.current(performance.now())
       const message = prepareProofMessage(window.location.origin, network, phase, expires, input)
       return { ...claimHeaders(otpToken.current), 'x-kleym-proof-expires': String(expires),
         'x-kleym-link-proof': bytesToBase64(ephemeralKeypair.sign(new TextEncoder().encode(message) as unknown as Buffer)) }
@@ -545,7 +549,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         setPairingUri(uri)
         if (phoneBrowser) {
           // Some browsers require another tap after async pairing initialization.
-          // Keep the session pending and show Open Freighter if launch is blocked.
+          // Keep the session pending and show Open Varial Wallet if launch is blocked.
           try { window.location.assign(appLink) } catch { /* explicit launch remains available */ }
         }
       }, attempt.signal)
@@ -554,7 +558,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       setConnectedRecipient(address)
     } catch {
       if (attempt.signal.aborted) return
-      setError('The phone wallet could not connect. Select the correct network in Freighter, approve the connection, and try again.')
+      setError('The phone wallet could not connect. Select the correct network in Varial Wallet, approve the connection, and try again.')
     } finally {
       if (pairing.current === attempt && !attempt.signal.aborted) {
         pairing.current = null

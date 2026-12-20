@@ -53,9 +53,21 @@ export function CampaignWizard(config: WizardConfig) {
   const hydrated = useSyncExternalStore(subscribeHydration, hydratedClient, hydratedServer)
   const router = useRouter()
   const wizard = useWizard()
+  const stepPanel = useRef<HTMLFieldSetElement>(null)
+  const previousStep = useRef(wizard.step)
+  useEffect(() => {
+    // Step changes are in-place, so the router cannot restore scroll for us.
+    // Do not move the page for validation, balance refreshes or wallet handoffs.
+    if (previousStep.current === wizard.step) return
+    previousStep.current = wizard.step
+    stepPanel.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [wizard.step])
   const stepUp = useStepUp()
   const registeredCampaign = useRef<string | null>(null)
   const signingInProgress = useRef(false)
+  const connectionInProgress = useRef(false)
+  const [walletConnecting, setWalletConnecting] = useState(false)
 
   // A public app-opening link restarts in another document; it cannot move keys.
   useEffect(() => {
@@ -480,7 +492,8 @@ export function CampaignWizard(config: WizardConfig) {
       )}
       <Stepper steps={summarise(STEPS, draft, cost, amounts.some((a) => a !== null))} current={wizard.step} />
 
-      <fieldset disabled={!hydrated} aria-busy={!hydrated} data-testid="wizard-interactive" className="min-w-0">
+      <fieldset ref={stepPanel} tabIndex={-1} aria-label={STEPS[wizard.step].title}
+        disabled={!hydrated} aria-busy={!hydrated} data-testid="wizard-interactive" className="min-w-0">
         {/*
           * A prepared run (#82): the draft's terms and list are fixed — the
           * link count, policy, sender and asset are already the campaign's
@@ -496,9 +509,16 @@ export function CampaignWizard(config: WizardConfig) {
             stellar={config.stellar}
             draft={draft}
             onChange={patch}
+            walletError={wizard.error}
+            walletConnecting={walletConnecting}
             onConnect={reissue || template ? undefined : async () => {
+              if (connectionInProgress.current) return
+              connectionInProgress.current = true
+              setWalletConnecting(true)
+              wizard.setError(null)
               try { patch({ senderPublicKey: await connectWallet(draft.network) }); wizard.setError(null) }
               catch (error) { wizard.setError(await walletErrorMessage(error)) }
+              finally { connectionInProgress.current = false; setWalletConnecting(false) }
             }}
             balances={balances}
             accountExists={accountExists}

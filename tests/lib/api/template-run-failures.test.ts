@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Keypair } from '@stellar/stellar-sdk'
 
 const mocks = vi.hoisted(() => ({
@@ -26,6 +26,10 @@ const template = {
 } as Parameters<typeof prepareRun>[0]
 
 beforeEach(() => {
+  // The validation schema reads Date.now(), as well as prepareRun's explicit clock.
+  // Keep both clocks aligned so this recovery fixture cannot expire over time.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
   vi.resetAllMocks()
   mocks.createCampaign.mockResolvedValue({ id: 'campaign' })
   mocks.org.mockResolvedValue({ approvalThreshold: null, approvalsRequired: 1 })
@@ -37,6 +41,8 @@ beforeEach(() => {
   mocks.due.mockResolvedValue([template])
   mocks.findRun.mockResolvedValue(null)
 })
+
+afterEach(() => vi.useRealTimers())
 
 describe('template run failure boundaries', () => {
   it('refuses email template runs before creating durable recipient snapshots or campaigns', async () => {

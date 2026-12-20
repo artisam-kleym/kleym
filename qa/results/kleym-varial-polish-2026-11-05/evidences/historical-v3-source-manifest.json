@@ -1,0 +1,27 @@
+{
+  "candidate": "91b629768e27a1d8d6d05fb92604c0fe6135e70b",
+  "baseline": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "changed_files_sha256": {
+    "docs/reviews/2026-11-05/varial-compatibility.md": "191a24ad65263d3735f68814ab870f9f6502819f601c86b9f55e885abf95ab64",
+    "e2e/claim-page.spec.ts": "66ce95b9b8129aea8313592656bcd2864d5d84296de2eceb7cca6050ecb08fc9",
+    "package.json": "bbac5b045670b1aaaf9b940747d80877c9fba205a7b8542bf671ae053acee737",
+    "pnpm-lock.yaml": "6071b6e33daf1d2464d28c3ccdc6f00258b6cea3f04e5ca356e793de0a7f2733",
+    "src/app/(public)/claim/claim-flow.tsx": "091a4b6aa3ce2018b8da2566b1814f66469f330da7bc6a29e71b6800640b4d22",
+    "src/app/(public)/claim/screens.tsx": "612f1b5d818f8c786acb29c0cd21367e407d17c225f7dbf2e897dc15ab1ffd0b",
+    "src/app/(public)/claim/wallet.ts": "fa0ff7733eb136719e525cacae70f51de6d24deefefe5718aa84cc5ace7f640c",
+    "src/app/(sender)/campaigns/new/steps.tsx": "65b9c2ab40083e9e3e66b93788f0c10d5a83b8ed5c727d6a54c88ad8c1b4b090",
+    "src/app/(sender)/campaigns/new/wizard.tsx": "23a3cdf1518a62c551140a181f98e43cfdcbd5697846a654c9c81cab83b5ff2b",
+    "src/components/marketing/marketing-home.tsx": "cc8c287cf7857b1df64fc92f41214cb84edd08d3b3d5926b0bacca1feddab766",
+    "src/components/wallet-environment.tsx": "c6a1dc00092559582c4a4d26ef7e97cc5d4684acf5ee37be8758aa084941c092",
+    "src/lib/wallet/desktop.ts": "a3c3ef700d1cacdf0d06342d9f9380291ff31b098a8cdc8577c019dda8941f82",
+    "src/lib/wallet/mobile.ts": "47d7dfaeeb1b72b8c3e9577225765885b28621dc2fb8f0a6ace0370a0176ab7a",
+    "src/lib/wallet/phone.ts": "3e331d02ad4ad504dbcb77874300a00af1e7ec4f70865b9896c8d411c410a7c9",
+    "src/lib/wallet/signing.ts": "57d7f699aa9ad7114a7b080593a9c0d7b0da4b0aa45c77f45eb3169c5d3ec02e",
+    "tests/lib/api/template-run-failures.test.ts": "f0c0ff6822ad64e65a8fe126d53b6d78f26cc137e422a2c6cbe374991025bf03",
+    "tests/lib/campaign/sender-wallet-feedback.test.ts": "51b6840d548b16c6b3e04263048ca8a6ca570595cb881ee8e32c593590e8497b",
+    "tests/lib/wallet/claim-screen.test.ts": "a06d30dda6fca58c6e90d42c1f4b61813b2eb48b0e892cea7272b766a153bd43",
+    "tests/lib/wallet/desktop.test.ts": "b28eef7630012f6cfe14a6c5770cea3438e13135ef6c7a4651ac11c71558ef16",
+    "tests/lib/wallet/phone.test.ts": "379d5bf2d8698dc459ee11fcc72f4aa9bcc552d50d6d0b06ce4cf7a3d806f2cc",
+    "tests/lib/wallet/signing.test.ts": "7bce06d1512abc80fc33bda7b5ffb2a55328585b1e6471585ea5cc86c3c335ca"
+  }
+}

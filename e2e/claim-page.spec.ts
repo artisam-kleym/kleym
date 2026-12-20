@@ -27,9 +27,11 @@ function record(page: Page): Request[] {
 }
 
 /** Resolve, stubbed, so these tests need no database state. */
-async function stubResolve(page: Page, body: Record<string, unknown>) {
+async function stubResolve(page: Page, body: Record<string, unknown>, serverSeconds?: number) {
   await page.route('**/api/claims/resolve*', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) }),
+    route.fulfill({ status: 200, contentType: 'application/json',
+      headers: { 'x-kleym-server-time': String(serverSeconds ?? Math.floor(Date.now() / 1000)), 'cache-control': 'no-store' },
+      body: JSON.stringify(body) }),
   )
 }
 
@@ -77,7 +79,7 @@ test.describe('Android wallet connection UI', () => {
     await stubResolve(page, CLAIMABLE)
     await page.goto(`/claim#s=${SEED}`)
     await expect(page.getByTestId('claim-connect-mobile')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Connect Freighter', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Connect Varial Wallet', exact: true })).toHaveCount(0)
     expect(requests.filter((r) => !r.url().startsWith(new URL(page.url()).origin))).toEqual([])
     const navigation = await page.context().newCDPSession(page)
     await navigation.send('Page.enable')
@@ -97,10 +99,10 @@ test.describe('Android wallet connection UI', () => {
     await expect.poll(() => launchAttempts.length).toBe(2)
     expect(launchAttempts[1]).toBe(launchAttempts[0])
     await expect(page.getByLabel('Wallet connection code')).toBeHidden()
-    await page.getByText('Freighter did not open?', { exact: true }).click()
+    await page.getByText('Varial Wallet did not open?', { exact: true }).click()
     await expect(page.getByLabel('Wallet connection code')).toBeVisible()
     expect(await page.getByLabel('Wallet connection code').inputValue()).toMatch(/^wc:/)
-    await expect(page.getByText('Select Testnet in Freighter', { exact: false })).toBeVisible()
+    await expect(page.getByText('Select Testnet in Varial Wallet', { exact: false })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     expect(posts).toEqual([])
     for (const request of requests) {
@@ -118,11 +120,11 @@ test('a narrow desktop keeps extension connection available', async ({ page }) =
   await page.setViewportSize({ width: 393, height: 851 })
   await stubResolve(page, CLAIMABLE)
   await page.goto(`/claim#s=${SEED}`)
-  await expect(page.getByRole('button', { name: 'Connect Freighter', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect Varial Wallet', exact: true })).toBeVisible()
   await expect(page.getByTestId('claim-connect-mobile')).toHaveCount(0)
 })
 
-/** Browser bridge fixture for the installed Freighter API. It never signs. */
+/** Browser bridge fixture for the installed Varial Wallet API. It never signs. */
 async function stubWallet(page: Page, address: string) {
   await page.addInitScript(({ address }) => {
     const fixture = window as unknown as { freighter: boolean; walletFixtureAddress: string }
@@ -175,19 +177,23 @@ test.describe('deliberate claim commitment', () => {
     await page.getByTestId('claim-connect').click()
     await expect(page.getByTestId('ready-error')).toContainText('wallet account changed')
     expect(posts).toEqual([])
-    await expect(page.getByTestId('claim-connect')).toHaveText('Connect Freighter')
+    await expect(page.getByTestId('claim-connect')).toHaveText('Connect Varial Wallet')
   })
 
-  test('claim preparation carries a holder signature bound to its reviewed destination', async ({ page }) => {
+  for (const deviceAheadSeconds of [0, 44]) test(`claim proof binds destination with device ${deviceAheadSeconds}s ahead`, async ({ page }) => {
     const address = Keypair.random().publicKey()
+    const serverSeconds = Math.floor(Date.now() / 1000) - deviceAheadSeconds
     await stubWallet(page, address)
-    await stubResolve(page, CLAIMABLE)
+    await stubResolve(page, CLAIMABLE, serverSeconds)
     await page.route('**/api/claims/prepare/materialise', (route) => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ alreadyExists: true, xdr: null, operations: 0 }) }))
     let verified = false
     await page.route('**/api/claims/prepare/claim', (route) => {
       const request = route.request(), input = request.postDataJSON(), headers = request.headers()
       expect(input.recipientPublicKey).toBe(address)
+      const expires = Number(headers['x-kleym-proof-expires'])
+      expect(expires).toBeGreaterThanOrEqual(serverSeconds + 90)
+      expect(expires).toBeLessThanOrEqual(serverSeconds + 120)
       const message = prepareProofMessage(new URL(request.url()).origin, 'testnet', 'claim', Number(headers['x-kleym-proof-expires']), input)
       verified = Keypair.fromPublicKey(PUBLIC_KEY).verify(Buffer.from(message), Buffer.from(headers['x-kleym-link-proof'], 'base64'))
       expect(verified).toBe(true)
@@ -404,7 +410,7 @@ test.describe('voice', () => {
 })
 
 
-test.describe('wallet-bound recipient flow with simulated Freighter bridge', () => {
+test.describe('wallet-bound recipient flow with simulated Varial Wallet bridge', () => {
   for (const width of [393, 1440]) {
     test(`uses assigned-wallet approval without an extra link-key signature at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })

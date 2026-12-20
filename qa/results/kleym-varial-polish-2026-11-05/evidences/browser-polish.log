@@ -1,0 +1,43 @@
+
+Running 33 tests using 1 worker
+
+(node:32084) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  -   1 [public-chromium] › e2e\claim-page.spec.ts:58:3 › Android wallet connection UI › pairs through the bundled SDK at phone width, without committing funds, and cancels safely
+  ok  2 [public-chromium] › e2e\claim-page.spec.ts:119:1 › a narrow desktop keeps extension connection available (7.8s)
+  ok  3 [public-chromium] › e2e\claim-page.spec.ts:145:3 › deliberate claim commitment › opening and connecting submit nothing; a separate claim starts preparation (3.9s)
+  ok  4 [public-chromium] › e2e\claim-page.spec.ts:168:3 › deliberate claim commitment › a wallet change after destination review refuses before materialisation (3.8s)
+  ok  5 [public-chromium] › e2e\claim-page.spec.ts:183:45 › deliberate claim commitment › claim proof binds destination with device 0s ahead (4.0s)
+  ok  6 [public-chromium] › e2e\claim-page.spec.ts:183:45 › deliberate claim commitment › claim proof binds destination with device 44s ahead (3.6s)
+  ok  7 [public-chromium] › e2e\claim-page.spec.ts:225:3 › hardened surface › loads zero third-party requests (3.3s)
+  ok  8 [public-chromium] › e2e\claim-page.spec.ts:240:3 › hardened surface › sends Referrer-Policy: no-referrer and a CSP with no unsafe directives (3.1s)
+  ok  9 [public-chromium] › e2e\claim-page.spec.ts:259:3 › hardened surface › hydrates under the real CSP (3.2s)
+  ok 10 [public-chromium] › e2e\claim-page.spec.ts:275:3 › the fragment › is removed from the URL and appears in no request, cookie or storage (3.3s)
+  ok 11 [public-chromium] › e2e\claim-page.spec.ts:306:3 › the fragment › sends the public key, never the secret (3.2s)
+  ok 12 [public-chromium] › e2e\claim-page.spec.ts:321:3 › states › a claimable link reaches ready and shows the amount (3.4s)
+  ok 13 [public-chromium] › e2e\claim-page.spec.ts:332:3 › states › an unavailable link reaches invalid (3.3s)
+  ok 14 [public-chromium] › e2e\claim-page.spec.ts:339:3 › states › a malformed fragment reaches invalid without calling the API (3.2s)
+  ok 15 [public-chromium] › e2e\claim-page.spec.ts:347:3 › states › no fragment at all reaches invalid (3.2s)
+  ok 16 [public-chromium] › e2e\claim-page.spec.ts:354:3 › accessibility › announces state changes through a live region (4.8s)
+  ok 17 [public-chromium] › e2e\claim-page.spec.ts:363:3 › accessibility › the claim button is reachable and operable by keyboard (4.0s)
+  ok 18 [public-chromium] › e2e\claim-page.spec.ts:372:3 › accessibility › has one h1 and a main landmark (3.4s)
+  ok 19 [public-chromium] › e2e\claim-page.spec.ts:381:3 › accessibility › stops the decorative pulse under prefers-reduced-motion (3.7s)
+  ok 20 [public-chromium] › e2e\claim-page.spec.ts:399:3 › voice › uses no jargon a recipient would not know (3.6s)
+  ok 21 [public-chromium] › e2e\claim-page.spec.ts:415:5 › wallet-bound recipient flow with simulated Varial Wallet bridge › uses assigned-wallet approval without an extra link-key signature at 393px (4.1s)
+  ok 22 [public-chromium] › e2e\claim-page.spec.ts:415:5 › wallet-bound recipient flow with simulated Varial Wallet bridge › uses assigned-wallet approval without an extra link-key signature at 1440px (4.0s)
+  ok 23 [public-chromium] › e2e\claim-page.spec.ts:468:3 › wallet-bound recipient flow with simulated Varial Wallet bridge › a connected wrong wallet is refused before preparation or submission (3.7s)
+(node:33272) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 24 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › desktop link lookup recovery › recovers from 503 without losing keys or transferring funds (6.8s)
+  ok 25 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › desktop link lookup recovery › recovers from 429 without losing keys or transferring funds (3.8s)
+  ok 26 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › desktop link lookup recovery › recovers from offline without losing keys or transferring funds (3.6s)
+  ok 27 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › desktop link lookup recovery › recovers from malformed-json without losing keys or transferring funds (3.6s)
+  ok 28 [public-chromium] › e2e\claim-resolution.spec.ts:26:3 › desktop link lookup recovery › keeps genuinely unavailable links terminal and reveals no reason (3.7s)
+  ok 29 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › android link lookup recovery › recovers from 503 without losing keys or transferring funds (3.5s)
+  ok 30 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › android link lookup recovery › recovers from 429 without losing keys or transferring funds (3.7s)
+  ok 31 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › android link lookup recovery › recovers from offline without losing keys or transferring funds (3.4s)
+  ok 32 [public-chromium] › e2e\claim-resolution.spec.ts:9:4 › android link lookup recovery › recovers from malformed-json without losing keys or transferring funds (3.3s)
+  ok 33 [public-chromium] › e2e\claim-resolution.spec.ts:26:3 › android link lookup recovery › keeps genuinely unavailable links terminal and reveals no reason (3.2s)
+
+  1 skipped
+  32 passed (2.3m)

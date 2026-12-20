@@ -1,0 +1,49 @@
+{
+  "candidate": "e94405a",
+  "phoneWidth": {
+    "width": 393,
+    "before": {
+      "focused": null,
+      "scrollTop": 990
+    },
+    "recipients": {
+      "focused": "Recipients & expiry",
+      "scrollTop": 0
+    },
+    "review": {
+      "focused": "Review & create",
+      "scrollTop": 0
+    },
+    "back": {
+      "focused": "Recipients & expiry",
+      "linkCount": "3",
+      "scrollTop": 0
+    },
+    "invalid": {
+      "continueDisabled": true,
+      "panel": "Recipients & expiry",
+      "scrollTop": 1113.3333740234375
+    }
+  },
+  "desktopWidth": {
+    "width": 1440,
+    "before": {
+      "scrollTop": 508
+    },
+    "recipients": {
+      "focused": "Recipients & expiry",
+      "scrollTop": 0
+    },
+    "review": {
+      "focused": "Review & create",
+      "scrollTop": 0
+    },
+    "back": {
+      "focused": "Recipients & expiry",
+      "linkCount": "3",
+      "scrollTop": 0
+    }
+  },
+  "writes": 0,
+  "keysGenerated": false
+}

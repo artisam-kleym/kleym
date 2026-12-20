@@ -1,0 +1,153 @@
+{
+  "checkedAt": "2026-11-05T14:06:51.851Z",
+  "stage": "claim",
+  "network": "testnet",
+  "hash": "515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9",
+  "ledger": 5572767,
+  "successful": true,
+  "source": "GAG4GEG2X7HCJJFJVUOKIVGQAZBI5WVCJFVO4FPHUH5UHC526HWLKHHK",
+  "feeChargedStroops": "400",
+  "operationTypes": [
+    "claimClaimableBalance",
+    "payment",
+    "changeTrust",
+    "accountMerge"
+  ],
+  "publicOperations": [
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244417"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244417/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23934852013244417"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23934852013244417"
+        }
+      },
+      "id": "23934852013244417",
+      "paging_token": "23934852013244417",
+      "transaction_successful": true,
+      "source_account": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "type": "claim_claimable_balance",
+      "type_i": 15,
+      "created_at": "2026-11-05T14:04:35Z",
+      "transaction_hash": "515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9",
+      "balance_id": "0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9",
+      "claimant": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244418"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244418/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23934852013244418"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23934852013244418"
+        }
+      },
+      "id": "23934852013244418",
+      "paging_token": "23934852013244418",
+      "transaction_successful": true,
+      "source_account": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "type": "payment",
+      "type_i": 1,
+      "created_at": "2026-11-05T14:04:35Z",
+      "transaction_hash": "515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "from": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "to": "GAI3YINEC6REIMIUYBYV4FRE4MPUS3BA7KKXQTDPUVB7SKGNCG5LDHWW",
+      "amount": "1.0000000"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244419"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244419/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23934852013244419"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23934852013244419"
+        }
+      },
+      "id": "23934852013244419",
+      "paging_token": "23934852013244419",
+      "transaction_successful": true,
+      "source_account": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "type": "change_trust",
+      "type_i": 6,
+      "created_at": "2026-11-05T14:04:35Z",
+      "transaction_hash": "515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9",
+      "asset_type": "credit_alphanum4",
+      "asset_code": "USDC",
+      "asset_issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "limit": "0.0000000",
+      "trustee": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "trustor": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH"
+    },
+    {
+      "_links": {
+        "self": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244420"
+        },
+        "transaction": {
+          "href": "https://horizon-testnet.stellar.org/transactions/515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9"
+        },
+        "effects": {
+          "href": "https://horizon-testnet.stellar.org/operations/23934852013244420/effects"
+        },
+        "succeeds": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=desc&cursor=23934852013244420"
+        },
+        "precedes": {
+          "href": "https://horizon-testnet.stellar.org/effects?order=asc&cursor=23934852013244420"
+        }
+      },
+      "id": "23934852013244420",
+      "paging_token": "23934852013244420",
+      "transaction_successful": true,
+      "source_account": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "type": "account_merge",
+      "type_i": 8,
+      "created_at": "2026-11-05T14:04:35Z",
+      "transaction_hash": "515ffefbb96686ff78c400b45156fee74244512d359b6894a7c32fffdd1660d9",
+      "account": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+      "into": "GAI3YINEC6REIMIUYBYV4FRE4MPUS3BA7KKXQTDPUVB7SKGNCG5LDHWW"
+    }
+  ],
+  "sourceSignatureVerified": true,
+  "writes": 0,
+  "limitation": "Ledger proof; device and reviewed-wallet intent need owner evidence. No whole-release or Mainnet approval.",
+  "fundingHash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+  "balanceId": "0000000075dbbc303b421f30e767d6f0ab02c6f94f06107ddc3491841a12373dda5d5ea9",
+  "principal": "1.0000000",
+  "balanceRemoved": true,
+  "recipient": "GAI3YINEC6REIMIUYBYV4FRE4MPUS3BA7KKXQTDPUVB7SKGNCG5LDHWW",
+  "mergeDestination": "GAI3YINEC6REIMIUYBYV4FRE4MPUS3BA7KKXQTDPUVB7SKGNCG5LDHWW",
+  "temporaryAccount": "GAOFOUPGZCI7LSUBR733YNDP4WCECXDU7DML6YE3YHQCFJAQGZGPY7WH",
+  "temporaryAccountRemoved": true
+}

@@ -1,0 +1,242 @@
+[
+  {
+    "id": "OBS-001",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/dashboard: heading=Dashboard; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-002",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/campaigns: heading=Campaigns; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-003",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/templates: heading=Templates; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-004",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/approvals: heading=Approvals; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-005",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/history: heading=History; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-006",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/settings: heading=Settings; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-007",
+    "platform": "Hosted 1440px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/admin: heading=Admin; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-008",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/dashboard: heading=Dashboard; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-009",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/campaigns: heading=Campaigns; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-010",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/templates: heading=Templates; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-011",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/approvals: heading=Approvals; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-012",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/history: heading=History; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-013",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/settings: heading=Settings; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-014",
+    "platform": "Hosted 393px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/admin: heading=Admin; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-015",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/dashboard: heading=Dashboard; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-016",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/campaigns: heading=Campaigns; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-017",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/templates: heading=Templates; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-018",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/approvals: heading=Approvals; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-019",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/history: heading=History; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-020",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/settings: heading=Settings; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-021",
+    "platform": "Hosted 320px",
+    "expected": "Correct page heading; no document overflow or app overlay.",
+    "actual": "/admin: heading=Admin; overflow=False; appError=False",
+    "status": "Passed",
+    "evidence": "hosted-routes.json"
+  },
+  {
+    "id": "OBS-022",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-amount-with-valid-funded-sender\", \"input\": \"-1\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-023",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-amount-with-valid-funded-sender\", \"input\": \"0\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-024",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-amount-with-valid-funded-sender\", \"input\": \"1.00000001\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-025",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-amount-with-valid-funded-sender\", \"input\": \"922337203685.4775808\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-026",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"valid-manual-sender-and-amount\", \"continueEnabled\": true}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-027",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-count\", \"input\": \"0\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-028",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-invalid-count\", \"input\": \"10001\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-029",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"reject-negative-individual-prize\", \"continueEnabled\": false}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  },
+  {
+    "id": "OBS-030",
+    "platform": "Hosted desktop wizard",
+    "expected": "Invalid values block Continue; valid setup reaches correct pre-key Review.",
+    "actual": "{\"case\": \"three-link-custom-prize-review\", \"values\": [{\"label\": \"Links\", \"value\": \"3\"}, {\"label\": \"Signatures\", \"value\": \"1\"}, {\"label\": \"Total to send\", \"value\": \"6\"}, {\"label\": \"Kleym reserve locked\", \"value\": \"3 XLM\"}, {\"label\": \"Kleym fee bid\", \"value\": \"0.0005 XLM\"}], \"generateDisabled\": true}",
+    "status": "Passed",
+    "evidence": "wizard-observations.json"
+  }
+]

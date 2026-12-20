@@ -1,0 +1,15 @@
+{
+  "cases": 400,
+  "counts": {
+    "Not Run": 378,
+    "Passed": 18,
+    "For Re-test": 2,
+    "Blocked": 2
+  },
+  "workbook_rows": 401,
+  "frozen_panes": "D2",
+  "status_validation": "O2:O401",
+  "formulas_preserved": true,
+  "formula_cache_recalculated": false,
+  "secret_shaped_values_found": 0
+}

@@ -1,0 +1,11 @@
+{
+  "baseline": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "plannedCases": 373,
+  "fullUnitTests": 946,
+  "fullUnitFiles": 91,
+  "androidPackage": "org.stellar.freighterwallet",
+  "androidVersion": "1.28.29",
+  "androidBuild": "1793219158",
+  "desktopVersion": "5.51.0",
+  "desktopId": "bcacfldlkkdogcmkkibnjlakofdplcbk"
+}

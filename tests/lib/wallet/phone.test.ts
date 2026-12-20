@@ -7,7 +7,7 @@ describe('phone connection routing', () => {
   it.each(['Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)', 'Mozilla/5.0 (iPad; CPU OS 18_0)'])('offers the phone route for %s', userAgent => {
     expect(isPhoneBrowser({ userAgent })).toBe(true)
   })
-  it('recognizes iPad desktop mode and Freighter in-app browsing', () => {
+  it('recognizes iPad desktop mode and Varial Wallet in-app browsing', () => {
     expect(isPhoneBrowser({ userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 })).toBe(true)
     expect(isPhoneBrowser({ userAgent: 'Desktop' }, true)).toBe(true)
   })

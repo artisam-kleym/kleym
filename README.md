@@ -42,7 +42,7 @@ Stellar fees and reserves, so recipients do not need an XLM top-up.
 | --- | --- |
 | Equal or individual prize amounts | A personal claim link |
 | CSV recipient import and private link export | Desktop and Android browser flows |
-| Expiry settings and sender-authorised reclaim | Freighter wallet connection |
+| Expiry settings and sender-authorised reclaim | Varial Wallet connection (formerly Freighter) |
 | Claim codes, email verification and assigned-wallet claims | No XLM top-up required for supported sponsored claims |
 | Campaign status and transaction history | A transaction receipt after a successful claim |
 
@@ -63,6 +63,10 @@ Kleym is undergoing internal validation and has not yet onboarded external users
 Desktop and physical Android Freighter flows have been demonstrated; the complete
 release test matrix and operational readiness work are still in progress. Lantern
 integration is being prepared and is not advertised as a completed live integration.
+
+Freighter is now Varial Wallet. The [5 November regression and polish report](qa/results/kleym-varial-polish-2026-11-05/README.md)
+records the confirmed desktop Testnet claim, current fixes and remaining device/CI
+checks. Earlier Freighter receipts are historical evidence.
 
 ## How Kleym handles funds and keys
 

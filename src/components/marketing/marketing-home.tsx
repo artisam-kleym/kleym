@@ -43,7 +43,7 @@ const QUESTIONS = [
   },
   {
     title: 'Can I use Kleym on my phone?',
-    body: 'Yes. You can create campaigns and open claim links in Android Chrome with Freighter Mobile. On desktop, use the Freighter extension. Return to the original browser tab after wallet approval to follow the result. Lantern integration is being prepared and will be available after its wallet release is verified.',
+    body: 'Yes. You can create campaigns and open claim links in Android Chrome with Varial Wallet Mobile. On desktop, use the Varial Wallet extension. Return to the original browser tab after wallet approval to follow the result. Lantern integration is being prepared and will be available after its wallet release is verified.',
   },
   {
     title: 'What happens when a link expires?',
@@ -357,7 +357,7 @@ export function MarketingHome({
                 asset and amount, connect your wallet, then choose Claim.
               </p>
               <p className={s.recipientNote}>
-                Use Freighter’s desktop extension or mobile app. Eligible
+                Use Varial Wallet’s desktop extension or mobile app. Eligible
                 sponsored claims cover network fees and required wallet setup
                 without an XLM top-up.
               </p>

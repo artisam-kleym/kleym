@@ -1,0 +1,42 @@
+{
+  "checkedAt": "2026-11-05T14:27:57.688Z",
+  "candidate": "e94405a",
+  "anonymousReads": [
+    {
+      "path": "/api/campaigns",
+      "status": 401,
+      "anonymousDenied": true
+    },
+    {
+      "path": "/api/templates",
+      "status": 401,
+      "anonymousDenied": true
+    },
+    {
+      "path": "/api/settings/api-keys",
+      "status": 401,
+      "anonymousDenied": true
+    },
+    {
+      "path": "/api/admin/users",
+      "status": 405,
+      "anonymousDenied": true
+    },
+    {
+      "path": "/api/admin/reconcile",
+      "status": 405,
+      "anonymousDenied": true
+    },
+    {
+      "path": "/api/settings/organization",
+      "status": 404,
+      "anonymousDenied": true
+    }
+  ],
+  "homepage": {
+    "status": 200,
+    "varialWalletLabel": true,
+    "freighterVisibleCopy": false
+  },
+  "scope": "Narrow unauthenticated read checks; 404/405 are absent-method results, not proof of authenticated permissions. No writes or login attempts."
+}

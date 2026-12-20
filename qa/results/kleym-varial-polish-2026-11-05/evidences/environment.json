@@ -1,0 +1,17 @@
+{
+  "baseline": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "plannedCases": 400,
+  "fullUnitTests": 958,
+  "fullUnitFiles": 93,
+  "androidPackage": "org.stellar.freighterwallet",
+  "androidVersion": "1.28.29",
+  "androidBuild": "1793219158",
+  "desktopVersion": "5.51.0",
+  "desktopId": "bcacfldlkkdogcmkkibnjlakofdplcbk",
+  "candidate": "e94405a9c76a4fc237e012d74ad45989c143ebe2",
+  "publicBrowserPassed": 32,
+  "publicBrowserSkipped": 1,
+  "hostedRouteViewportChecks": 21,
+  "hostedInputObservations": 14,
+  "mainnetEnabled": false
+}

@@ -29,6 +29,8 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Varial Wallet regression and polish, 5 November 2026](../qa/results/kleym-varial-polish-2026-11-05/README.md)
+  — current compatibility findings, fixes and outstanding wallet/CI checks.
 - [Comprehensive test plan v2](../qa/plans/kleym-comprehensive-v2-2026-10-26/README.md)
   — planned cases and scoped execution results, kept distinct.
 - [Android Studio setup](android-qa.md) — reusable emulator and wallet-test limits.

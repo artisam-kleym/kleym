@@ -1,0 +1,14 @@
+{
+  "campaignId": "cmw3ket4c00020dn1t1ztg8cu",
+  "fundingHash": "6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253",
+  "requestedDeadlineManila": "2026-11-05T21:30:00+08:00",
+  "emulatorTimezone": "GMT",
+  "actualLedgerDeadlineUtc": "2026-11-05T21:30:00Z",
+  "actualLedgerDeadlineManila": "2026-11-06T05:30:00+08:00",
+  "cause": "QA instructions gave Manila clock time before checking the emulator timezone. The custom picker interpreted device-local time; no application conversion defect was proved.",
+  "action": "Do not repeat funding or edit immutable expiry. Claim two links now; keep Unused for later. An older eligible campaign can provide a separate current-wallet refund test.",
+  "olderCampaignId": "cmv9hbiru00070dlbxlyfogdb",
+  "olderFundingHash": "3848cc8163cd870575cbff877cc4cbcf9311f92a26572cb093e9e3a3b4a2cd48",
+  "olderUnclaimedAmount": "1 USDC",
+  "olderObservedState": "Expired; 1 on-ledger unclaimed balance; Reclaim ready and sponsor-paid fee guidance visible."
+}

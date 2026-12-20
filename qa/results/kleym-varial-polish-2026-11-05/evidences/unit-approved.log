@@ -1,0 +1,30 @@
+
+> kleym@ test [repository]
+> vitest run "--maxWorkers=2"
+
+
+ RUN  v4.1.12 [repository]
+
+{"level":30,"time":1793883520734,"pid":30352,"hostname":"[local-host]","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793883520736,"pid":30352,"hostname":"[local-host]","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793883520737,"pid":30352,"hostname":"[local-host]","created":0,"checked":2,"priced":1,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793883536767,"pid":17704,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793883536769,"pid":17704,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793883536770,"pid":17704,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":50,"time":1790676000000,"pid":31420,"hostname":"[local-host]","templateId":"template","campaignId":"campaign","reason":"audit unavailable","msg":"prepared run audit could not be recorded"}
+{"level":30,"time":1790676000000,"pid":31420,"hostname":"[local-host]","templateId":"template","campaignId":"campaign","kind":"SCHEDULED","linkCount":1,"msg":"template run prepared"}
+{"level":30,"time":1790676000000,"pid":31420,"hostname":"[local-host]","templateId":"template","campaignId":"campaign","kind":"SCHEDULED","linkCount":1,"msg":"template run prepared"}
+{"level":50,"time":1790676000000,"pid":31420,"hostname":"[local-host]","templateId":"template","campaignId":"campaign","reason":"notification unavailable","msg":"prepared run notification failed"}
+(node:2628) ExperimentalWarning: The supports Web Crypto API method is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2628) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
+{"level":50,"time":1793883550565,"pid":18340,"hostname":"[local-host]","deliveryId":"d1","reason":"redis gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793883550568,"pid":18340,"hostname":"[local-host]","deliveryId":"d1","reason":"db gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793883550569,"pid":18340,"hostname":"[local-host]","deliveryId":"d1","reason":"connection dropped after the write","msg":"could not queue a reminder; continuing"}
+{"level":30,"time":1793883550570,"pid":18340,"hostname":"[local-host]","actorId":"admin","redacted":1,"msg":"erasure request honoured"}
+
+ Test Files  91 passed (91)
+      Tests  946 passed (946)
+   Start at  20:58:22
+   Duration  65.96s (transform 3.23s, setup 39.22s, import 36.52s, tests 14.18s, environment 10ms)
+

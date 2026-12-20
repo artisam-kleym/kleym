@@ -27,7 +27,7 @@ for (const kind of ['sender', 'recipient'] as const) {
     const mod = await import('../../../src/app/(public)/claim/wallet')
     return { ...mod, sign: mod.signBatch }
   }
-  describe(`${kind} desktop Freighter boundary`, () => {
+  describe(`${kind} desktop Varial Wallet boundary`, () => {
     beforeEach(() => {
       vi.resetModules()
       vi.clearAllMocks()
@@ -51,7 +51,7 @@ for (const kind of ['sender', 'recipient'] as const) {
     it('blocks wrong-network signing before asking for a signature', async () => {
       mocks.getNetwork.mockResolvedValue({ networkPassphrase: 'Public Global Stellar Network ; September 2015' })
       const mod = await load()
-      await expect(mod.sign('reviewed-envelope', 'testnet', 'public-account')).rejects.toThrow('Switch Freighter to Testnet')
+      await expect(mod.sign('reviewed-envelope', 'testnet', 'public-account')).rejects.toThrow('Switch Varial Wallet to Testnet')
       expect(mocks.signTransaction).not.toHaveBeenCalled()
     })
     it('binds public-network signatures to the public passphrase', async () => {
@@ -65,7 +65,7 @@ for (const kind of ['sender', 'recipient'] as const) {
     it('explains missing extensions without CSS injection', async () => {
       mocks.isAvailable.mockResolvedValue(false)
       const mod = await load()
-      await expect(mod.connectWallet('testnet')).rejects.toThrow('Open Freighter')
+      await expect(mod.connectWallet('testnet')).rejects.toThrow('Open Varial Wallet')
       expect(mocks.getAddress).not.toHaveBeenCalled()
     })
     it('refuses an empty signed envelope', async () => {

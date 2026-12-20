@@ -1,0 +1,10 @@
+
+> kleym@ build:landing [repository]
+> tsx scripts/build-landing.ts
+
+{"result":"Built static landing","appOrigin":"https://app.kleym.xyz","siteOrigin":"https://kleym.xyz","network":"testnet","files":8}
+
+> kleym@ verify:landing [repository]
+> node scripts/verify-landing.mjs
+
+{"result":"PASS","checks":["Public HTML works without app credentials, cookies, Next runtime or wallet forms","HEAD and conditional HTML caching work","All eight allowlisted files have exact content types; hashed assets cache immutably","App/API/claim/private-file/traversal paths are absent from the website","Static service refuses mutations"],"applicationEnvironmentProvided":false}

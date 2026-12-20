@@ -3,6 +3,7 @@ import { Keypair } from '@stellar/stellar-sdk'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
 import { validClaimPrepareProof } from '@/lib/api/claim-prepare-proof'
 import { env } from '@/lib/config/env'
+import { claimProofClock } from '@/lib/claim/proof-clock'
 
 const key = Keypair.random(), recipient = Keypair.random().publicKey(), now = 1790800000
 const input: PrepareProofInput = { ephemeralPublicKey: key.publicKey(), recipientPublicKey: recipient,
@@ -14,6 +15,12 @@ function request(expires = now + 90, origin = new URL(env.APP_URL).origin, netwo
 }
 describe('claim preparation holder proof', () => {
   it('accepts the link holder signature without receiving the private key', () => expect(validClaimPrepareProof(request(), 'claim', input, now)).toBe(true))
+  it('reproduces the 44-second device skew and accepts a server-anchored proof without relaxing the window', () => {
+    expect(validClaimPrepareProof(request(now + 44 + 90), 'claim', input, now)).toBe(false)
+    const clock = claimProofClock(String(now), 1000)!
+    expect(validClaimPrepareProof(request(clock(1000)), 'claim', input, now)).toBe(true)
+    expect(validClaimPrepareProof(request(clock(61000)), 'claim', input, now + 60)).toBe(true)
+  })
   it('refuses public-key-only callers', () => expect(validClaimPrepareProof(new Request('http://localhost'), 'claim', input, now)).toBe(false))
   it('refuses a different key signature', () => expect(validClaimPrepareProof(request(now + 90, undefined, undefined, undefined, Keypair.random()), 'claim', input, now)).toBe(false))
   it.each([now, now - 1, now + 121])('refuses expired or excessive lifetime %s', (expires) => expect(validClaimPrepareProof(request(expires), 'claim', input, now)).toBe(false))
