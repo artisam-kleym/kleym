@@ -82,6 +82,13 @@ jobs:
         timeout-minutes: 5
         run: pnpm verify:api-keys
 
+      # D1 (#147): old migrations, a funded single-payout link, then the
+      # tranche migration on its own database; same balance and amount after.
+      - name: Verify the tranche migration keeps single-payout links
+        if: ${{ !cancelled() && steps.migrations.outcome == 'success' }}
+        timeout-minutes: 5
+        run: pnpm verify:tranche-migration
+
       - name: Verify batch lifecycle
         if: ${{ !cancelled() && steps.migrations.outcome == 'success' }}
         timeout-minutes: 5
