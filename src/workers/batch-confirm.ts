@@ -17,7 +17,7 @@ import { QUEUE, queueConnection } from '@/lib/queue/connection'
 import type { BatchConfirmJob } from '@/lib/queue/batch-confirm'
 import { confirmBatch, markBatchFailed } from '@/lib/api/batches'
 import { LINK_ORDER } from '@/lib/api/link-order'
-import { balanceIdsFromResultXdr, balanceIdsOf } from '@/lib/stellar/batch'
+import { balanceCount, balanceIdsFromResultXdr, balanceIdsOf } from '@/lib/stellar/batch'
 import { horizon } from '@/lib/stellar/horizon'
 import { Transaction, TransactionBuilder } from '@stellar/stellar-sdk'
 import { env } from '@/lib/config/env'
@@ -38,7 +38,10 @@ export async function confirmOne(batchId: string): Promise<'confirmed' | 'failed
     select: {
       id: true, campaignId: true, sequence: true, status: true, transactionHash: true, submittedXdr: true,
       campaign: { select: { network: true, sponsorPublicKey: true } },
-      links: { select: { id: true, ephemeralPublicKey: true, recipientPublicKey: true, amount: true }, orderBy: LINK_ORDER },
+      links: {
+        select: { id: true, ephemeralPublicKey: true, recipientPublicKey: true, amount: true, tranches: { select: { index: true, amount: true, unlockAt: true, expiresAt: true }, orderBy: { index: 'asc' } } },
+        orderBy: LINK_ORDER,
+      },
     },
   })
   if (!batch) throw new Error(`batch ${batchId} no longer exists`)
@@ -90,9 +93,10 @@ export async function confirmOne(batchId: string): Promise<'confirmed' | 'failed
 
   const balanceIds = balanceIdsFromResultXdr(transaction.result_xdr)
 
-  if (balanceIds.length !== batch.links.length) {
+  const expectedCount = batch.links.reduce((sum, link) => sum + balanceCount(link), 0)
+  if (balanceIds.length !== expectedCount) {
     throw new Error(
-      `batch ${batchId}: ledger reported ${balanceIds.length} balances for ${batch.links.length} links`,
+      `batch ${batchId}: ledger reported ${balanceIds.length} balances for ${expectedCount} expected (${batch.links.length} links)`,
     )
   }
 
@@ -116,20 +120,32 @@ export async function confirmOne(batchId: string): Promise<'confirmed' | 'failed
     balanceIds.map((balanceId) => horizon().claimableBalances().claimableBalance(balanceId).call()),
   )
 
-  if (batch.links.some((link) => link.recipientPublicKey)) {
-    if (!batch.submittedXdr || batch.links.some((link) => !link.recipientPublicKey)) throw new Error('Wallet funding requires its complete signed envelope and assignments.')
+  /*
+   * Assigned wallets and vesting tranches: several balances can share one
+   * claimant, so the mapping comes from the exact signed envelope (its hash
+   * checked against the recorded one) by operation index, and every balance is
+   * then checked on the ledger for its destination and amount.
+   */
+  const assigned = batch.links.some((link) => link.recipientPublicKey)
+  if (assigned || batch.links.some((link) => link.tranches.length)) {
+    if (!batch.submittedXdr || (assigned && batch.links.some((link) => !link.recipientPublicKey))) throw new Error('Wallet or vesting funding requires its complete signed envelope and assignments.')
     const signed = TransactionBuilder.fromXDR(batch.submittedXdr, env.NETWORK_PASSPHRASE)
     if (!(signed instanceof Transaction) || signed.hash().toString('hex') !== batch.transactionHash) throw new Error('Funding envelope hash mismatch.')
-    const expected = balanceIdsOf(signed, batch.links.map((link) => ({ ...link, amount: link.amount.toString() })))
+    const terms = batch.links.map((link) => ({ ...link, amount: link.amount.toString(), tranches: link.tranches.map((t) => ({ ...t, amount: t.amount.toString() })) }))
+    const expected = balanceIdsOf(signed, terms)
     const seen = new Map(balances.map((balance) => [balance.id, balance]))
+    const creates = signed.operations.filter((op) => op.type === 'createClaimableBalance')
+    const byId = new Map(batch.links.map((link) => [link.id, link]))
     for (const [index, pair] of expected.entries()) {
       const balance = seen.get(pair.balanceId)
-      const link = batch.links[index]!
-      const operation = signed.operations.filter((op) => op.type === 'createClaimableBalance')[index]
-      if (!balance || !operation || operation.type !== 'createClaimableBalance' ||
-        operation.claimants[0]?.destination !== link.recipientPublicKey ||
-        balance.claimants[0]?.destination !== link.recipientPublicKey ||
-        balance.amount !== link.amount.toFixed(7)) throw new Error('Wallet funding does not match its registered recipient and prize.')
+      const link = byId.get(pair.linkId)!
+      const destination = link.recipientPublicKey ?? link.ephemeralPublicKey
+      const amount = pair.trancheIndex === undefined ? link.amount : link.tranches.find((t) => t.index === pair.trancheIndex)?.amount
+      const operation = creates[index]
+      if (!balance || !amount || !operation || operation.type !== 'createClaimableBalance' ||
+        operation.claimants[0]?.destination !== destination ||
+        balance.claimants[0]?.destination !== destination ||
+        balance.amount !== amount.toFixed(7)) throw new Error('Funding does not match its registered recipient, prize and schedule.')
     }
     await confirmBatch(batch.id, batch.campaignId, expected)
     logger.info({ batchId, sequence: batch.sequence, links: expected.length }, 'batch confirmed')

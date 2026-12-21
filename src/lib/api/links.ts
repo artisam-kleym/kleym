@@ -11,6 +11,7 @@ import { StrKey } from '@stellar/stellar-sdk'
 import { prisma } from '@/lib/db/client'
 import { owned } from './session-guard'
 import { hashClaimCode } from './claim-policy'
+import { parseTrancheSchedule, type Tranche, type TrancheInput } from '@/lib/campaign/tranches'
 const emailSchema = z.email().max(254)
 
 export type RegisterOutcome =
@@ -46,12 +47,14 @@ export async function registerLinks(
   codes?: string[],
   recipientPublicKeys?: string[],
   recipientEmails?: string[],
+  /** Vesting (D1): a schedule per link, or null for a single payout. */
+  tranches?: (TrancheInput[] | null)[],
 ): Promise<RegisterOutcome> {
   return prisma.$transaction(
     async (tx) => {
       const campaign = await tx.campaign.findFirst({
         where: owned(campaignId, organizationId),
-        select: { id: true, status: true, linkCount: true, amountPerLink: true, variableAmounts: true, claimPolicy: true, senderPublicKey: true, renewalOfId: true },
+        select: { id: true, status: true, linkCount: true, amountPerLink: true, variableAmounts: true, claimPolicy: true, senderPublicKey: true, renewalOfId: true, expiresAt: true },
       })
       if (!campaign) return { kind: 'not-found' }
       if (campaign.claimPolicy === 'EMAIL') {
@@ -76,6 +79,15 @@ export async function registerLinks(
       })
       const variable = campaign.variableAmounts || resolved.some((amount) => !amount.equals(fallback))
       if (campaign.renewalOfId && variable) return { kind: 'budget', detail: 'A renewal must preserve each returned link amount; variable amounts would change its refunded budget.' }
+
+      const schedules: (Tranche[] | null)[] = []
+      for (const [index, schedule] of publicKeys.map((_, i) => tranches?.[i] ?? null).entries()) {
+        if (!schedule) { schedules.push(null); continue }
+        const parsed = parseTrancheSchedule(schedule, { total: resolved[index]!.toFixed(), campaignExpiresAt: campaign.expiresAt })
+        if (!parsed.ok) return { kind: 'budget', detail: `Link ${index + 1}: the vesting ${parsed.error}.` }
+        schedules.push(parsed.tranches)
+      }
+      const scheduleByKey = new Map(publicKeys.map((key, index) => [key, schedules[index]!]))
 
       if (campaign.claimPolicy === 'WALLET') {
         if (!recipientPublicKeys || recipientPublicKeys.length !== publicKeys.length ||
@@ -118,7 +130,7 @@ export async function registerLinks(
       // produce an export that disagrees with the funded prize.
       const recorded = await tx.claimLink.findMany({
         where: { campaignId, ephemeralPublicKey: { in: publicKeys } },
-        select: { ephemeralPublicKey: true, recipientPublicKey: true, amount: true, label: true, codeHash: true, reference: true, category: true, note: true, delivery: { select: { email: true } } },
+        select: { ephemeralPublicKey: true, recipientPublicKey: true, amount: true, label: true, codeHash: true, reference: true, category: true, note: true, delivery: { select: { email: true } }, tranches: { select: { index: true, amount: true, unlockAt: true, expiresAt: true }, orderBy: { index: 'asc' } } },
       })
       const byKey = new Map(recorded.map((row) => [row.ephemeralPublicKey, row]))
       for (const prize of desired) {
@@ -128,8 +140,9 @@ export async function registerLinks(
         }
         if (row && (!new Decimal(row.amount.toString()).equals(prize.amount) ||
           row.recipientPublicKey !== prize.recipientPublicKey || row.label !== prize.label || row.codeHash !== prize.codeHash ||
-          row.reference !== prize.reference || row.category !== prize.category || row.note !== prize.note)) {
-          return { kind: 'budget', detail: 'A registered prize link has different terms. Keep its original export; registration retries cannot change its amount, label, code or recipient details.' }
+          row.reference !== prize.reference || row.category !== prize.category || row.note !== prize.note ||
+          !sameSchedule(row.tranches, scheduleByKey.get(prize.ephemeralPublicKey)!))) {
+          return { kind: 'budget', detail: 'A registered prize link has different terms. Keep its original export; registration retries cannot change its amount, label, code, recipient details or vesting schedule.' }
         }
       }
       const additions = desired.filter((prize) => !byKey.has(prize.ephemeralPublicKey))
@@ -143,6 +156,13 @@ export async function registerLinks(
         data: additions,
         skipDuplicates: true,
       })
+      const vesting = additions.filter((row) => scheduleByKey.get(row.ephemeralPublicKey))
+      if (vesting.length) {
+        const ids = await tx.claimLink.findMany({ where: { campaignId, ephemeralPublicKey: { in: vesting.map((row) => row.ephemeralPublicKey) } }, select: { id: true, ephemeralPublicKey: true } })
+        await tx.claimTranche.createMany({
+          data: ids.flatMap((link) => scheduleByKey.get(link.ephemeralPublicKey)!.map((t) => ({ linkId: link.id, index: t.index, amount: t.amount, unlockAt: t.unlockAt, expiresAt: t.expiresAt }))),
+        })
+      }
       if (campaign.claimPolicy === 'EMAIL') {
         const links = await tx.claimLink.findMany({ where: { campaignId, ephemeralPublicKey: { in: additions.map((row) => row.ephemeralPublicKey) } }, select: { id: true, ephemeralPublicKey: true } })
         // Reuse the retained/redactable email binding. No URL or secret is stored, and
@@ -165,6 +185,16 @@ export async function registerLinks(
     },
     { isolationLevel: 'Serializable' },
   )
+}
+
+/** Whether stored tranche rows are the schedule a retry carries (none for a single payout). */
+function sameSchedule(rows: { index: number; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date }[], schedule: Tranche[] | null): boolean {
+  const wanted = schedule ?? []
+  return rows.length === wanted.length && rows.every((row, i) => {
+    const t = wanted[i]!
+    return row.index === t.index && new Decimal(row.amount.toString()).equals(t.amount) &&
+      (row.unlockAt?.getTime() ?? null) === (t.unlockAt?.getTime() ?? null) && row.expiresAt.getTime() === t.expiresAt.getTime()
+  })
 }
 
 /**

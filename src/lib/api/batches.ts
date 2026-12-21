@@ -21,7 +21,9 @@ import { screeningGate } from './screening'
 import { recordBatchConfirmLatency } from '@/lib/observability/metrics'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import {
+  balanceCount,
   buildBatchTransaction,
+  type BalanceIdPair,
   planBatches,
   totalReserve,
   verifyBatchTransaction,
@@ -63,10 +65,22 @@ class FundingPlanRefused extends Error {}
 
 type CampaignRow = NonNullable<Awaited<ReturnType<typeof loadCampaign>>>
 
-/** Rows as the builder and verifier take them: the Decimal column as a fixed-point string. */
-function withAmounts<T extends { amount: { toString(): string } }>(links: T[]): (Omit<T, 'amount'> & { amount: string })[] {
-  return links.map((link) => ({ ...link, amount: new Decimal(link.amount.toString()).toFixed() }))
+/** What prepare and submit read of each link: its terms and, for vesting, its tranches. */
+const LINK_TERMS = {
+  id: true, ephemeralPublicKey: true, recipientPublicKey: true, amount: true,
+  tranches: { select: { index: true, amount: true, unlockAt: true, expiresAt: true }, orderBy: { index: 'asc' } },
+} as const
+
+type TermsRow = { amount: { toString(): string }; tranches: { index: number; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date }[] }
+
+/** Rows as the builder and verifier take them: every Decimal column as a fixed-point string. */
+function withAmounts<T extends TermsRow>(links: T[]) {
+  const fixed = (amount: { toString(): string }) => new Decimal(amount.toString()).toFixed()
+  return links.map((link) => ({ ...link, amount: fixed(link.amount), tranches: link.tranches.map((t) => ({ ...t, amount: fixed(t.amount) })) }))
 }
+
+/** Claimable balances (operations) a set of links creates. */
+const balancesIn = (links: { tranches: unknown[] }[]) => links.reduce((sum, link) => sum + balanceCount(link), 0)
 
 async function loadCampaign(campaignId: string, organizationId: string) {
   return prisma.campaign.findFirst({
@@ -116,7 +130,8 @@ async function planOnce(campaignId: string): Promise<void> {
       const links = await tx.claimLink.findMany({
         where: { campaignId },
         orderBy: LINK_ORDER,
-        select: { id: true, ephemeralPublicKey: true },
+        // The tranche count decides how many operations a link takes.
+        select: { id: true, ephemeralPublicKey: true, tranches: { select: { index: true } } },
       })
       if (links.length === 0) return
 
@@ -211,7 +226,7 @@ export async function prepareBatch(
   const batches = await prisma.batch.findMany({
     where: { campaignId: campaign.id },
     orderBy: { sequence: 'asc' },
-    select: { id: true, sequence: true, status: true, preparedXdr: true, links: { select: { id: true, ephemeralPublicKey: true, recipientPublicKey: true, amount: true }, orderBy: LINK_ORDER } },
+    select: { id: true, sequence: true, status: true, preparedXdr: true, links: { select: LINK_TERMS, orderBy: LINK_ORDER } },
   })
   if (batches.length === 0) {
     return conflict('This campaign has no registered links to batch.')
@@ -253,13 +268,14 @@ export async function prepareBatch(
   if (sponsored && !sponsor) return conflict('The campaign sponsor is unavailable. Contact the operator.')
   const sponsorAccount = sponsor ? await loadSenderAccount(sponsor.publicKey) : null
   if (sponsor && !sponsorAccount) return conflict('The campaign sponsor account is unavailable on this network.')
+  // Per claimable balance: a vesting link pays this once per tranche.
   const perLink = sponsored ? base.times(CLAIMANTS_PER_LINK) : reservePerLink(base, CLAIMANTS_PER_LINK)
   if (sponsor) {
     // Check all unfunded prizes, including failed batches that will be retried.
     // Already confirmed principal/reserves must never be charged a second time.
     const remaining = batches.filter((batch) => batch.status === 'PENDING' || batch.status === 'FAILED')
     const links = remaining.flatMap((batch) => batch.links)
-    const required = totalReserve(perLink, links.length).plus(new Decimal(env.BASE_FEE_STROOPS).times(links.length + 2 * remaining.length).div(1e7))
+    const required = totalReserve(perLink, balancesIn(links)).plus(new Decimal(env.BASE_FEE_STROOPS).times(balancesIn(links) + 2 * remaining.length).div(1e7))
     if (spendableNative(sponsorAccount!, base).lessThan(required)) {
       return conflict('Kleym does not have enough available XLM to fund all remaining prize links and funding fees. No new USDC was sent; already funded links are preserved.')
     }
@@ -318,7 +334,7 @@ export async function prepareBatch(
   if (campaign.status === 'DRAFT') {
     await prisma.campaign.update({
       where: { id: campaign.id },
-      data: { status: 'CREATING', reserveEstimate: totalReserve(perLink, campaign.linkCount).toString() },
+      data: { status: 'CREATING', reserveEstimate: totalReserve(perLink, balancesIn(batches.flatMap((b) => b.links))).toString() },
     })
   }
 
@@ -330,7 +346,7 @@ export async function prepareBatch(
       linkCount: target.links.length,
       xdr,
       networkPassphrase: env.NETWORK_PASSPHRASE,
-      reserve: totalReserve(perLink, target.links.length).toString(),
+      reserve: totalReserve(perLink, balancesIn(target.links)).toString(),
       reservePerLink: perLink.toString(),
       baseReserve: base.toString(),
       expiresAt: campaign.expiresAt.toISOString(),
@@ -380,7 +396,7 @@ export async function submitBatch(
     where: { campaignId: campaign.id, sequence: input.sequence },
     select: {
       id: true, sequence: true, status: true, transactionHash: true, preparedXdr: true,
-      links: { select: { id: true, ephemeralPublicKey: true, recipientPublicKey: true, amount: true }, orderBy: LINK_ORDER },
+      links: { select: LINK_TERMS, orderBy: LINK_ORDER },
     },
   })
   if (!batch) return { kind: 'not-found' }
@@ -504,6 +520,7 @@ export async function retryFailedBatches(
       where: { batchId: { in: ids } },
       data: { status: 'PENDING' },
     }),
+    prisma.claimTranche.updateMany({ where: { link: { batchId: { in: ids } } }, data: { status: 'PENDING' } }),
     prisma.campaign.update({ where: { id: campaign.id }, data: { status: 'CREATING' } }),
   ])
 
@@ -521,6 +538,7 @@ export async function markBatchFailed(batchId: string, campaignId: string, error
   await prisma.$transaction([
     prisma.batch.update({ where: { id: batchId }, data: { status: 'FAILED', errorCode } }),
     prisma.claimLink.updateMany({ where: { batchId }, data: { status: 'FAILED' } }),
+    prisma.claimTranche.updateMany({ where: { link: { batchId } }, data: { status: 'FAILED' } }),
   ])
   await settleCampaignStatus(campaignId)
 }
@@ -535,12 +553,18 @@ export async function markBatchFailed(batchId: string, campaignId: string, error
 export async function confirmBatch(
   batchId: string,
   campaignId: string,
-  balanceIds: { linkId: string; balanceId: string }[],
+  balanceIds: BalanceIdPair[],
 ): Promise<void> {
   const confirmedAt = new Date()
   const batch = await prisma.$transaction(async (tx) => {
-    for (const { linkId, balanceId } of balanceIds) {
-      await tx.claimLink.update({ where: { id: linkId }, data: { balanceId, status: 'ACTIVE' } })
+    for (const { linkId, trancheIndex, balanceId } of balanceIds) {
+      if (trancheIndex === undefined) {
+        await tx.claimLink.update({ where: { id: linkId }, data: { balanceId, status: 'ACTIVE' } })
+        continue
+      }
+      // Vesting: the balance belongs to the tranche; the link is live once funded and keeps no balance of its own.
+      await tx.claimTranche.update({ where: { linkId_index: { linkId, index: trancheIndex } }, data: { balanceId, status: 'ACTIVE' } })
+      await tx.claimLink.update({ where: { id: linkId }, data: { status: 'ACTIVE' } })
     }
     return tx.batch.update({
       where: { id: batchId },

@@ -27,7 +27,7 @@ vi.mock('@/lib/stellar/source-coordination', async (original) => ({
 
 const sender = Keypair.random().publicKey()
 const issuer = Keypair.random().publicKey()
-const link = (amount: string) => ({ id: Keypair.random().publicKey(), ephemeralPublicKey: Keypair.random().publicKey(), amount: new Decimal(amount) })
+const link = (amount: string) => ({ id: Keypair.random().publicKey(), ephemeralPublicKey: Keypair.random().publicKey(), amount: new Decimal(amount), tranches: [] })
 let campaign: Record<string, unknown>
 let batches: { id: string; sequence: number; status: string; preparedXdr: null; links: ReturnType<typeof link>[] }[]
 

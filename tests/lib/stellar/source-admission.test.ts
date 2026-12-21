@@ -53,7 +53,7 @@ describe('fresh source admission with one observation per provider value', () =>
     fixture.campaign.findFirst.mockResolvedValue(campaign)
     fixture.batch.count.mockResolvedValue(1)
     fixture.batch.findMany.mockResolvedValue([{ id: 'batch', sequence: 1, status: 'PENDING', preparedXdr: null,
-      links: [{ id: 'link', ephemeralPublicKey: Keypair.random().publicKey(), amount: new Decimal(1) }] }])
+      links: [{ id: 'link', ephemeralPublicKey: Keypair.random().publicKey(), amount: new Decimal(1), tranches: [] }] }])
     fixture.batch.updateMany.mockResolvedValue({ count: 1 })
     expect(await prepareBatch('campaign', 'org', {})).toMatchObject({ kind: 'ok', value: { feePayer: env.SPONSOR_PUBLIC_KEY, linkCount: 1 } })
     expect(fixture.loadAccount.mock.calls.map(([address]) => address)).toEqual([sender, env.SPONSOR_PUBLIC_KEY, env.SPONSOR_PUBLIC_KEY])

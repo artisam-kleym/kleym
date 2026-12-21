@@ -23,6 +23,12 @@ const trancheInput = z
 
 export type TrancheInput = z.input<typeof trancheInput>
 
+/** A link's schedule as a request carries it; the cross-field rules are in `parseTrancheSchedule`. */
+export const trancheScheduleSchema = z
+  .array(trancheInput)
+  .min(1, 'needs at least one tranche')
+  .max(MAX_TRANCHES, `allows at most ${MAX_TRANCHES} tranches`)
+
 export interface Tranche {
   index: number
   amount: string
@@ -39,11 +45,7 @@ export function parseTrancheSchedule(
   input: unknown,
   bounds: { total: string; campaignExpiresAt: Date },
 ): { ok: true; tranches: Tranche[] } | { ok: false; error: string } {
-  const parsed = z
-    .array(trancheInput)
-    .min(1, 'needs at least one tranche')
-    .max(MAX_TRANCHES, `allows at most ${MAX_TRANCHES} tranches`)
-    .safeParse(input)
+  const parsed = trancheScheduleSchema.safeParse(input)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]!
     const where = issue.path.length ? `tranche ${Number(issue.path[0]) + 1} ${String(issue.path[1] ?? '')}`.trim() + ' ' : 'schedule '

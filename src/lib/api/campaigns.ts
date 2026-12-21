@@ -11,6 +11,7 @@ import { Decimal } from 'decimal.js'
 import { env } from '@/lib/config/env'
 import { isOfficialUsdc } from '@/lib/stellar/network'
 import { isStellarAmount, MAX_STELLAR_AMOUNT } from '@/lib/stellar/amount'
+import { trancheScheduleSchema } from '@/lib/campaign/tranches'
 
 /*
  * Read LAZILY, inside a refine, never at schema-construction time.
@@ -245,6 +246,12 @@ export const registerLinksSchema = z
     recipientPublicKeys: boundedLinkArray(stellarPublicKey).refine((keys) => keys.length > 0).optional(),
     recipientEmails: boundedLinkArray(z.email().max(254).transform((value) => value.toLowerCase())).optional(),
     codes: boundedLinkArray(z.string().min(1).max(32).refine(isClaimCode, { message: 'must be a 13-character claim code' })).optional(),
+    /**
+     * Vesting (D1): one schedule (or null, a single payout) per public key.
+     * Each schedule's tranches must sum to that link's amount and end by the
+     * campaign's expiry; checked at registration against the campaign row.
+     */
+    tranches: boundedLinkArray(trancheScheduleSchema.nullable()).optional(),
   })
   .strict()
   .refine((v) => v.recipientEmails === undefined || v.recipientEmails.length === v.publicKeys.length, {
@@ -268,6 +275,10 @@ export const registerLinksSchema = z
   .refine((v) => v.attestations === undefined || v.attestations.length === v.publicKeys.length, {
     message: 'attestations must have one entry per public key',
     path: ['attestations'],
+  })
+  .refine((v) => v.tranches === undefined || v.tranches.length === v.publicKeys.length, {
+    message: 'tranches must have one entry per public key',
+    path: ['tranches'],
   })
 
 export const patchLinkSchema = z.object({ label: seedFreeString.max(200).nullable() }).strict()
