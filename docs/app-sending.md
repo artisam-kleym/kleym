@@ -91,12 +91,12 @@ automatic cold-to-hot refill. The verification package is
    trustline. Absent recipient: recipient signs for its sponsored account and
    trustline. Permanent recipient reserves stay sponsored; temporary reserves
    are released. All three cases receive USDC without an XLM top-up.
-6. After expiry, sender uses **Reclaim unclaimed funds** on campaign detail.
+6. After expiry, sender uses **Get it back** on campaign detail.
    For sponsored campaigns the sponsor pays the fee, while each claim operation
    and its refund belong to the sender. Each batch is recomputed from live
    balances; already-claimed links are excluded. Historical `SENDER` campaigns
    retain their original fee model.
-7. **Renew returned funds** creates one linked successor only after the expired
+7. **Send it again** creates one linked successor only after the expired
    round is fully reclaimed. It uses exactly the returned uniform link budget,
    excluding claimed links. Choose the new expiry explicitly, save a new CSV,
    and fund from the returned principal. Live links can be resent from their

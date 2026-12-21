@@ -1,4 +1,3 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { pageScope } from '@/lib/api/session-guard'
@@ -8,6 +7,8 @@ import {
 } from '@/components/list/filters'
 import { LINK_STATUSES, linksPage, linksQuerySchema, loadCampaignHeader } from '@/lib/api/campaign-detail'
 import { roleAtLeast } from '@/lib/api/session-guard'
+import { env } from '@/lib/config/env'
+import { CopyLink, DownloadLinks, LinksAccess } from '../links-access'
 import { SuspendLinkButton } from './suspend-link-button'
 
 export const dynamic = 'force-dynamic'
@@ -47,21 +48,36 @@ export default async function CampaignLinksPage({
   const { links, total, page, perPage } = await linksPage(campaign.id, query)
   const basePath = `/campaigns/${campaign.id}/links`
 
+  const access = roleAtLeast(org.role, 'OPERATOR') && campaign.derivationIndex !== null ? {
+    id: campaign.id,
+    name: campaign.name,
+    linkCount: campaign.linkCount,
+    derivationIndex: campaign.derivationIndex,
+    keyFingerprint: campaign.keyFingerprint,
+    withCodes: campaign.claimPolicy === 'CODE',
+    amountPerLink: campaign.amountPerLink.toFixed(),
+    assetCode: campaign.assetCode,
+    appUrl: env.APP_URL,
+  } : null
+
   return (
-    <>
-      <p className="font-mono text-label-md text-on-surface-variant">
-        <Link href={`/campaigns/${campaign.id}`} className="text-primary underline-offset-4 hover:underline">
-          {campaign.name}
-        </Link>
-      </p>
-      <PageHeading icon="link" tone="pink">Links</PageHeading>
+    <div className="campaign-detail">
+      <Link href={`/campaigns/${campaign.id}`} className="inline-flex min-h-11 items-center text-label-md text-primary hover:underline">
+        Back to {campaign.name}
+      </Link>
+      <LinksAccess campaign={access} header={(
+        <div className="flex flex-wrap items-start justify-between gap-md">
+          <h1 className="text-headline-lg font-bold text-primary">Everyone in this campaign</h1>
+          <DownloadLinks />
+        </div>
+      )}>
       <p className="mt-md text-body-md text-on-surface-variant">
         {campaign.linkCount} links ·{' '}
         {campaign.variableAmounts
           ? `${campaign.assetCode}, amounts vary by link`
           : `${campaign.amountPerLink.toFixed()} ${campaign.assetCode} each`}.
         {campaign.suspendedAt && (
-          <> · Suspended — Kleym is not serving these links, but each balance stays claimable by its holder until {campaign.expiresAt.toISOString().slice(0, 10)}.</>
+          <> · Turned off. Kleym does not open these links, but someone who has one can still claim directly on Stellar until {campaign.expiresAt.toISOString().slice(0, 10)}.</>
         )}
       </p>
 
@@ -95,7 +111,7 @@ export default async function CampaignLinksPage({
                   <TableCell>
                     <StatusChip status={CHIP[link.status] ?? 'pending'} />
                     {link.suspendedAt && (
-                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant">suspended</span>
+                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant">turned off</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -120,6 +136,9 @@ export default async function CampaignLinksPage({
                         Receipt
                       </a>
                     )}
+                    {link.status === 'ACTIVE' && !link.suspendedAt && !campaign.suspendedAt && !campaign.expired && (
+                      <CopyLink publicKey={link.ephemeralPublicKey} name={link.label || `Person ${(page - 1) * perPage + i + 1}`} />
+                    )}
                     {canSuspend && link.status === 'ACTIVE' && !link.suspendedAt && (
                       <SuspendLinkButton campaignId={campaign.id} linkId={link.id} expiresAt={campaign.expiresAt.toISOString()} />
                     )}
@@ -134,6 +153,7 @@ export default async function CampaignLinksPage({
           />
         </div>
       )}
-    </>
+      </LinksAccess>
+    </div>
   )
 }

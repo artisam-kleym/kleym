@@ -14,6 +14,7 @@
 import { z } from 'zod'
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
+import type { HomeTab } from '@/lib/campaign/plain-words'
 import { serialiseAmount } from './campaigns'
 
 export const CAMPAIGN_STATUSES = [
@@ -90,6 +91,23 @@ export function campaignListWhere(organizationId: string, query: CampaignListQue
 }
 
 /**
+ * Home's two tabs. Finished means nothing is left to do: every prize claimed or
+ * returned, or a deadline that passed with no money still in the links. An
+ * expired campaign with unclaimed money stays active, because its sender has
+ * to act to get that money back.
+ */
+export function homeTabWhere(tab: HomeTab, now: Date): Prisma.CampaignWhereInput {
+  const finished: Prisma.CampaignWhereInput = {
+    OR: [
+      { status: { in: ['RECLAIMED', 'CANCELLED'] } },
+      { expiresAt: { lte: now }, links: { none: { status: { in: ['ACTIVE', 'EXPIRED'] } } } },
+      { links: { some: {}, none: { status: { in: ['PENDING', 'ACTIVE', 'EXPIRED', 'FAILED'] } } } },
+    ],
+  }
+  return tab === 'finished' ? finished : { NOT: finished }
+}
+
+/**
  * Claims and reclaims live on the link, not in a table of their own:
  * `claimedAt`, `claimedBy` and `claimTxHash` are the record. Ownership is
  * through the campaign relation, in the same clause.
@@ -121,6 +139,7 @@ export interface CampaignListRow {
   amountPerLink: string
   /** Per-link amounts differ (#73); `amountPerLink` is then the default, not the figure. */
   variableAmounts: boolean
+  claimPolicy: string
   linkCount: number
   claimed: number
   status: string
@@ -130,8 +149,9 @@ export interface CampaignListRow {
   createdAt: Date
 }
 
-export async function listCampaigns(organizationId: string, query: CampaignListQuery) {
-  const where = campaignListWhere(organizationId, query)
+export async function listCampaigns(organizationId: string, query: CampaignListQuery, tab: Prisma.CampaignWhereInput = {}) {
+  // AND, so nothing in `tab` can replace the organisation scope.
+  const where: Prisma.CampaignWhereInput = { AND: [campaignListWhere(organizationId, query), tab] }
   const [total, campaigns] = await Promise.all([
     prisma.campaign.count({ where }),
     prisma.campaign.findMany({
@@ -141,7 +161,7 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
       take: query.perPage,
       select: {
         id: true, name: true, network: true, assetCode: true, amountPerLink: true,
-        linkCount: true, status: true, expiresAt: true, createdAt: true, suspendedAt: true, variableAmounts: true,
+        linkCount: true, status: true, expiresAt: true, createdAt: true, suspendedAt: true, variableAmounts: true, claimPolicy: true,
         // A count, not the rows. Ten thousand links per campaign is supported.
         _count: { select: { links: { where: { status: 'CLAIMED' } } } },
       },
@@ -155,6 +175,7 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
     assetCode: c.assetCode,
     amountPerLink: serialiseAmount(c.amountPerLink),
     variableAmounts: c.variableAmounts,
+    claimPolicy: c.claimPolicy,
     linkCount: c.linkCount,
     claimed: c._count.links,
     status: c.status,
@@ -219,7 +240,4 @@ export function campaignNames(organizationId: string) {
   })
 }
 
-/** Stellar Expert, per network. */
-export function explorerTxUrl(network: string, hash: string): string {
-  return `https://stellar.expert/explorer/${network === 'public' ? 'public' : 'testnet'}/tx/${hash}`
-}
+export { explorerTxUrl } from '@/lib/stellar/explorer'

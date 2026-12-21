@@ -23,11 +23,11 @@ export function SuspendLinkButton({ campaignId, linkId, expiresAt }: { campaignI
       const response = await fetch(`/api/campaigns/${campaignId}/links/${linkId}/suspend`, { method: 'POST' })
       if (!response.ok) {
         const problem = (await response.json().catch(() => ({}))) as { detail?: string }
-        throw new Error(problem.detail ?? 'The link could not be suspended.')
+        throw new Error(problem.detail ?? 'The link could not be turned off.')
       }
       router.refresh()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The link could not be suspended.')
+      setError(caught instanceof Error ? caught.message : 'The link could not be turned off.')
       setPhase('idle')
     }
   }
@@ -35,7 +35,7 @@ export function SuspendLinkButton({ campaignId, linkId, expiresAt }: { campaignI
   if (phase === 'idle') {
     return (
       <Button variant="tertiary" onClick={() => setPhase('confirming')}>
-        Suspend
+        Turn off
       </Button>
     )
   }
@@ -43,8 +43,8 @@ export function SuspendLinkButton({ campaignId, linkId, expiresAt }: { campaignI
   return (
     <div className="flex flex-col gap-xs">
       <p className="max-w-[20rem] text-label-sm text-on-surface-variant">
-        Kleym stops serving this link. Its holder can still claim on the ledger until {expiresAt.slice(0, 10)}; the
-        balance returns to you in the reclaim after that.
+        Kleym stops opening this link. You cannot undo this. Someone who has it can still claim directly on Stellar until
+        {' '}{expiresAt.slice(0, 10)}. After that you can take the money back.
       </p>
       {error && (
         <p role="alert" className="text-label-sm text-error">
@@ -53,7 +53,7 @@ export function SuspendLinkButton({ campaignId, linkId, expiresAt }: { campaignI
       )}
       <div className="flex gap-xs">
         <Button variant="secondary" onClick={suspend} disabled={phase === 'suspending'}>
-          {phase === 'suspending' ? 'Suspending…' : 'Suspend link'}
+          {phase === 'suspending' ? 'Turning off…' : 'Turn off link'}
         </Button>
         <Button variant="tertiary" onClick={() => setPhase('idle')} disabled={phase === 'suspending'}>
           Keep

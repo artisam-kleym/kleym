@@ -27,13 +27,6 @@
 .app-skip-link:focus {
   transform: translateY(0);
 }
-.dashboard-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
 .product-create-link {
   display: inline-flex;
   align-items: center;
@@ -160,39 +153,6 @@
 }
 .product-ui .glass-card::after {
   display: none;
-}
-.product-ui .metric-card {
-  padding: 20px;
-  border: 1px solid #ddd5c7;
-  border-top: 4px solid #164338;
-}
-.product-ui .metric-green {
-  background: #eef4f0;
-  border-top-color: #126b51;
-}
-.product-ui .metric-yellow {
-  background: #fcf6ec;
-  border-top-color: #ac8d00;
-}
-.product-ui .metric-pink {
-  background: #fdf1e8;
-  border-top-color: #c93478;
-}
-.product-ui .metric-label {
-  font-family: var(--font-sans);
-  text-transform: none;
-  letter-spacing: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-.metric-value {
-  margin-top: 20px;
-  flex-wrap: wrap;
-  overflow-wrap: anywhere;
-}
-.product-ui .metric-value > span:first-child {
-  font-size: clamp(32px, 3vw, 44px);
-  line-height: 1.2;
 }
 .product-ui .input-label {
   font-family: var(--font-sans);
@@ -354,10 +314,12 @@
   margin: 0 auto;
 }
 /* Monospace is for addresses and links here, not for buttons and fields. */
-.campaign-workflow :is(button, input, label, div).font-mono {
+.campaign-workflow :is(button, input, label, div).font-mono,
+.campaign-detail :is(button, input, label).font-mono {
   font-family: var(--font-sans);
 }
-.campaign-workflow button:not(.underline) {
+.campaign-workflow button:not(.underline),
+.campaign-detail button:not(.underline) {
   border-radius: 10px;
 }
 .product-ui .amount-field > input {

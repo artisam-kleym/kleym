@@ -84,7 +84,7 @@ export default async function CampaignsPage({
                     {row.suspendedAt && (
                       // Not a status of its own: the links are still claimable
                       // on the ledger, so the chip keeps telling that truth (#72).
-                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant">suspended</span>
+                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant">turned off</span>
                     )}
                   </TableCell>
                   <TableCell>

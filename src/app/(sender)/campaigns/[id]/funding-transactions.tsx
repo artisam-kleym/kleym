@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { explorerTxUrl } from '@/lib/stellar/explorer'
 
 type Batch = { sequence: number; status: string; transactionHash: string | null }
 const PAGE_SIZE = 10
@@ -19,14 +20,14 @@ export function FundingTransactions({ campaignId, network }: { campaignId: strin
       .catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
   }, [campaignId, attempt])
-  return <section className="mt-lg min-w-0 rounded-xl border border-outline-variant/50 p-md" aria-labelledby="funding-heading">
-    <h2 id="funding-heading" className="text-headline-sm">Funding transactions</h2>
-    <p className="mt-xs text-body-md text-on-surface-variant">Public transaction hashes for this campaign’s funding batches. Share these for verification; keep the secrets CSV private.</p>
+  return <section className="min-w-0" aria-labelledby="funding-heading">
+    <h3 id="funding-heading" className="font-semibold text-on-surface">Funding transactions</h3>
+    <p className="mt-xs text-body-md text-on-surface-variant">Public transaction hashes for this campaign’s funding batches. Share these for verification; keep your links file private.</p>
     <button type="button" className="mt-sm min-h-11 text-primary underline" onClick={() => { setError(false); setAttempt(value => value + 1) }}>Refresh funding status</button>
     {error ? <p role="alert">Funding status could not be loaded. Try Refresh funding status.</p> : batches === null ? <p role="status">Loading funding status…</p> : batches.length === 0 ? <p>No funding batch has been prepared yet.</p> : <ol className="mt-md space-y-md">
       {batches.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(batch => <li key={batch.sequence} className="min-w-0">
         <p className="font-semibold">Batch {batch.sequence} · {batch.status.toLowerCase()}</p>
-        {batch.transactionHash ? <a data-testid="funding-transaction-hash" className="mt-xs block break-all font-mono text-label-md text-primary underline" href={`https://stellar.expert/explorer/${network === 'public' ? 'public' : 'testnet'}/tx/${batch.transactionHash}`} target="_blank" rel="noopener noreferrer">{batch.transactionHash}</a> : <p className="text-body-md text-on-surface-variant">No submitted transaction yet.</p>}
+        {batch.transactionHash ? <a data-testid="funding-transaction-hash" className="mt-xs block break-all font-mono text-label-md text-primary underline" href={explorerTxUrl(network, batch.transactionHash)} target="_blank" rel="noopener noreferrer">{batch.transactionHash}</a> : <p className="text-body-md text-on-surface-variant">No submitted transaction yet.</p>}
       </li>)}
     </ol>}
     {batches && batches.length > PAGE_SIZE && <div className="mt-md flex flex-wrap items-center gap-md">

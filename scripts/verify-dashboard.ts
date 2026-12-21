@@ -15,7 +15,7 @@ applyEnvPlaceholders()
 
 const { prisma } = await import('../src/lib/db/client')
 const { env } = await import('../src/lib/config/env')
-const { loadDashboard, distributedByAsset, dashboardCounts, distributedLabel, RECENT_CAMPAIGNS } = await import('../src/lib/api/dashboard')
+const { loadDashboard, distributedByAsset, outstandingCount, distributedLabel, HOME_PAGE_SIZE } = await import('../src/lib/api/dashboard')
 const { listCampaigns, campaignListQuerySchema } = await import('../src/lib/api/campaign-list')
 
 let failures = 0
@@ -77,9 +77,8 @@ async function claimedOnlyAcrossAssets(): Promise<void> {
   check('an asset with nothing claimed is absent, not zero-padded', !('EURC' in by), JSON.stringify(rows))
   check('assets are sorted', rows.map((r) => r.assetCode).join(',') === 'USDC,XLM')
 
-  const counts = await dashboardCounts(u)
-  check('active campaigns is 4', counts.activeCampaigns === 4, `${counts.activeCampaigns}`)
-  check('pending claims counts ACTIVE links with a balance (1+0+1+2)', counts.pendingClaims === 4, `${counts.pendingClaims}`)
+  const waiting = await outstandingCount(u)
+  check('waiting counts ACTIVE links with a balance (1+0+1+2)', waiting === 4, `${waiting}`)
 }
 
 async function scopedAndReconciling(): Promise<void> {
@@ -91,13 +90,11 @@ async function scopedAndReconciling(): Promise<void> {
 
   const a = await loadDashboard(alice)
   check('alice sees only her XLM', a.distributed.length === 1 && a.distributed[0]!.amount === '1', JSON.stringify(a.distributed))
-  check('and only her campaign', a.recent.length === 1 && a.counts.activeCampaigns === 1)
-  check('and only her pending claim', a.counts.pendingClaims === 1, `${a.counts.pendingClaims}`)
+  check('and only her campaign', a.campaigns.rows.length === 1 && a.totals.active === 1 && a.totals.finished === 0)
+  check('and only her waiting link', a.outstanding === 1, `${a.outstanding}`)
 
   const list = await listCampaigns(alice, campaignListQuerySchema.parse({}))
-  check('recent campaigns is the head of the campaign list, same order',
-    JSON.stringify(a.recent.map((r) => r.id)) === JSON.stringify(list.rows.slice(0, RECENT_CAMPAIGNS).map((r) => r.id)))
-  check('and the claimed figure matches the list\'s', a.recent[0]!.claimed === list.rows[0]!.claimed)
+  check('Home shows the campaign list’s own rows', JSON.stringify(a.campaigns.rows) === JSON.stringify(list.rows))
 }
 
 async function outstandingExcludesExpired(): Promise<void> {
@@ -105,9 +102,33 @@ async function outstandingExcludesExpired(): Promise<void> {
   const u = await user()
   await campaign(u, { asset: 'XLM', amount: '1', links: ['ACTIVE', 'ACTIVE'] })
   await campaign(u, { asset: 'XLM', amount: '1', links: ['ACTIVE'], expiresAt: new Date(Date.now() - 1000), status: 'EXPIRED' })
-  const counts = await dashboardCounts(u)
-  check('pending counts all three', counts.pendingClaims === 3, `${counts.pendingClaims}`)
-  check('outstanding counts the two still claimable', counts.outstanding === 2, `${counts.outstanding}`)
+  const waiting = await outstandingCount(u)
+  check('outstanding counts the two still claimable', waiting === 2, `${waiting}`)
+}
+
+async function tabsSplitEveryCampaign(): Promise<void> {
+  console.log('\n3b. Active and Finished hold every campaign once')
+  const u = await user()
+  const past = new Date(Date.now() - 1000)
+  const active = [
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['CLAIMED', 'ACTIVE'] }),
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['PENDING'], status: 'DRAFT' }),
+    await campaign(u, { asset: 'XLM', amount: '1', links: [], status: 'DRAFT' }),
+    // Money still inside after the deadline: the sender has to act, so it is not finished.
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['CLAIMED', 'EXPIRED'], expiresAt: past, status: 'EXPIRED' }),
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['ACTIVE', 'PENDING'], expiresAt: past }),
+  ]
+  const finished = [
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['CLAIMED', 'CLAIMED'] }),
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['CLAIMED', 'RECLAIMED'], expiresAt: past, status: 'EXPIRED' }),
+    await campaign(u, { asset: 'XLM', amount: '1', links: ['PENDING'], expiresAt: past, status: 'DRAFT' }),
+  ]
+  for (const [tab, ids] of [['active', active], ['finished', finished]] as const) {
+    const home = await loadDashboard(u, tab)
+    const got = home.campaigns.rows.map((row) => row.id)
+    check(`${tab} holds exactly its campaigns`, got.length === ids.length && ids.every((id) => got.includes(id)), `${got.length} of ${ids.length}`)
+    check(`${tab} knows both totals`, home.totals.active === active.length && home.totals.finished === finished.length, JSON.stringify(home.totals))
+  }
 }
 
 async function noExponentialNotation(): Promise<void> {
@@ -117,8 +138,8 @@ async function noExponentialNotation(): Promise<void> {
   const [row] = await distributedByAsset(u)
   check('one stroop is 0.0000001', row?.amount === '0.0000001', `${row?.amount}`)
   check('and not 1e-7', !/e/i.test(row?.amount ?? 'e'))
-  const recent = (await loadDashboard(u)).recent
-  check('the per-link amount in the table too', recent[0]?.amountPerLink === '0.0000001', `${recent[0]?.amountPerLink}`)
+  const [listed] = (await loadDashboard(u, 'finished')).campaigns.rows
+  check('the per-link amount in the list too', listed?.amountPerLink === '0.0000001', `${listed?.amountPerLink}`)
   const big = await user()
   await campaign(big, { asset: 'XLM', amount: '922337203685.4775807', links: ['CLAIMED'] })
   check('and the largest keeps every digit', (await distributedByAsset(big))[0]?.amount === '922337203685.4775807')
@@ -130,7 +151,7 @@ async function boundedAtScale(): Promise<void> {
   const u = await user()
   const statuses: S[] = Array.from({ length: size }, (_, i) => (i % 3 === 0 ? 'CLAIMED' : 'ACTIVE'))
   const id = await campaign(u, { asset: 'USDC', amount: '3', links: statuses })
-  for (let i = 0; i < 7; i += 1) await campaign(u, { asset: 'XLM', amount: '1', links: ['ACTIVE'] })
+  for (let i = 0; i < HOME_PAGE_SIZE + 2; i += 1) await campaign(u, { asset: 'XLM', amount: '1', links: ['ACTIVE'] })
 
   const started = process.hrtime.bigint()
   const dash = await loadDashboard(u)
@@ -138,7 +159,7 @@ async function boundedAtScale(): Promise<void> {
   const claimed = statuses.filter((s) => s === 'CLAIMED').length
   check(`it loads in well under a second (${ms.toFixed(0)} ms)`, ms < 1_000)
   check('distributed is exact at scale', dash.distributed.find((r) => r.assetCode === 'USDC')?.amount === String(claimed * 3), JSON.stringify(dash.distributed))
-  check(`recent is capped at ${RECENT_CAMPAIGNS}`, dash.recent.length === RECENT_CAMPAIGNS, `${dash.recent.length}`)
+  check(`a page is capped at ${HOME_PAGE_SIZE}`, dash.campaigns.rows.length === HOME_PAGE_SIZE, `${dash.campaigns.rows.length}`)
   check('the payload carries counts, not links',
     !JSON.stringify(dash).includes('ephemeralPublicKey') && JSON.stringify(dash).length < 5_000, `${JSON.stringify(dash).length} bytes`)
 
@@ -186,6 +207,7 @@ async function main(): Promise<void> {
     await claimedOnlyAcrossAssets()
     await scopedAndReconciling()
     await outstandingExcludesExpired()
+await tabsSplitEveryCampaign()
     await noExponentialNotation()
     await boundedAtScale()
     await assetsAreNotMergedAcrossNetworksOrIssuers()

@@ -2,17 +2,19 @@
 
 import { useStepUp } from '@/components/mfa/use-step-up'
 import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import Decimal from 'decimal.js'
 import { Button, WarningPanel } from '@/components/ui'
 import { connectWallet, signEnvelope, walletErrorMessage } from '@/lib/wallet/signing'
-import { useExpired, useExpiryTime } from '@/lib/campaign/use-expired'
+import { useExpired } from '@/lib/campaign/use-expired'
+import { explorerTxUrl } from '@/lib/stellar/explorer'
 
 /**
  * Reclaim, with the confirmation BRAND.md §5.7 reserves a warning panel for.
  *
- * The action name stays constant through the flow — Reclaim → Reclaiming →
- * Reclaimed (BRAND.md §8). A sender who started an action should not have to
- * work out that "Return funds" and "Reclaimed" are the same thing.
+ * Organizers read "Get it back" throughout; code and docs say reclaim. The name
+ * stays constant through the flow (BRAND.md §8).
  */
 type Phase = 'idle' | 'confirming' | 'reclaiming' | 'reclaimed'
 
@@ -30,8 +32,10 @@ export function ReclaimPanel({
   expiresAt,
   expired: serverExpired,
   outstanding,
+  outstandingAmount,
   alreadyReclaimed,
   sponsored = false,
+  canRenew = false,
 }: {
   campaignId: string
   network: 'testnet' | 'public'
@@ -44,11 +48,15 @@ export function ReclaimPanel({
    */
   expired: boolean
   outstanding: number
+  /** The database's sum; the ledger decides what is really returned. */
+  outstandingAmount: string
   alreadyReclaimed: Done[]
   sponsored?: boolean
+  /** The returned money can fund a new round (#78); the renewal page checks the ledger itself. */
+  canRenew?: boolean
 }) {
   const expired = useExpired(expiresAt, serverExpired)
-  const expiryTime = useExpiryTime(expiresAt)
+  const router = useRouter()
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Done[]>(alreadyReclaimed)
@@ -76,7 +84,7 @@ export function ReclaimPanel({
       const address = await connectWallet(network, { reuseSession: true })
       if (address !== senderPublicKey) {
         setError(
-          `That wallet is ${address.slice(0, 8)}…, but this campaign was funded by ${senderPublicKey.slice(0, 8)}…. Connect the funding wallet to reclaim.`,
+          `That wallet is ${address.slice(0, 8)}…, but this campaign was funded by ${senderPublicKey.slice(0, 8)}…. Connect the wallet that paid for the prizes.`,
         )
         setPhase('idle')
         return
@@ -115,11 +123,12 @@ export function ReclaimPanel({
       }
 
       if (collected.length === 0 && done.length === 0) {
-        setError('There was nothing left to reclaim — the ledger holds no unclaimed balances.')
+        setError('There was nothing left to get back. Every prize has been claimed or returned.')
         setPhase('idle')
         return
       }
       setPhase('reclaimed')
+      router.refresh()
     } catch (caught) {
       setError(await walletErrorMessage(caught))
       setPhase('idle')
@@ -129,81 +138,74 @@ export function ReclaimPanel({
   // Decimal, not Number — this is money on a page the sender reads. AGENT.md §4.1.
   const reclaimedTotal = done.reduce((sum, d) => sum.plus(d.amount), new Decimal(0)).toFixed()
 
-  if (done.length > 0 && phase !== 'confirming' && phase !== 'reclaiming') {
-    return (
-      <section className="mt-lg rounded-lg border border-outline-variant/50 bg-surface-container p-lg">
-        <h2 className="text-headline-md text-on-surface">Reclaimed</h2>
-        <p className="mt-sm text-body-md text-on-surface-variant">
-          {done.reduce((n, d) => n + d.balanceCount, 0)} unclaimed{' '}
-          {done.reduce((n, d) => n + d.balanceCount, 0) === 1 ? 'link' : 'links'} returned{' '}
-          {reclaimedTotal} {assetCode} to {senderPublicKey.slice(0, 8)}….
-        </p>
-        <ul className="mt-md space-y-1 break-all font-mono text-label-sm text-on-surface-variant">
-          {done.map((d) => (
-            <li key={d.transactionHash}>{d.transactionHash}</li>
-          ))}
-        </ul>
-        {outstanding > 0 && (
-          <p className="mt-md text-body-md text-on-surface-variant">
-            {outstanding} {outstanding === 1 ? 'link is' : 'links are'} still outstanding.
-          </p>
-        )}
-        {error && <p role="alert" className="mt-md text-body-md text-error">{error}</p>}
-        {expired && outstanding > 0 && <Button onClick={() => setPhase('confirming')}>Reclaim remaining funds</Button>}
-      </section>
-    )
-  }
-
-  if (!expired || outstanding === 0) return null
+  const returned = done.reduce((n, d) => n + d.balanceCount, 0)
+  // 'reclaimed' means the ledger said nothing is left; the counts catch up on refresh.
+  const canReclaim = expired && outstanding > 0 && phase !== 'reclaimed'
+  if (!canReclaim && done.length === 0) return null
 
   return (
-    <section className="mt-lg rounded-lg border border-outline-variant/50 bg-surface-container p-lg">
-      <h2 className="text-headline-md text-on-surface">Reclaim unclaimed funds</h2>
-      <p className="mt-sm max-w-2xl text-body-md text-on-surface-variant">
-        This campaign expired at <time dateTime={expiresAt}>{expiryTime}</time>. Up to {outstanding} unclaimed{' '}
-        {outstanding === 1 ? 'link' : 'links'} can be returned to {senderPublicKey.slice(0, 8)}…. The
-        exact number comes from the ledger when you confirm, so it may be lower if someone claimed
-        recently.
-      </p>
-
-      <p className="mt-sm text-body-md text-on-surface-variant" role="status">
-        Refund ready — your wallet approval is required. Expiry does not send funds automatically. Tap Reclaim to review and sign their return.
-      </p>
-
-      {sponsored && <p className="mt-sm text-body-md text-on-surface-variant">Kleym pays the network fee. Your wallet authorizes the USDC refund and needs no XLM top-up.</p>}
-
-      {error && (
-        <p role="alert" className="mt-md text-body-md text-error">
-          {error}
-        </p>
+    <>
+      {done.length > 0 && (
+        <section aria-labelledby="returned-heading" className="solid-card flex flex-wrap items-center justify-between gap-md px-lg py-md" data-testid="reclaimed">
+          <div className="min-w-0">
+            <h2 id="returned-heading" className="text-body-md font-bold text-on-surface">{reclaimedTotal} {assetCode} came back to your wallet</h2>
+            <p className="text-label-md text-on-surface-variant">
+              From {returned} {returned === 1 ? 'link' : 'links'} that nobody claimed.{' '}
+              {done.map((d, index) => (
+                <a key={d.transactionHash} href={explorerTxUrl(network, d.transactionHash)} target="_blank" rel="noopener noreferrer" className="mr-sm inline-flex min-h-11 items-center text-primary underline underline-offset-4">
+                  See payment{done.length > 1 ? ` ${index + 1}` : ''}
+                </a>
+              ))}
+            </p>
+          </div>
+          {canRenew && !canReclaim && (
+            <Link href={`/campaigns/new?renew=${campaignId}`} className="inline-flex min-h-11 items-center rounded-[10px] border border-outline-variant px-4 py-3 text-label-md font-semibold text-primary">
+              Send it again
+            </Link>
+          )}
+        </section>
       )}
 
-      {phase === 'confirming' ? (
-        <>
-          <div className="mt-md">
-            <WarningPanel
-              heading="The links stop working"
-              consequence="Anyone still holding one of these links will not be able to claim."
-            >
-              Returning the funds cancels every unclaimed link in this campaign.
-            </WarningPanel>
+      {canReclaim && (
+        <section aria-labelledby="reclaim-heading" className="rounded-xl bg-[#fcf1e2] px-lg py-md" data-testid="reclaim-panel">
+          <div className="flex flex-wrap items-center justify-between gap-md">
+            <div className="min-w-0 flex-1 basis-[260px]">
+              <h2 id="reclaim-heading" className="text-body-md font-bold text-on-surface">{outstandingAmount} {assetCode} wasn’t claimed</h2>
+              <p className="text-on-surface">The deadline has passed, so you can take it back. It does not come back by itself.</p>
+            </div>
+            {phase !== 'confirming' && (
+              <Button type="button" onClick={() => { setError(null); setPhase('confirming') }} disabled={phase === 'reclaiming'} aria-busy={phase === 'reclaiming'} data-testid="reclaim-open">
+                {phase === 'reclaiming' ? 'Getting it back…' : 'Get it back'}
+              </Button>
+            )}
           </div>
-          {stepUp.panel}
-          <div className="mt-md flex flex-wrap gap-sm">
-            <Button onClick={reclaim}>Reclaim</Button>
-            <Button variant="tertiary" onClick={() => setPhase('idle')}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div className="mt-md">
-          <Button onClick={() => setPhase('confirming')} disabled={phase === 'reclaiming'}>
-            {phase === 'reclaiming' ? 'Reclaiming…' : 'Reclaim'}
-          </Button>
-        </div>
+
+          {error && <p role="alert" className="mt-md text-error">{error}</p>}
+
+          {phase === 'confirming' && (
+            <div className="mt-md flex flex-col gap-md">
+              <WarningPanel
+                heading={`${outstanding === 1 ? 'The unclaimed link stops' : `The ${outstanding} unclaimed links stop`} working`}
+                consequence="Anyone who still has one will not be able to claim."
+              >
+                The money goes back to the wallet that paid, {senderPublicKey.slice(0, 4)}…{senderPublicKey.slice(-4)}. If someone claimed
+                in the last few minutes, you get back the rest.
+              </WarningPanel>
+              <p className="text-label-md text-on-surface-variant">
+                You approve this in your wallet.{sponsored && ' Kleym pays the network fee, so you do not need XLM.'}
+              </p>
+              {stepUp.panel}
+              <div className="flex flex-wrap gap-sm">
+                <Button type="button" onClick={() => void reclaim()} data-testid="reclaim-confirm">Get it back</Button>
+                <Button type="button" variant="tertiary" onClick={() => setPhase('idle')}>Cancel</Button>
+              </div>
+            </div>
+          )}
+        </section>
       )}
-    </section>
+
+      {!canReclaim && error && <p role="alert" className="text-error">{error}</p>}
+    </>
   )
 }
 
@@ -214,10 +216,10 @@ async function readProblem(response: Response): Promise<{ type: string | null; d
     const body = (await response.json()) as { type?: string; detail?: string; title?: string }
     return {
       type: body.type ?? null,
-      detail: body.detail ?? body.title ?? 'The reclaim could not be completed.',
+      detail: body.detail ?? body.title ?? 'The money could not be returned. Try again.',
     }
   } catch {
-    return { type: null, detail: 'The reclaim could not be completed.' }
+    return { type: null, detail: 'The money could not be returned. Try again.' }
   }
 }
 

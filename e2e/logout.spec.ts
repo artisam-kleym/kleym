@@ -26,7 +26,7 @@ test('desktop and mobile logout revoke sessions and allow retry after failure', 
       const page = await context.newPage()
       await page.goto('/dashboard')
       await expect(
-        page.getByRole('heading', { name: 'Dashboard', exact: true }),
+        page.getByRole('heading', { name: 'Your prize campaigns', exact: true }),
       ).toBeVisible()
       if (width < 1024)
         await page.getByRole('button', { name: 'Menu', exact: true }).click()

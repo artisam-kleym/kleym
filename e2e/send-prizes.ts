@@ -1,4 +1,7 @@
+import { PrismaPg } from '@prisma/adapter-pg'
+import { PrismaClient } from '../src/generated/prisma/client'
 import { expect, type Page } from '@playwright/test'
+import { Keypair } from '@stellar/stellar-sdk'
 import { stellarMetadata } from '../src/lib/stellar/network'
 
 export type Balance = { assetCode: string; assetIssuer: string | null; balance: string }
@@ -96,6 +99,36 @@ export async function stubCampaignApi(page: Page): Promise<string[]> {
   await answer('**/api/campaigns/*/batches/submit', 'submit', () => ({}))
   await answer('**/api/campaigns/*/batches', 'status', () => ({ batches: [{ sequence: prepared - 1, status: 'CONFIRMED', errorCode: null }] }))
   return calls
+}
+
+/** Stands in for the payment, which these tests never send to the network. */
+export async function markPaid(campaignId: string) {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+  try {
+    await prisma.claimLink.updateMany({ where: { campaignId }, data: { status: 'ACTIVE' } })
+    await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' } })
+  } finally {
+    await prisma.$disconnect()
+  }
+}
+
+/** A campaign whose deadline has passed with one prize claimed and two not. */
+export async function endedCampaign(senderPublicKey: string): Promise<string> {
+  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+  try {
+    const member = await prisma.membership.findFirstOrThrow({ where: { user: { username: process.env.E2E_USERNAME ?? 'e2e' } } })
+    const { id } = await prisma.campaign.create({
+      data: {
+        userId: member.userId, organizationId: member.organizationId, name: 'Ended raffle', network: 'testnet', senderPublicKey,
+        ...USDC, amountPerLink: '10', linkCount: 3, status: 'EXPIRED', expiresAt: new Date(Date.now() - 60_000),
+        links: { create: (['CLAIMED', 'EXPIRED', 'EXPIRED'] as const).map((status, i) => ({ status, amount: '10', label: ['Ana', 'Ben', 'Carla'][i]!, ephemeralPublicKey: Keypair.random().publicKey() })) },
+      },
+      select: { id: true },
+    })
+    return id
+  } finally {
+    await prisma.$disconnect()
+  }
 }
 
 export const fitsScreen = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

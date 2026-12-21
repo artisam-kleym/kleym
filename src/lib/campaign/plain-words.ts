@@ -1,0 +1,47 @@
+/** Campaign state in an organizer's words. Shared by Home and the campaign page. */
+export type HomeTab = 'active' | 'finished'
+export type Tone = 'waiting' | 'done' | 'quiet'
+
+const POLICY: Record<string, string> = {
+  OPEN: 'Anyone with the link can claim.',
+  CODE: 'Each person needs their link and their secret code.',
+  EMAIL: 'Each person confirms their email to claim.',
+  WALLET: 'Each prize can only go to the wallet you chose.',
+  PASSKEY: 'Each person confirms with a passkey to claim.',
+}
+
+interface Terms { linkCount: number; amountPerLink: string; assetCode: string; variableAmounts: boolean }
+
+export function prizeSummary({ linkCount, amountPerLink, assetCode, variableAmounts }: Terms): string {
+  const people = `${linkCount} ${linkCount === 1 ? 'person' : 'people'}`
+  return variableAmounts ? `${people}, different amounts of ${assetCode}` : `${people}, ${amountPerLink} ${assetCode}${linkCount === 1 ? '' : ' each'}`
+}
+
+export const claimRule = (policy: string): string => POLICY[policy] ?? POLICY.OPEN!
+
+export function campaignState(
+  row: { status: string; claimed: number; linkCount: number; suspendedAt: Date | null; expiresAt: Date },
+  tab: HomeTab,
+  now: Date,
+): { label: string; tone: Tone } {
+  if (row.status === 'CANCELLED') return { label: 'Cancelled', tone: 'quiet' }
+  if (row.status === 'RECLAIMED') return { label: 'Money returned', tone: 'quiet' }
+  if (row.linkCount > 0 && row.claimed >= row.linkCount) return { label: 'All claimed', tone: 'done' }
+  if (tab === 'finished') return { label: 'Ended', tone: 'quiet' }
+  // Still open past the deadline means unclaimed money is waiting for its sender.
+  if (row.expiresAt <= now) return { label: 'Money to take back', tone: 'waiting' }
+  if (row.status === 'DRAFT') return { label: 'Not paid yet', tone: 'quiet' }
+  if (row.status === 'CREATING' || row.status === 'PARTIAL') return { label: 'Not finished', tone: 'waiting' }
+  return row.suspendedAt ? { label: 'Turned off', tone: 'quiet' } : { label: 'Waiting', tone: 'waiting' }
+}
+
+export function linkState(link: { status: string; suspendedAt: Date | null }, expired: boolean): { label: string; tone: Tone } {
+  switch (link.status) {
+    case 'CLAIMED': return { label: 'Claimed', tone: 'done' }
+    case 'RECLAIMED': return { label: 'Returned', tone: 'quiet' }
+    case 'FAILED': return { label: 'Payment failed', tone: 'quiet' }
+    case 'PENDING': return { label: 'Not paid yet', tone: 'quiet' }
+  }
+  if (expired || link.status === 'EXPIRED') return { label: 'Expired', tone: 'waiting' }
+  return link.suspendedAt ? { label: 'Turned off', tone: 'quiet' } : { label: 'Waiting', tone: 'waiting' }
+}

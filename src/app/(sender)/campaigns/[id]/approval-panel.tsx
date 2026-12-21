@@ -62,7 +62,7 @@ export function ApprovalPanel({
   return (
     <section
       aria-label="Approval"
-      className={`mt-lg rounded-lg border p-md ${status.satisfied ? 'border-action/40 bg-action/10' : 'border-accent-yellow/50 bg-accent-yellow/10'}`}
+      className={`rounded-lg border p-md ${status.satisfied ? 'border-action/40 bg-action/10' : 'border-accent-yellow/50 bg-accent-yellow/10'}`}
       data-testid="approval-panel"
     >
       <p className="text-body-md font-bold text-on-surface">

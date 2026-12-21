@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Download, type Page, type Request } from '@playwright/test'
 import { Keypair } from '@stellar/stellar-sdk'
 import { splitCsvLine } from '../src/lib/campaign/csv'
-import { BALANCES, USDC, fakeWallet, fillWhat, fitsScreen, next, shoot, stubCampaignApi, stubLookups, typeWallet, useWords } from './send-prizes'
+import { BALANCES, USDC, endedCampaign, fakeWallet, fillWhat, fitsScreen, markPaid, next, shoot, stubCampaignApi, stubLookups, typeWallet, useWords } from './send-prizes'
 
 /**
  * Send prizes, in a real browser. SPEC.md §5.3, §10.11.
@@ -284,6 +284,26 @@ test.describe('backup key', () => {
     expect(await readWorkbook(await again)).toEqual(rows)
     await expect(page.getByTestId('regenerate-done')).toBeVisible()
     await shoot(page, 'campaign-links-file')
+
+    // Nothing to copy while the links hold no money; then one link at a time, and it is that person's.
+    await expect(page.getByText('3 of 3 links have no money in them.')).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Copy link for/ })).toHaveCount(0)
+    await markPaid(id)
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    const traffic = recordTraffic(page)
+    await page.reload()
+    const copy = page.getByRole('button', { name: 'Copy link for Ana' })
+    await copy.click()
+    await expect(page.getByRole('heading', { name: 'Unlock your links' })).toBeInViewport()
+    await page.getByTestId('backup-unlock').click()
+    await expect(page.getByText('Press Copy link next to a person.', { exact: false })).toBeVisible()
+    await copy.click()
+    await expect(copy).toHaveText('Copied')
+    const link = await page.evaluate(() => navigator.clipboard.readText())
+    expect(rows.find((row) => row.includes('Ana'))).toContain(link)
+    const secret = link.split('#s=')[1]!
+    expect(secret).toMatch(/^S[A-Z2-7]{55}$/)
+    for (const request of traffic) expect(request.url() + (request.postData() ?? '')).not.toContain(secret)
   })
 
   test('a device that cannot keep one is told to use words', async ({ page, context }) => {
@@ -293,6 +313,43 @@ test.describe('backup key', () => {
     await expect(page.getByText('You can use 12 words instead.', { exact: false })).toBeVisible()
     await useWords(page)
     await expect(page.getByText('Backup key ready')).toBeVisible()
+  })
+})
+
+test.describe('after the deadline', () => {
+  test('gets unclaimed money back, after saying what stops working', async ({ page }) => {
+    await fakeWallet(page, SENDER)
+    const id = await endedCampaign(SENDER)
+    const calls: string[] = []
+    await page.route('**/api/campaigns/*/reclaim/prepare', (route) => {
+      calls.push('prepare')
+      return calls.includes('submit')
+        ? route.fulfill({ status: 409, json: { type: 'https://kleym.test/conflict/nothing-left', detail: 'Nothing left.' } })
+        : route.fulfill({ json: { xdr: 'fixture' } })
+    })
+    await page.route('**/api/campaigns/*/reclaim/submit', (route) => {
+      calls.push('submit')
+      return route.fulfill({ json: { transactionHash: 'ab'.repeat(32), amount: '20.0000000', balanceCount: 2 } })
+    })
+
+    // It waits under Active, because its sender still has something to do.
+    await page.goto('/dashboard')
+    const row = page.locator(`a[href="/campaigns/${id}"]`)
+    await expect(row).toContainText('Money to take back')
+    await row.click()
+
+    await expect(page.getByRole('heading', { name: '20 USDC wasn’t claimed' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Copy link for/ })).toHaveCount(0)
+    await page.getByTestId('reclaim-open').click()
+    await expect(page.getByText('The 2 unclaimed links stop working')).toBeVisible()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    expect(calls).toEqual([])
+
+    await page.getByTestId('reclaim-open').click()
+    await page.getByTestId('reclaim-confirm').click()
+    await expect(page.getByRole('heading', { name: '20 USDC came back to your wallet' })).toBeVisible()
+    await expect(page.getByTestId('reclaim-panel')).toHaveCount(0)
+    expect(calls).toEqual(['prepare', 'submit', 'prepare'])
   })
 })
 

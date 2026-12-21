@@ -51,6 +51,8 @@ export async function statusCounts(campaignId: string): Promise<StatusCounts> {
 }
 
 export const LINK_SELECT = {
+  // Public half only: matches a row to the link its sender's backup key makes in the browser.
+  ephemeralPublicKey: true,
   id: true, status: true, label: true, recipientPublicKey: true, reference: true, category: true, claimedBy: true, claimTxHash: true, claimedAt: true,
   // The deposit memo TX2 carried (#75): how an exchange credited the claimant. Beside the claimant, for a dispute.
   claimMemoType: true, claimMemo: true,
@@ -134,7 +136,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
 export async function loadCampaignHeader(id: string, organizationId: string) {
   const campaign = await prisma.campaign.findFirst({
     where: owned(id, organizationId),
-    select: { id: true, name: true, assetCode: true, amountPerLink: true, linkCount: true, expiresAt: true, suspendedAt: true, status: true, variableAmounts: true },
+    select: { id: true, name: true, assetCode: true, amountPerLink: true, linkCount: true, expiresAt: true, suspendedAt: true, status: true, variableAmounts: true, derivationIndex: true, keyFingerprint: true, claimPolicy: true },
   })
   if (!campaign) return null
   // Answered here, not during render — the same reason loadCampaignDetail gives.

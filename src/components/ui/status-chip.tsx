@@ -52,3 +52,14 @@ export function StatusChip({ status, className }: { status: Status; className?: 
     </span>
   )
 }
+
+const TONES = {
+  waiting: 'bg-[#fcf1e2] text-tertiary',
+  done: 'bg-[#e8f0ec] text-primary',
+  quiet: 'bg-surface-container-high text-on-surface-variant',
+}
+
+/** The organizer pages' plain-word status. The word always carries the meaning, never the colour. */
+export function StateBadge({ label, tone }: { label: string; tone: keyof typeof TONES }) {
+  return <span className={clsx('inline-block whitespace-nowrap rounded-full px-[10px] py-xs text-label-md', TONES[tone])}>{label}</span>
+}
