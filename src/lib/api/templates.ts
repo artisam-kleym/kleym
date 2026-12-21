@@ -47,17 +47,24 @@ export type TemplateTerms = z.infer<typeof templateTermsSchema>
 /** `daily`, `weekly:<0-6>` (0 = Sunday), `monthly:<1-28>`. 29–31 are refused: a run that skips months is a surprise. */
 export const cadenceSchema = z.string().regex(/^(daily|weekly:[0-6]|monthly:([1-9]|1\d|2[0-8]))$/, 'daily, weekly:<0-6> or monthly:<1-28>')
 
-export const templateSchema = z
+const templateFields = z
   .object({
     name: seedFreeString.min(1).max(120),
     terms: templateTermsSchema,
     /** The wizard's recipient CSV: label, and optionally amount, reference, category, note. */
-    recipientsCsv: seedFreeString.max(2_000_000).default(''),
-    cadence: cadenceSchema.nullable().default(null),
-    runHour: z.number().int().min(0).max(23).default(9),
-    enabled: z.boolean().default(true),
+    recipientsCsv: seedFreeString.max(2_000_000),
+    cadence: cadenceSchema.nullable(),
+    runHour: z.number().int().min(0).max(23),
+    enabled: z.boolean(),
   })
   .strict()
+
+export const templateSchema = templateFields.extend({
+  recipientsCsv: templateFields.shape.recipientsCsv.default(''),
+  cadence: templateFields.shape.cadence.default(null),
+  runHour: templateFields.shape.runHour.default(9),
+  enabled: templateFields.shape.enabled.default(true),
+})
 
 export type TemplateInput = z.infer<typeof templateSchema>
 
@@ -74,7 +81,8 @@ export function refusedTerms(terms: TemplateTerms): { path: string; message: str
 }
 
 /** Partial update: any subset of the same fields. */
-export const templatePatchSchema = templateSchema.partial().strict()
+/** Without defaults: `partial()` keeps them, so pausing a template used to erase its schedule and its people. */
+export const templatePatchSchema = templateFields.partial()
 
 export interface Recipients {
   wallets?: string[]
