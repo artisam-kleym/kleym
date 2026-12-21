@@ -1,19 +1,21 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { PageTop } from '@/components/list/page-top'
+import { LocalTime, StateBadge } from '@/components/ui'
 import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
-import { StatusChip, Table, TableCell, TableHead, TableRow, type Status } from '@/components/ui'
-import { formatDate } from '@/components/list/filters'
 import { loadTemplate, runHistory } from '@/lib/api/templates'
+import { claimRule, type Tone } from '@/lib/campaign/plain-words'
 import { TemplateActions, TemplateEditor } from '../actions'
+import { ScheduleText } from '../schedule'
 
 export const dynamic = 'force-dynamic'
 
-const CHIP: Record<string, Status> = {
-  DRAFT: 'pending', CREATING: 'pending', PARTIAL: 'pending', ACTIVE: 'active', EXPIRED: 'expired', CANCELLED: 'expired', RECLAIMED: 'expired', FAILED: 'expired',
+const RUN: Record<string, { label: string; tone: Tone }> = {
+  DRAFT: { label: 'Ready to pay', tone: 'waiting' }, CREATING: { label: 'Not finished', tone: 'waiting' }, PARTIAL: { label: 'Not finished', tone: 'waiting' },
+  ACTIVE: { label: 'Paid', tone: 'done' }, EXPIRED: { label: 'Ended', tone: 'quiet' }, RECLAIMED: { label: 'Money returned', tone: 'quiet' }, CANCELLED: { label: 'Cancelled', tone: 'quiet' },
 }
 
-/** /templates/[id] — one template: its terms, list, schedule, and every campaign it produced (#82). */
+/** /templates/[id] — one template: its terms, people, schedule, and every campaign it produced (#82). */
 export default async function TemplatePage({ params }: { params: Promise<{ id: string }> }) {
   const { org } = await pageScope()
   const { id } = await params
@@ -21,67 +23,56 @@ export default async function TemplatePage({ params }: { params: Promise<{ id: s
   if (!template) notFound()
   const runs = await runHistory(template.id, org.id)
   const terms = template.terms as Record<string, unknown>
-  const canEdit = roleAtLeast(org.role, 'OPERATOR')
+  const sender = String(terms.senderPublicKey)
+  const days = Number(terms.expiryDays)
 
   return (
-    <>
-      <p className="font-mono text-label-md text-on-surface-variant">
-        <Link href="/templates" className="text-primary underline-offset-4 hover:underline">Templates</Link> / {template.name}
-      </p>
-      <PageHeading icon="pending_actions" tone="pink">{template.name}</PageHeading>
-      <p className="mt-md font-mono text-label-md text-on-surface-variant" data-testid="template-terms">
-        {String(terms.amountPerLink)} {String(terms.assetCode)} per link · {String(terms.network)} · expires {String(terms.expiryDays)} days after each run · claim policy{' '}
-        {String(terms.claimPolicy ?? 'open')} · from {String(terms.senderPublicKey).slice(0, 6)}…{String(terms.senderPublicKey).slice(-4)}
-        {!template.enabled && ' · disabled: no scheduled runs until enabled'}
-      </p>
+    <div className="flex flex-col gap-lg">
+      <PageTop back={{ href: '/templates', label: 'templates' }} title={template.name}>
+        <p data-testid="template-terms">
+          {String(terms.amountPerLink)} {String(terms.assetCode)} each. Links work for {days} {days === 1 ? 'day' : 'days'}. {claimRule(String(terms.claimPolicy ?? 'open').toUpperCase())}
+        </p>
+        <p className="mt-xs text-label-md">
+          Paid from wallet {sender.slice(0, 4)}…{sender.slice(-4)}. <ScheduleText cadence={template.cadence} runHour={template.runHour} />{template.cadence && !template.enabled && ' (paused)'}.
+        </p>
+      </PageTop>
 
-      {canEdit && (
-        <div className="mt-lg">
-          <TemplateActions id={template.id} enabled={template.enabled} />
-          <TemplateEditor id={template.id} recipientsCsv={template.recipientsCsv} cadence={template.cadence} runHour={template.runHour} />
-        </div>
+      {roleAtLeast(org.role, 'OPERATOR') && (
+        <>
+          <TemplateActions id={template.id} enabled={template.enabled} scheduled={template.cadence !== null} />
+          <TemplateEditor id={template.id} recipientsCsv={template.recipientsCsv} cadence={template.cadence} runHour={template.runHour} walletBound={terms.claimPolicy === 'wallet'} />
+        </>
       )}
 
-      <h2 className="mt-2xl text-headline-md text-on-surface">Runs</h2>
-      <p className="mt-xs text-body-md text-on-surface-variant">
-        Every campaign produced from this template, newest first. A draft is a run waiting for its keys and signature.
-      </p>
-      {runs.length === 0 ? (
-        <p className="mt-md text-body-md text-on-surface-variant">No runs yet.</p>
-      ) : (
-        <Table className="mt-md">
-          <TableHead columns={['Run', 'Campaign', 'Status', 'Links', 'Total', 'Scheduled for']} />
-          <tbody>
-            {runs.map((r) =>
-              r.campaign ? (
-                <TableRow key={r.id}>
-                  <TableCell className="font-mono">{r.kind.toLowerCase()}</TableCell>
-                  <TableCell>
-                    <Link href={r.campaign.status === 'DRAFT' ? `/campaigns/new?draft=${r.campaign.id}` : `/campaigns/${r.campaign.id}`} className="text-primary underline-offset-4 hover:underline">
-                      {r.campaign.name}
-                    </Link>
-                    {r.campaign.status === 'DRAFT' && <span className="ml-sm font-mono text-label-sm text-on-surface-variant">needs keys and signature</span>}
-                  </TableCell>
-                  <TableCell><StatusChip status={CHIP[r.campaign.status] ?? 'pending'} /></TableCell>
-                  <TableCell className="font-mono">{r.campaign.claimed}/{r.campaign.linkCount}</TableCell>
-                  <TableCell className="font-mono">{r.campaign.total} {r.campaign.assetCode}</TableCell>
-                  <TableCell>{formatDate(r.scheduledFor)}</TableCell>
-                </TableRow>
-              ) : (
-                // A run that prepared nothing: the schedule moved on, and this is why (#82).
-                <TableRow key={r.id}>
-                  <TableCell className="font-mono">{r.kind.toLowerCase()}</TableCell>
-                  <TableCell className="text-error" data-testid="run-failed">Nothing prepared — {r.failure ?? 'unknown reason'}</TableCell>
-                  <TableCell><StatusChip status="expired" /></TableCell>
-                  <TableCell>—</TableCell>
-                  <TableCell>—</TableCell>
-                  <TableCell>{formatDate(r.scheduledFor)}</TableCell>
-                </TableRow>
-              ),
-            )}
-          </tbody>
-        </Table>
-      )}
-    </>
+      <section aria-labelledby="runs-heading">
+        <h2 id="runs-heading" className="text-headline-sm text-on-surface">Campaigns made from this template</h2>
+        {runs.length === 0 ? (
+          <p className="mt-sm text-on-surface-variant">None yet.</p>
+        ) : (
+          <ul className="solid-card mt-md">
+            {runs.map((r) => {
+              const state = r.campaign ? (RUN[r.campaign.status] ?? RUN.DRAFT!) : { label: 'Not prepared', tone: 'waiting' as const }
+              return (
+                <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md border-b border-outline-variant px-lg py-md last:border-b-0">
+                  <span className="min-w-0">
+                    {r.campaign ? (
+                      <Link href={r.campaign.status === 'DRAFT' ? `/campaigns/new?draft=${r.campaign.id}` : `/campaigns/${r.campaign.id}`} className="break-words font-semibold text-primary underline underline-offset-4">{r.campaign.name}</Link>
+                    ) : (
+                      // A run that prepared nothing: the schedule moved on, and this is why (#82).
+                      <span className="text-error" data-testid="run-failed">{r.failure ?? 'The reason was not recorded.'}</span>
+                    )}
+                    <span className="mt-xs block text-label-md text-on-surface-variant">
+                      {r.campaign && `${r.campaign.total} ${r.campaign.assetCode}, ${r.campaign.claimed} of ${r.campaign.linkCount} claimed. `}
+                      {r.kind === 'SCHEDULED' ? 'Scheduled for' : 'Made'} <LocalTime iso={r.scheduledFor.toISOString()} />
+                    </span>
+                  </span>
+                  <StateBadge {...state} />
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
   )
 }

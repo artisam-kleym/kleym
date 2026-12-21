@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button, Input, Table, TableCell, TableHead, TableRow, WarningPanel } from '@/components/ui'
+import { Button, Input, LocalTime, Table, TableCell, TableHead, TableRow, WarningPanel } from '@/components/ui'
 import { useStepUp } from '@/components/mfa/use-step-up'
 
 interface Props {
@@ -45,7 +45,7 @@ export function Security({ state, totp, passkeys, recoveryCodesLeft }: Props) {
     // Adding a factor to an account that has one takes a fresh factor first.
     if (enrolled && !(await stepUp.ensure())) return
     const r = await call('/api/auth/mfa/totp/enrol', { method: 'POST' })
-    if (!r.ok) return setError(String(r.body.detail ?? 'Could not start enrolment.'))
+    if (!r.ok) return setError(String(r.body.detail ?? 'The setup could not start. Try again.'))
     setEnrolment({ keyBase32: String(r.body.keyBase32), otpauth: String(r.body.otpauth) })
   }
 
@@ -99,11 +99,11 @@ export function Security({ state, totp, passkeys, recoveryCodesLeft }: Props) {
   return (
     <div className="mt-lg flex flex-col gap-lg">
       {stepUp.panel}
-      {error && <p role="alert" className="font-mono text-label-sm text-error">{error}</p>}
+      {error && <p role="alert" className="text-error">{error}</p>}
 
       {recovery && (
         <WarningPanel heading="Save these recovery codes now" consequence="Each works once, and they will never be shown again.">
-          <p className="mt-xs text-label-sm text-on-surface-variant">Use one in place of a code if you lose the authenticator. Using one is logged.</p>
+          <p className="mt-xs text-label-sm text-on-surface-variant">Use one instead of a code if you lose your phone.</p>
           <ul className="mt-sm grid grid-cols-2 gap-xs font-mono text-label-md">
             {recovery.map((c) => <li key={c}>{c}</li>)}
           </ul>
@@ -111,11 +111,11 @@ export function Security({ state, totp, passkeys, recoveryCodesLeft }: Props) {
       )}
 
       <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
-        <h2 className="text-body-md font-bold text-on-surface">Authenticator app</h2>
+        <h2 className="text-body-md font-bold text-on-surface">App on your phone</h2>
         {totp ? (
           <div className="mt-sm flex flex-wrap items-center justify-between gap-md">
             <p className="text-body-md text-on-surface-variant">
-              Enrolled {totp.confirmedAt.slice(0, 10)} · {recoveryCodesLeft} recovery code{recoveryCodesLeft === 1 ? '' : 's'} left
+              Set up on <LocalTime iso={totp.confirmedAt} />. You have {recoveryCodesLeft} recovery code{recoveryCodesLeft === 1 ? '' : 's'} left.
             </p>
             {state === 'ok' && <Button type="button" variant="secondary" disabled={busy} onClick={() => void removeTotp()}>Remove</Button>}
           </div>
@@ -133,14 +133,14 @@ export function Security({ state, totp, passkeys, recoveryCodesLeft }: Props) {
           </div>
         ) : (
           <div className="mt-sm">
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void beginTotp()}>Set up an authenticator app</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => void beginTotp()}>Set up an app</Button>
           </div>
         )}
       </section>
 
       <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
         <h2 className="text-body-md font-bold text-on-surface">Passkeys</h2>
-        <p className="mt-xs text-body-md text-on-surface-variant">A security key or the passkey on this device. The private half never leaves it.</p>
+        <p className="mt-xs text-body-md text-on-surface-variant">Your fingerprint, face or screen lock, or a security key. This passkey is for signing in; it is separate from the backup key for your prize links.</p>
         {passkeys.length > 0 && (
           <Table className="mt-md">
             <TableHead columns={['Name', 'Added', 'Last used', state === 'ok' ? '' : ' ']} />
@@ -148,8 +148,8 @@ export function Security({ state, totp, passkeys, recoveryCodesLeft }: Props) {
               {passkeys.map((p) => (
                 <TableRow key={p.id}>
                   <TableCell>{p.name}</TableCell>
-                  <TableCell className="text-on-surface-variant">{p.createdAt.slice(0, 10)}</TableCell>
-                  <TableCell className="text-on-surface-variant">{p.lastUsedAt?.slice(0, 10) ?? 'Never'}</TableCell>
+                  <TableCell className="text-on-surface-variant"><LocalTime iso={p.createdAt} /></TableCell>
+                  <TableCell className="text-on-surface-variant">{p.lastUsedAt ? <LocalTime iso={p.lastUsedAt} /> : 'Never'}</TableCell>
                   <TableCell>{state === 'ok' && <Button type="button" variant="secondary" disabled={busy} onClick={() => void removePasskey(p.id)}>Remove</Button>}</TableCell>
                 </TableRow>
               ))}

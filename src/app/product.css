@@ -254,28 +254,6 @@
   max-width: 56ch;
   line-height: 1.6;
 }
-.product-ui .settings-content section {
-  padding: 24px;
-  margin-top: 24px;
-  background: #fff;
-  border: 1px solid #ddd5c7;
-  border-radius: 12px;
-}
-.product-ui .settings-content section > h2 {
-  padding-bottom: 12px;
-  border-bottom: 2px solid #e8f0ec;
-  margin-bottom: 12px;
-}
-.product-ui .settings-content section:nth-of-type(3n) > h2 {
-  border-bottom-color: #fbe6d8;
-}
-.product-ui .settings-content section:nth-of-type(3n + 2) > h2 {
-  border-bottom-color: #fcf1e2;
-}
-.product-ui .settings-content section section {
-  padding: 16px;
-  background: #fbf8f2;
-}
 .product-ui .settings-content form {
   max-width: 760px;
 }
@@ -314,12 +292,10 @@
   margin: 0 auto;
 }
 /* Monospace is for addresses and links here, not for buttons and fields. */
-.campaign-workflow :is(button, input, label, div).font-mono,
-.campaign-detail :is(button, input, label).font-mono {
+:is(.product-main, .auth-card) :is(button, input, select, textarea, label, td, div, span, a).font-mono:not([title], .break-all) {
   font-family: var(--font-sans);
 }
-.campaign-workflow button:not(.underline),
-.campaign-detail button:not(.underline) {
+:is(.product-main, .auth-card) button:not(.underline) {
   border-radius: 10px;
 }
 .product-ui .amount-field > input {
@@ -512,9 +488,9 @@
     height: 48px;
     border-radius: 12px 12px 12px 4px;
   }
-  .product-ui .settings-content section,
-  .product-ui .settings-content section section {
-    padding: 12px;
+  .settings-content .solid-card.p-lg,
+  .settings-group > div {
+    padding: 14px;
   }
   .product-ui .product-section {
     padding: 16px;

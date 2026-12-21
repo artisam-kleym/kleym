@@ -15,22 +15,24 @@ import { Icon } from '@/components/ui/icon'
 export function FilterBar({
   children,
   action,
+  submit = 'Show',
 }: {
   children: ReactNode
   action: string
+  submit?: string
 }) {
   return (
     <form
       method="get"
       action={action}
-      className="filter-bar mt-lg flex flex-wrap items-end gap-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md"
+      className="filter-bar flex flex-wrap items-end gap-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md"
     >
       {children}
       <button
         type="submit"
         className="min-h-11 rounded-lg bg-action px-4 py-3 font-mono text-label-md font-semibold text-action-on shadow-sm hover:bg-action-hover"
       >
-        Apply
+        {submit}
       </button>
     </form>
   )
@@ -155,7 +157,7 @@ export function Pagination({
     >
       {link(page - 1, 'Previous', page > 1)}
       <span className="font-mono text-label-sm text-on-surface-variant">
-        Page {page} of {pages} · {total} {total === 1 ? 'row' : 'rows'}
+        Page {page} of {pages}, {total} in total
       </span>
       {link(page + 1, 'Next', page < pages)}
     </nav>

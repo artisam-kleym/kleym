@@ -3,7 +3,7 @@ import { campaignState, claimRule, linkState, prizeSummary } from '@/lib/campaig
 
 const now = new Date('2026-12-22T00:00:00Z')
 const later = new Date('2026-12-29T00:00:00Z')
-const row = { status: 'ACTIVE', claimed: 1, linkCount: 2, suspendedAt: null, expiresAt: later }
+const row = { status: 'ACTIVE', claimed: 1, linkCount: 2, suspendedAt: null, expiresAt: later, finished: false }
 
 describe('plain words', () => {
   it('describes who gets what', () => {
@@ -15,16 +15,16 @@ describe('plain words', () => {
   })
 
   it('names the campaign state, and never hides money that can come back', () => {
-    const label = (over: Partial<Omit<typeof row, 'suspendedAt'>> & { suspendedAt?: Date }, tab: 'active' | 'finished' = 'active') => campaignState({ ...row, ...over }, tab, now).label
+    const label = (over: Partial<Omit<typeof row, 'suspendedAt'>> & { suspendedAt?: Date }) => campaignState({ ...row, ...over }, now).label
     expect(label({})).toBe('Waiting')
     expect(label({ suspendedAt: now })).toBe('Turned off')
-    expect(label({ claimed: 2 }, 'finished')).toBe('All claimed')
+    expect(label({ claimed: 2, finished: true })).toBe('All claimed')
     expect(label({ expiresAt: now })).toBe('Money to take back')
     expect(label({ expiresAt: now, suspendedAt: now })).toBe('Money to take back')
     expect(label({ status: 'DRAFT' })).toBe('Not paid yet')
     expect(label({ status: 'CREATING' })).toBe('Not finished')
-    expect(label({ status: 'RECLAIMED', expiresAt: now }, 'finished')).toBe('Money returned')
-    expect(label({ status: 'EXPIRED', expiresAt: now }, 'finished')).toBe('Ended')
+    expect(label({ status: 'RECLAIMED', expiresAt: now, finished: true })).toBe('Money returned')
+    expect(label({ status: 'EXPIRED', expiresAt: now, finished: true })).toBe('Ended')
   })
 
   it('names each link', () => {

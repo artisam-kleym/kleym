@@ -43,8 +43,8 @@ export function FactorPrompt({ purpose, hasPasskey, hasTotp, onVerified, title }
     const body = (await response.json().catch(() => ({}))) as { reason?: string; attemptsLeft?: number }
     setBusy(false)
     if (response.ok) return onVerified()
-    if (response.status === 423 || body.reason === 'locked') setError('Too many wrong codes. This factor is locked for fifteen minutes.')
-    else if (response.status === 429) setError('Too many attempts from this address. Wait and try again.')
+    if (response.status === 423 || body.reason === 'locked') setError('Too many wrong codes. Wait fifteen minutes, then try again.')
+    else if (response.status === 429) setError('Too many attempts. Wait a few minutes and try again.')
     else setError(body.attemptsLeft !== undefined ? `That code was not accepted. ${body.attemptsLeft} attempt${body.attemptsLeft === 1 ? '' : 's'} left.` : 'That code was not accepted.')
   }
 
@@ -68,7 +68,7 @@ export function FactorPrompt({ purpose, hasPasskey, hasTotp, onVerified, title }
       {hasTotp && (
         <form onSubmit={submitCode} className="flex flex-wrap items-end gap-sm">
           <Input label="Code from your app, or a recovery code" name="code" inputMode="numeric" autoComplete="one-time-code" minLength={6} maxLength={20} required className="min-w-[14rem]" />
-          <Button type="submit" disabled={busy}>Verify</Button>
+          <Button type="submit" disabled={busy}>Confirm</Button>
         </form>
       )}
       {error && <p role="alert" className="font-mono text-label-sm text-error">{error}</p>}

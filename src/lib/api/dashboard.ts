@@ -83,7 +83,7 @@ export async function loadDashboard(organizationId: string, tab: HomeTab = 'acti
   const [distributed, outstanding, campaigns, otherTotal] = await Promise.all([
     distributedByAsset(organizationId),
     outstandingCount(organizationId, now),
-    listCampaigns(organizationId, { page, perPage: HOME_PAGE_SIZE }, homeTabWhere(tab, now)),
+    listCampaigns(organizationId, { page, perPage: HOME_PAGE_SIZE }, tab, now),
     prisma.campaign.count({ where: { organizationId, AND: homeTabWhere(tab === 'active' ? 'finished' : 'active', now) } }),
   ])
   const totals: Record<HomeTab, number> = tab === 'active'

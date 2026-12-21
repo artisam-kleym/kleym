@@ -20,14 +20,14 @@ export function prizeSummary({ linkCount, amountPerLink, assetCode, variableAmou
 export const claimRule = (policy: string): string => POLICY[policy] ?? POLICY.OPEN!
 
 export function campaignState(
-  row: { status: string; claimed: number; linkCount: number; suspendedAt: Date | null; expiresAt: Date },
-  tab: HomeTab,
+  /** `finished` is the list query's answer (lib/api/campaign-list.ts): nothing is left for the sender to do. */
+  row: { status: string; claimed: number; linkCount: number; suspendedAt: Date | null; expiresAt: Date; finished: boolean },
   now: Date,
 ): { label: string; tone: Tone } {
   if (row.status === 'CANCELLED') return { label: 'Cancelled', tone: 'quiet' }
   if (row.status === 'RECLAIMED') return { label: 'Money returned', tone: 'quiet' }
   if (row.linkCount > 0 && row.claimed >= row.linkCount) return { label: 'All claimed', tone: 'done' }
-  if (tab === 'finished') return { label: 'Ended', tone: 'quiet' }
+  if (row.finished) return { label: 'Ended', tone: 'quiet' }
   // Still open past the deadline means unclaimed money is waiting for its sender.
   if (row.expiresAt <= now) return { label: 'Money to take back', tone: 'waiting' }
   if (row.status === 'DRAFT') return { label: 'Not paid yet', tone: 'quiet' }

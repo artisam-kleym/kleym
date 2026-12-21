@@ -1,12 +1,12 @@
 import { clsx } from 'clsx'
 import Link from 'next/link'
-import { ClaimedBar, LocalTime, StateBadge } from '@/components/ui'
+import { CampaignRows } from '@/components/list/campaign-rows'
 import { EmptyState, Pagination, firstValues, formatDate } from '@/components/list/filters'
 import { approvalQueue } from '@/lib/api/approvals'
 import { distributedLabel, loadDashboard } from '@/lib/api/dashboard'
 import { pageScope } from '@/lib/api/session-guard'
 import { pendingRuns } from '@/lib/api/templates'
-import { campaignState, prizeSummary, type HomeTab } from '@/lib/campaign/plain-words'
+import { prizeSummary, type HomeTab } from '@/lib/campaign/plain-words'
 import { env } from '@/lib/config/env'
 
 export const dynamic = 'force-dynamic'
@@ -88,32 +88,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           {campaigns.rows.length === 0 ? (
             <EmptyState>{tab === 'active' ? 'Nothing is active right now.' : 'Nothing has finished yet.'}</EmptyState>
           ) : (
-            <ul className="flex flex-col gap-md" data-testid="campaign-list">
-              {campaigns.rows.map((row) => {
-                const state = campaignState(row, tab, now)
-                return (
-                  <li key={row.id}>
-                    <Link href={`/campaigns/${row.id}`}
-                      className="solid-card grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md px-lg py-[20px] hover:border-primary md:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.2fr)_160px] md:gap-lg">
-                      <span className="min-w-0">
-                        <span className="block break-words text-body-lg font-semibold text-on-surface">{row.name}</span>
-                        <span className="mt-xs block text-label-md text-on-surface-variant">
-                          {prizeSummary(row)}{row.claimPolicy === 'CODE' && ', needs a code'}
-                        </span>
-                      </span>
-                      <span className="order-3 col-span-2 md:order-none md:col-span-1">
-                        <ClaimedBar claimed={row.claimed} total={row.linkCount} />
-                        <span className="mt-[6px] block text-label-md text-on-surface-variant">{row.claimed} of {row.linkCount} claimed</span>
-                      </span>
-                      <span className="order-4 col-span-2 text-label-md text-on-surface-variant md:order-none md:col-span-1">
-                        {row.expiresAt <= now ? 'Ended' : 'Ends'} <LocalTime iso={row.expiresAt.toISOString()} />
-                      </span>
-                      <span className="justify-self-end"><StateBadge {...state} /></span>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
+            <CampaignRows rows={campaigns.rows} now={now} />
           )}
           {campaigns.total > campaigns.perPage && (
             <Pagination page={campaigns.page} perPage={campaigns.perPage} total={campaigns.total} params={{ tab: tab === 'finished' ? tab : undefined }} basePath="/dashboard" />

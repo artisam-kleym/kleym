@@ -39,6 +39,8 @@ export const historyQuerySchema = z.object({
   campaignId: blank(z.string().max(64)),
   from: blank(z.coerce.date()),
   to: blank(z.coerce.date()),
+  /** The reader's getTimezoneOffset(), so "from the 22nd" means their 22nd, not UTC's. */
+  tz: z.coerce.number().int().min(-840).max(840).default(0),
   page,
   perPage,
 })
@@ -113,9 +115,11 @@ export function homeTabWhere(tab: HomeTab, now: Date): Prisma.CampaignWhereInput
  * through the campaign relation, in the same clause.
  */
 export function historyWhere(organizationId: string, query: HistoryQuery): Prisma.ClaimLinkWhereInput {
+  // shortcut: today's offset for every date, an hour out across a daylight-saving change; send a zone name if that matters.
+  const local = (date: Date) => new Date(date.getTime() + query.tz * 60_000)
   const claimedAt =
     query.from || query.to
-      ? { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: endOfDay(query.to) } : {}) }
+      ? { ...(query.from ? { gte: local(query.from) } : {}), ...(query.to ? { lte: local(endOfDay(query.to)) } : {}) }
       : undefined
   return {
     campaign: { organizationId, ...(query.campaignId ? { id: query.campaignId } : {}) },
@@ -143,15 +147,16 @@ export interface CampaignListRow {
   linkCount: number
   claimed: number
   status: string
+  /** Nothing is left for the sender to do: see homeTabWhere. */
+  finished: boolean
   /** Set when Kleym has stopped serving the links (#72); the status is unchanged. */
   suspendedAt: Date | null
   expiresAt: Date
   createdAt: Date
 }
 
-export async function listCampaigns(organizationId: string, query: CampaignListQuery, tab: Prisma.CampaignWhereInput = {}) {
-  // AND, so nothing in `tab` can replace the organisation scope.
-  const where: Prisma.CampaignWhereInput = { AND: [campaignListWhere(organizationId, query), tab] }
+export async function listCampaigns(organizationId: string, query: CampaignListQuery, tab: HomeTab | null = null, now: Date = new Date()) {
+  const where: Prisma.CampaignWhereInput = { AND: [campaignListWhere(organizationId, query), tab ? homeTabWhere(tab, now) : {}] }
   const [total, campaigns] = await Promise.all([
     prisma.campaign.count({ where }),
     prisma.campaign.findMany({
@@ -168,6 +173,12 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
     }),
   ])
 
+  const finished = tab
+    ? new Set(tab === 'finished' ? campaigns.map((c) => c.id) : [])
+    : new Set((await prisma.campaign.findMany({
+        where: { AND: [{ organizationId, id: { in: campaigns.map((c) => c.id) } }, homeTabWhere('finished', now)] }, select: { id: true },
+      })).map((c) => c.id))
+
   const rows: CampaignListRow[] = campaigns.map((c) => ({
     id: c.id,
     name: c.name,
@@ -179,6 +190,7 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
     linkCount: c.linkCount,
     claimed: c._count.links,
     status: c.status,
+    finished: finished.has(c.id),
     suspendedAt: c.suspendedAt,
     expiresAt: c.expiresAt,
     createdAt: c.createdAt,
@@ -191,6 +203,8 @@ export interface HistoryRow {
   campaignId: string
   campaignName: string
   network: string
+  /** The sender's name for this person, if they gave one. */
+  label: string | null
   assetCode: string
   amount: string
   status: 'CLAIMED' | 'RECLAIMED'
@@ -209,7 +223,7 @@ export async function claimHistory(organizationId: string, query: HistoryQuery) 
       skip: (query.page - 1) * query.perPage,
       take: query.perPage,
       select: {
-        id: true, status: true, claimedAt: true, claimedBy: true, claimTxHash: true, amount: true,
+        id: true, status: true, claimedAt: true, claimedBy: true, claimTxHash: true, amount: true, label: true,
         campaign: { select: { id: true, name: true, network: true, assetCode: true } },
       },
     }),
@@ -220,6 +234,7 @@ export async function claimHistory(organizationId: string, query: HistoryQuery) 
     campaignId: link.campaign.id,
     campaignName: link.campaign.name,
     network: link.campaign.network,
+    label: link.label,
     assetCode: link.campaign.assetCode,
     // What THIS link paid (#73), not the campaign default.
     amount: serialiseAmount(link.amount),
