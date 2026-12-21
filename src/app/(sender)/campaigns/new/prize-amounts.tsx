@@ -32,23 +32,17 @@ export function PrizeAmounts({ count, labels, wallets, amounts, defaultAmount, a
   const visible = expanded || custom > 0 || !!wallets?.length
 
   return (
-    <section aria-labelledby={`${id}-title`} className="rounded-lg border border-outline-variant/50 bg-surface-container-low p-md">
-      <h3 id={`${id}-title`} className="text-label-md font-semibold text-on-surface">{readOnly ? 'Prize breakdown' : 'Prize amounts'}</h3>
-      <p className="mt-xs text-body-md text-on-surface-variant">
-        Default: <strong className="text-on-surface">{defaultAmount} {assetCode}</strong> per person.
-        {' '}Set a custom prize for any person below. An empty field uses the default.
-      </p>
+    <section aria-labelledby={`${id}-title`} className={visible ? 'rounded-lg border border-outline-variant bg-surface-container-low p-md' : ''}>
+      <h3 id={`${id}-title`} className={visible ? 'text-label-md font-semibold text-on-surface' : 'sr-only'}>{readOnly ? 'Who gets what' : 'Different amounts'}</h3>
+      {visible && !readOnly && !disabled && <p className="mt-xs text-label-md text-on-surface-variant">Leave a box empty to give {defaultAmount} {assetCode}.</p>}
       {disabled && <p className="mt-xs text-body-md text-on-surface-variant">Renewals keep the original returned prize amounts.</p>}
-      {readOnly && <p className="mt-xs text-body-md text-on-surface-variant">Check each prize before signing. Use Back to change an amount.</p>}
-      {!visible && (
-        <Button type="button" variant="secondary" className="mt-md" disabled={disabled || count < 1} onClick={() => setExpanded(true)} aria-expanded={false} aria-controls={`${id}-list`}>
-          Set individual amounts
-        </Button>
+      {!visible && !disabled && (
+        <button type="button" className="min-h-11 text-label-md text-primary underline" disabled={count < 1} onClick={() => setExpanded(true)}>Give someone a different amount</button>
       )}
       {visible && (
         <div id={`${id}-list`} className="mt-md" onFocusCapture={() => setExpanded(true)}>
           <p role="status" className="mb-md text-body-md text-on-surface-variant">
-            {custom} custom {custom === 1 ? 'prize' : 'prizes'} · {Math.max(0, count - custom)} use the default
+            {custom} different · {Math.max(0, count - custom)} get {defaultAmount} {assetCode}
           </p>
           {invalid >= 0 && <p role="alert" className="mb-md text-body-md text-error">Person {invalid + 1} has an invalid amount. Correct it or clear the field before continuing.</p>}
           <ol start={start + 1} className="flex flex-col gap-md">
@@ -61,11 +55,10 @@ export function PrizeAmounts({ count, labels, wallets, amounts, defaultAmount, a
                   <div className="min-w-0">
                     <p className="break-words text-label-md font-semibold text-on-surface">{name}</p>
                     {wallets?.[index] && <p className="break-all font-mono text-body-sm text-on-surface-variant">{wallets[index]}</p>}
-                    <p className="text-body-sm text-on-surface-variant">Link {index + 1} · {amount === null ? 'Default amount' : 'Custom amount'}</p>
+                    <p className="text-body-sm text-on-surface-variant">Link {index + 1}</p>
                   </div>
                   <Input label={`Prize for ${name} (link ${index + 1}) in ${assetCode}`} name={`prize-${index + 1}`} inputMode="decimal" className="w-full min-w-0" value={amount ?? ''} placeholder={defaultAmount} disabled={disabled} readOnly={readOnly}
                     onChange={(event) => onAmount(index, event.target.value)}
-                    helper={amount === null ? `Uses ${defaultAmount} ${assetCode}` : 'Clear to use the default.'}
                     error={amount !== null && !isStellarAmount(amount) ? 'Enter a positive amount with up to 7 decimal places within the Stellar limit.' : undefined} />
                 </li>
               )
@@ -78,7 +71,7 @@ export function PrizeAmounts({ count, labels, wallets, amounts, defaultAmount, a
               <Button type="button" variant="secondary" disabled={currentPage + 1 >= totalPages} onClick={() => setPage(currentPage + 1)}>Next people</Button>
             </nav>
           )}
-          {!readOnly && <Button type="button" variant="tertiary" className="mt-md" disabled={disabled || custom === 0} onClick={onReset}>Use default for everyone</Button>}
+          {!readOnly && <Button type="button" variant="tertiary" className="mt-md" disabled={disabled || custom === 0} onClick={onReset}>Give everyone the same</Button>}
         </div>
       )}
     </section>

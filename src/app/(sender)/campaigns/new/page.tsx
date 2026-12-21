@@ -1,4 +1,3 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import { pageScope } from '@/lib/api/session-guard'
 import { emailVerificationAvailable, legacyBearerEmailAllowed } from '@/lib/email/delivery-policy'
 import { env } from '@/lib/config/env'
@@ -40,17 +39,13 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeading icon="add" tone="mint">New campaign</PageHeading>
+      {(refused || templateRefused) && <h1 className="text-headline-lg text-primary">Send prizes</h1>}
       {refused && (
         <p role="alert" className="mt-md max-w-2xl text-body-md text-error">{refused}</p>
       )}
       {templateRefused && (
         <p role="alert" className="mt-md max-w-2xl text-body-md text-error">{templateRefused}</p>
       )}
-      <p className="mt-md max-w-2xl text-body-md text-on-surface-variant">
-        Every link gets its own key, generated in this tab. We never see them — which is
-        why the export in step 3 is the only copy that will ever exist.
-      </p>
 
       {!refused && !templateRefused && <CampaignWizard
         stellar={stellarMetadata(env.STELLAR_NETWORK)}

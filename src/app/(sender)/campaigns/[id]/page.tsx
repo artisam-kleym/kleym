@@ -192,6 +192,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           keyFingerprint={campaign.keyFingerprint}
           withCodes={campaign.claimPolicy === 'CODE'}
           appUrl={env.APP_URL}
+          amountPerLink={campaign.amountPerLink.toString()}
+          assetCode={campaign.assetCode}
         />
       )}
 

@@ -1,9 +1,9 @@
 'use client'
 
 /**
- * Regenerate a campaign's secrets file from the recovery phrase (#77).
+ * Download a campaign's links again, from the organizer's backup key (#77).
  *
- * Entirely in the browser: the phrase is typed into this component's state,
+ * Entirely in the browser: the phrase comes from their passkey or their words,
  * the keys are derived here, checked against the PUBLIC keys the server holds,
  * and written to disk by the same Blob path the wizard uses. Nothing leaves
  * the tab but the phrase's fingerprint comparison — and that happens here too,
@@ -11,10 +11,11 @@
  * it does not have the phrase, and that is the point (AGENT.md §1).
  */
 import { useState } from 'react'
-import { Button, WarningPanel } from '@/components/ui'
+import { Button } from '@/components/ui'
 import { isValidPhrase, phraseFingerprint } from '@/lib/campaign/derive'
 import { deriveEphemeralKeys, type Attestation } from '@/lib/campaign/keygen'
 import { triggerDownload } from '../new/download-gate'
+import { BackupPanel } from '../new/backup-panel'
 
 interface LinkRow {
   ephemeralPublicKey: string
@@ -38,6 +39,8 @@ export function RegenerateCsv({
   keyFingerprint,
   withCodes,
   appUrl,
+  amountPerLink,
+  assetCode,
 }: {
   campaignId: string
   campaignName: string
@@ -47,17 +50,19 @@ export function RegenerateCsv({
   /** CODE policy (#79): the codes are derived beside the keys, so the regenerated file carries them. */
   withCodes: boolean
   appUrl: string
+  amountPerLink: string
+  assetCode: string
 }) {
   const [phase, setPhase] = useState<Phase>('closed')
-  const [phrase, setPhrase] = useState('')
+  const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx')
   const [error, setError] = useState<string | null>(null)
   const [filename, setFilename] = useState<string | null>(null)
 
-  async function regenerate() {
+  async function regenerate(phrase: string) {
     setError(null)
-    if (!isValidPhrase(phrase)) return setError('That is not a valid recovery phrase.')
+    if (!isValidPhrase(phrase)) return setError('Those are not valid backup words.')
     if (keyFingerprint && phraseFingerprint(phrase) !== keyFingerprint) {
-      return setError('That phrase is not the one this campaign was made from. Nothing has been generated.')
+      return setError('That is not the backup key this campaign was made with. Try another passkey, or the 12 words you saved.')
     }
     setPhase('working')
     try {
@@ -86,9 +91,8 @@ export function RegenerateCsv({
         throw new Error(`${mismatched} of ${rows.length} derived keys do not match this campaign’s links. Nothing was written.`)
       }
 
-      const result = triggerDownload(keys, campaignName, appUrl, withCodes)
+      const result = triggerDownload(keys, campaignName, appUrl, withCodes, format === 'xlsx' ? { amount: amountPerLink, assetCode } : null)
       setFilename(result.filename)
-      setPhrase('')
       setPhase('done')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The file could not be regenerated.')
@@ -96,65 +100,27 @@ export function RegenerateCsv({
     }
   }
 
-  if (phase === 'closed') {
-    return (
-      <section className="mt-lg rounded-lg border border-outline-variant/50 bg-surface-container p-lg">
-        <h2 className="text-headline-md text-on-surface">Secrets file</h2>
-        <p className="mt-sm max-w-2xl text-body-md text-on-surface-variant">
-          This campaign’s keys were derived from your recovery phrase, so the secrets file can be regenerated here,
-          in your browser, at any time. Kleym holds no copy of the phrase or the keys.
-        </p>
-        <div className="mt-md">
-          <Button variant="secondary" onClick={() => setPhase('open')} data-testid="regenerate-open">
-            Regenerate from recovery phrase
-          </Button>
-        </div>
-      </section>
-    )
-  }
-
   return (
-    <section className="mt-lg rounded-lg border border-outline-variant/50 bg-surface-container p-lg">
-      <h2 className="text-headline-md text-on-surface">Regenerate the secrets file</h2>
+    <section className="solid-card mt-lg flex flex-col items-start gap-md p-lg">
+      <div>
+        <h2 className="text-headline-sm text-on-surface">Links file</h2>
+        <p className="mt-xs text-label-md text-on-surface-variant">Your backup key makes the links again in this browser. Kleym has no copy of them.</p>
+      </div>
       {phase === 'done' ? (
-        <p className="mt-sm text-body-md text-on-surface-variant" data-testid="regenerate-done">
-          Written as <span className="font-mono text-on-surface">{filename}</span>. Every public key matched this
-          campaign’s links.
-        </p>
-      ) : (
+        <p role="status" data-testid="regenerate-done">Saved as {filename}. Every link matches this campaign.</p>
+      ) : phase === 'working' ? (
+        <p role="status">Making your links…</p>
+      ) : phase === 'open' ? (
         <>
-          <div className="mt-md">
-            <WarningPanel heading="Type the phrase only on a device you trust">
-              The phrase is derived into keys here and never sent anywhere. Anyone reading your screen or your
-              clipboard is reading every campaign made from it.
-            </WarningPanel>
-          </div>
-          <label className="mt-md flex flex-col gap-xs">
-            <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Recovery phrase</span>
-            <textarea
-              rows={3}
-              value={phrase}
-              onChange={(e) => setPhrase(e.target.value)}
-              spellCheck={false}
-              autoComplete="off"
-              data-testid="regenerate-phrase"
-              className="rounded-lg border border-outline bg-surface-container-low px-4 py-3 font-mono text-label-md text-on-surface"
-            />
-          </label>
-          {error && (
-            <p role="alert" className="mt-sm font-mono text-label-sm text-error">
-              {error}
-            </p>
-          )}
-          <div className="mt-md flex flex-wrap gap-sm">
-            <Button onClick={() => void regenerate()} disabled={phase === 'working' || phrase.trim().length === 0} data-testid="regenerate-run">
-              {phase === 'working' ? 'Deriving…' : 'Regenerate and download'}
-            </Button>
-            <Button variant="tertiary" onClick={() => { setPhrase(''); setError(null); setPhase('closed') }}>
-              Cancel
-            </Button>
-          </div>
+          <BackupPanel existingOnly onPhrase={(phrase) => void regenerate(phrase)} />
+          {error && <p role="alert" className="text-label-md text-error">{error}</p>}
+          <button type="button" className="min-h-11 text-label-md text-primary underline" onClick={() => { setError(null); setPhase('closed') }}>Cancel</button>
         </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-md">
+          <Button variant="secondary" onClick={() => { setFormat('xlsx'); setPhase('open') }} data-testid="regenerate-open">Download links</Button>
+          <button type="button" className="min-h-11 text-label-md text-primary underline" onClick={() => { setFormat('csv'); setPhase('open') }}>Download as CSV</button>
+        </div>
       )}
     </section>
   )

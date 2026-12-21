@@ -1,7 +1,8 @@
 'use client'
 
 /**
- * The recovery phrase (#77), shown once, before any key is generated.
+ * The recovery phrase (#77) as words: the fallback where a passkey cannot hold
+ * the backup key, and the way back into campaigns made from words.
  *
  * The phrase is held in this component's state while it is on screen and
  * handed to the wizard by callback the moment the sender confirms — no
@@ -17,29 +18,18 @@ import { generatePhrase, normalisePhrase, phraseInputStatus } from '@/lib/campai
 
 type Mode = 'choose' | 'new' | 'existing'
 
-export function PhrasePanel({ onConfirmed, confirmed }: { onConfirmed: (phrase: string) => void; confirmed: boolean }) {
-  const [mode, setMode] = useState<Mode>('choose')
+export function PhrasePanel({ onConfirmed, existingOnly = false }: { onConfirmed: (phrase: string) => void; existingOnly?: boolean }) {
+  const first: Mode = existingOnly ? 'existing' : 'choose'
+  const [mode, setMode] = useState<Mode>(first)
   const [phrase, setPhrase] = useState<string | null>(null)
   const [typed, setTyped] = useState('')
   const [stored, setStored] = useState(false)
   const [understood, setUnderstood] = useState(false)
 
-  if (confirmed) {
-    return (
-      <div className="rounded-lg border border-outline-variant/50 bg-surface-container p-md">
-        <p className="text-label-md font-semibold text-on-surface">Recovery phrase confirmed</p>
-        <p className="mt-1 text-body-md text-on-surface-variant">
-          The keys below are derived from it. You can regenerate this campaign’s secrets file from the phrase at any
-          time, from the campaign page.
-        </p>
-      </div>
-    )
-  }
-
   const words = phrase ? phrase.split(' ') : []
   const inputStatus = phraseInputStatus(typed)
   const existingValid = mode === 'existing' && typed.trim().length > 0 && inputStatus.valid
-  const canConfirm = mode === 'new' ? phrase !== null && stored && understood : existingValid && understood
+  const canConfirm = mode === 'new' ? phrase !== null && stored && understood : existingValid && (understood || existingOnly)
 
   function confirm() {
     const value = mode === 'new' ? phrase : normalisePhrase(typed)
@@ -53,20 +43,21 @@ export function PhrasePanel({ onConfirmed, confirmed }: { onConfirmed: (phrase: 
   return (
     <div className="flex flex-col gap-md rounded-lg border border-outline-variant/50 bg-surface-container p-md" data-testid="phrase-panel">
       <div>
-        <p className="text-label-md font-semibold text-on-surface">Recovery phrase</p>
-        <p className="mt-1 text-body-md text-on-surface-variant">
-          Every link’s key is derived from a twelve-word phrase you keep, so a lost secrets file can be regenerated
-          from the phrase. Kleym never sees the phrase or any key made from it.
+        <p className="text-label-md font-semibold text-on-surface">Your 12 words</p>
+        <p className="mt-1 text-label-md text-on-surface-variant">
+          {existingOnly
+            ? 'Type the words you saved when you made this campaign. They stay in this tab and are never sent to Kleym.'
+            : 'These words can bring back your links if you lose the file. Kleym never sees them and cannot recover them for you.'}
         </p>
       </div>
 
       {mode === 'choose' && (
         <div className="flex flex-wrap gap-sm">
           <Button type="button" onClick={() => { setPhrase(generatePhrase()); setMode('new') }} data-testid="phrase-new">
-            Create a new phrase
+            Show me 12 new words
           </Button>
           <Button type="button" variant="secondary" onClick={() => setMode('existing')} data-testid="phrase-existing">
-            Use a phrase I already have
+            I already have 12 words
           </Button>
         </div>
       )}
@@ -94,7 +85,7 @@ export function PhrasePanel({ onConfirmed, confirmed }: { onConfirmed: (phrase: 
       {mode === 'existing' && (
         <>
           <label className="flex flex-col gap-xs">
-            <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Your phrase</span>
+            <span className="input-label">Your words</span>
             <textarea
               rows={3}
               value={typed}
@@ -128,22 +119,24 @@ export function PhrasePanel({ onConfirmed, confirmed }: { onConfirmed: (phrase: 
 
       {mode !== 'choose' && (
         <>
-          <WarningPanel heading="One phrase, every campaign" consequence="If the phrase leaks, every campaign made from it is exposed at once.">
-            This phrase reconstructs the keys of every campaign you derive from it — not just this one. Before,
-            losing a file cost one campaign; now, one phrase kept safe protects all of them, and one phrase leaked
-            exposes all of them. Kleym holds no copy and no share of it, and cannot help if it is lost.
-          </WarningPanel>
-          <label className="flex items-start gap-sm text-body-md text-on-surface">
-            <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-1 h-5 w-5" data-testid="phrase-understood" />
-            <span>I understand this phrase protects — and exposes — every campaign derived from it.</span>
-          </label>
+          {!existingOnly && (
+            <>
+              <WarningPanel heading="Keep these words private" consequence="If they leak, every campaign made from them is exposed at once.">
+                The same words work for all your campaigns. Kleym has no copy and cannot help if they are lost.
+              </WarningPanel>
+              <label className="flex items-start gap-sm text-body-md text-on-surface">
+                <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} className="mt-1 h-5 w-5" data-testid="phrase-understood" />
+                <span>I understand these words protect every campaign I make with them.</span>
+              </label>
+            </>
+          )}
           <div className="flex flex-wrap gap-sm">
             <Button type="button" onClick={confirm} disabled={!canConfirm} data-testid="phrase-confirm">
               Continue
             </Button>
-            <Button type="button" variant="tertiary" onClick={() => { setMode('choose'); setPhrase(null); setTyped(''); setStored(false); setUnderstood(false) }}>
+            {!existingOnly && <Button type="button" variant="tertiary" onClick={() => { setMode(first); setPhrase(null); setTyped(''); setStored(false); setUnderstood(false) }}>
               Start over
-            </Button>
+            </Button>}
           </div>
         </>
       )}

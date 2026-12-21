@@ -19,9 +19,9 @@ export function WalletEnvironment({ origins, projectId, children }: { origins: s
   }, [origins, projectId])
   return <>
     {href && <aside className="border-b border-outline-variant bg-surface-container-low px-md py-sm text-body-md">
-      {handoffBlocked ? <p role="status" data-testid="wallet-handoff-blocked">Finish Review &amp; create in this tab. Switching to Lantern opens a separate page and cannot carry your recovery phrase or link keys.</p> : <>
+      {handoffBlocked ? <p role="status" data-testid="wallet-handoff-blocked">Finish sending in this tab. Lantern opens a separate page and cannot carry over what you entered here.</p> : <>
         <a href={href} className="font-semibold text-primary" onClick={(event) => { if (walletHandoffBlocked()) event.preventDefault() }}>Open in Lantern</a>
-        <span className="ml-sm text-on-surface-variant">Recommended for campaigns. Choose Lantern before generating keys, or use Varial Wallet in this browser.</span>
+        <span className="ml-sm text-on-surface-variant">Recommended for campaigns. Choose Lantern before you start, or use Varial Wallet in this browser.</span>
       </>}
     </aside>}
     {mobileLink && <aside className="border-b border-outline-variant px-md py-sm text-body-md" role="status">

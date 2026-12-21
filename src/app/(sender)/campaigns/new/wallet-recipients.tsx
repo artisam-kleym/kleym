@@ -39,7 +39,7 @@ export function WalletRecipients({ count, maxLinks, onImport, onPending }: {
     <p className="text-body-md text-on-surface-variant">Download the empty template. Fill Wallet Address from top to bottom; labels and amounts are optional. Leave the key, secret, claim URL and claim code columns empty. Each filled row becomes one link, in the same order.</p>
     <div className="flex flex-wrap gap-sm">
       <Button type="button" variant="secondary" onClick={download}>Download CSV template</Button>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading CSV…' : 'Insert attachment'}</Button>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>{busy ? 'Reading CSV…' : 'Choose CSV file'}</Button>
       <input ref={input} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Insert recipient CSV" onChange={(e) => {
         const file = e.target.files?.[0]; if (file) void upload(file); e.target.value = ''
       }} />
