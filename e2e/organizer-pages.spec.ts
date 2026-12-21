@@ -97,6 +97,20 @@ test('the approval rule turns on, reaches Approvals, and turns off', async ({ pa
   await expect(page.getByText('Approvals are off', { exact: false })).toBeVisible()
 })
 
+test('everyone in a campaign fits a phone without a sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 })
+  const id = await storedCampaign(SENDER, 'Everyone', ['CLAIMED', 'ACTIVE'], { status: 'PARTIAL' })
+  await page.goto(`/campaigns/${id}/links`)
+  await expect(page.getByTestId('people').getByRole('listitem')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Turn off', exact: true }).click()
+  await expect(page.getByText('You cannot undo this.', { exact: false })).toBeVisible()
+  // The table this replaced scrolled inside its own box, which the page width alone does not show.
+  expect(await page.evaluate(() => [...document.querySelectorAll('main *')].filter((node) => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflowX === 'auto').length)).toBe(0)
+  expect(await fitsScreen(page)).toBe(true)
+  await page.getByRole('button', { name: 'Turn off link' }).click()
+  await expect(page.getByTestId('people')).toContainText('Turned off')
+})
+
 test('nothing runs off a small phone, with every setting open', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })
   for (const path of ['/campaigns', '/history', '/templates', '/approvals', '/settings', '/settings/security']) {

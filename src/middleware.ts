@@ -65,6 +65,12 @@ export function middleware(request: NextRequest) {
     "object-src 'none'",
     'upgrade-insecure-requests',
   ].join('; ')
+  /*
+   * `pnpm dev` only. React rebuilds server callstacks with eval there, and
+   * without it every page reports an issue that hides real ones. The build
+   * replaces NODE_ENV, so a deployed Kleym has no branch that could allow it.
+   */
+  const policy = process.env.NODE_ENV === 'development' ? csp.replace("script-src 'self'", "script-src 'self' 'unsafe-eval'") : csp
 
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
@@ -75,14 +81,14 @@ export function middleware(request: NextRequest) {
    * to ignore 'self', every chunk is then blocked and the app never hydrates.
    * The page still returns 200, which is why a status check does not test this.
    */
-  requestHeaders.set('Content-Security-Policy', csp)
+  requestHeaders.set('Content-Security-Policy', policy)
 
   const csrfRefused = lanternOrigins.length > 0 && request.nextUrl.pathname.startsWith('/api/') && !embeddedMutationAllowed(request, process.env.APP_URL ?? request.nextUrl.origin)
   const response = csrfRefused
     ? NextResponse.json({ type: 'about:blank', title: 'Request refused', status: 403, detail: 'Open Kleym at its configured address and retry.', correlationId: crypto.randomUUID() }, { status: 403, headers: { 'Content-Type': 'application/problem+json' } })
     : NextResponse.next({ request: { headers: requestHeaders } })
 
-  response.headers.set('Content-Security-Policy', csp)
+  response.headers.set('Content-Security-Policy', policy)
   response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload')
   response.headers.set('X-Content-Type-Options', 'nosniff')
   if (!canFrame) response.headers.set('X-Frame-Options', 'DENY')

@@ -122,12 +122,12 @@ export function Team({ name, role, selfId, members }: { name: string; role: stri
       <div className="flex flex-col gap-sm">
         <ul className="rounded-xl border border-outline-variant" data-testid="team-members">
           {members.map((m) => (
-            <li key={m.userId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md border-b border-outline-variant p-md last:border-b-0 sm:grid-cols-[minmax(0,1fr)_270px_auto]">
+            <li key={m.userId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md border-b border-outline-variant p-md last:border-b-0 sm:grid-cols-[minmax(0,1fr)_270px_auto] lg:grid-cols-[minmax(0,1fr)_auto]">
               <span className="min-w-0">
                 <span className="block break-words font-semibold text-on-surface">{m.username}{m.userId === selfId && ' (you)'}</span>
                 {(m.invited || !m.isActive) && <span className="text-label-md text-on-surface-variant">{m.invited ? 'Invited, not joined yet' : 'Turned off'}</span>}
               </span>
-              <span className="order-3 col-span-2 min-w-0 sm:order-none sm:col-span-1">
+              <span className="order-3 col-span-2 min-w-0 sm:order-none sm:col-span-1 lg:order-3 lg:col-span-2">
                 {owner ? (
                   <select key={m.role} defaultValue={m.role} disabled={busy} aria-label={`Role for ${m.username}`} className={FIELD}
                     onChange={(e) => void call('members', `/api/org/members/${m.userId}`, 'PATCH', { role: e.target.value })}>

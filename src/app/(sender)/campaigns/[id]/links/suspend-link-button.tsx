@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui'
+import { Button, LocalTime } from '@/components/ui'
 
 /**
  * Per-link suspension (#72), for the wrong-recipient case.
@@ -41,10 +41,10 @@ export function SuspendLinkButton({ campaignId, linkId, expiresAt }: { campaignI
   }
 
   return (
-    <div className="flex flex-col gap-xs">
-      <p className="max-w-[20rem] text-label-sm text-on-surface-variant">
+    <div className="flex flex-col gap-sm text-left">
+      <p className="max-w-[20rem] text-label-md text-on-surface-variant">
         Kleym stops opening this link. You cannot undo this. Someone who has it can still claim directly on Stellar until
-        {' '}{expiresAt.slice(0, 10)}. After that you can take the money back.
+        {' '}<LocalTime iso={expiresAt} />. After that you can take the money back.
       </p>
       {error && (
         <p role="alert" className="text-label-sm text-error">

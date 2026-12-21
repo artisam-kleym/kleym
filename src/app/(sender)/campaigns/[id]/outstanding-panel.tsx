@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui'
+import { Button, LocalTime } from '@/components/ui'
 import type { Outstanding } from '@/lib/api/outstanding'
 import { useExpired } from '@/lib/campaign/use-expired'
 
@@ -53,90 +53,58 @@ export function OutstandingPanel({ campaignId, canEdit }: { campaignId: string; 
       })
       if (!response.ok) {
         const problem = (await response.json().catch(() => ({}))) as { detail?: string }
-        throw new Error(problem.detail ?? 'The reminder schedule could not be saved.')
+        throw new Error(problem.detail ?? 'The reminders could not be saved.')
       }
       router.refresh()
     } catch (caught) {
-      setSaveError(caught instanceof Error ? caught.message : 'The reminder schedule could not be saved.')
+      setSaveError(caught instanceof Error ? caught.message : 'The reminders could not be saved.')
     } finally {
       setSaving(false)
     }
   }
 
-  const day = (iso: string) => iso.slice(0, 10)
-
   return (
     <section className="min-w-0" aria-labelledby="outstanding-heading">
-      <h3 id="outstanding-heading" className="font-semibold text-on-surface">Ledger check</h3>
+      <h3 id="outstanding-heading" className="font-semibold text-on-surface">What Stellar shows</h3>
+      <p className="mt-xs text-on-surface-variant">Read from the Stellar network just now, to check against the numbers above.</p>
 
-      {data === null && <p className="mt-sm text-body-md text-on-surface-variant">Reading the ledger…</p>}
+      {data === null && <p role="status" className="mt-sm text-on-surface-variant">Checking with Stellar…</p>}
       {data === 'error' && (
-        <p role="alert" className="mt-sm text-body-md text-error">The ledger could not be read just now. The counts above are the database’s view.</p>
+        <p role="alert" className="mt-sm text-error">Stellar could not be reached. The numbers above are Kleym’s own record. Reload the page to check again.</p>
       )}
 
       {data && data !== 'error' && (
         <>
-          <dl className="mt-md grid grid-cols-1 gap-md sm:grid-cols-3">
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Still on the ledger</dt>
-              <dd className="mt-1 font-mono text-headline-md text-on-surface" data-testid="outstanding-count">
-                {data.count} {data.count === 1 ? 'link' : 'links'}
-              </dd>
-              {data.rowsUnclaimed !== data.count && (
-                <p className="mt-1 text-label-sm text-on-surface-variant">
-                  The database says {data.rowsUnclaimed}; reconciliation will settle the difference.
-                </p>
-              )}
-            </div>
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Worth</dt>
-              <dd className="mt-1 font-mono text-headline-md text-on-surface" data-testid="outstanding-amount">
-                {data.amount} {data.assetCode}
-              </dd>
-              <p className="mt-1 text-label-sm text-on-surface-variant">Summed from the ledger’s own amounts.</p>
-            </div>
-            <div>
-              <dt className="text-label-md text-on-surface-variant">{expired ? 'Expired' : 'Expires'}</dt>
-              <dd className="mt-1 font-mono text-headline-md text-on-surface">{day(data.expiresAt)}</dd>
-            </div>
-          </dl>
-
-          <div className="mt-md rounded-lg border border-outline-variant/50 bg-surface p-md">
-            <p className="text-label-md font-semibold text-on-surface">Reclaim</p>
-            {data.reclaimed.length > 0 && (
-              <ul className="mt-xs space-y-1 font-mono text-label-sm text-on-surface-variant">
-                {data.reclaimed.map((r) => (
-                  <li key={r.transactionHash}>
-                    {day(r.submittedAt)} · {r.balanceCount} {r.balanceCount === 1 ? 'link' : 'links'} · {r.amount} {data.assetCode} returned · {r.transactionHash.slice(0, 12)}…
-                  </li>
-                ))}
-              </ul>
-            )}
+          <dl className="detail-list mt-md text-label-md">
+            <dt className="text-on-surface-variant">Links with money in them</dt>
+            <dd data-testid="outstanding-count">{data.count}</dd>
+            <dt className="text-on-surface-variant">Money still in links</dt>
+            <dd data-testid="outstanding-amount">{data.amount} {data.assetCode}</dd>
             {data.count > 0 && (
-              <p className="mt-xs text-body-md text-on-surface-variant">
-                {expired
-                  ? `Refund ready: the remaining ${data.count} can be returned after your wallet approval. Use Get it back above; Kleym does not refund automatically or hold your wallet key.`
-                  : `Available to reclaim from ${new Date(data.reclaimScheduledFor).toLocaleString()}. Open this campaign then and approve Get it back in your wallet. Expiry does not transfer the funds automatically.`}
-              </p>
+              <>
+                <dt className="text-on-surface-variant">You can take it back</dt>
+                <dd>{expired ? 'Now, with Get it back above' : <>From <LocalTime iso={data.reclaimScheduledFor} />, if nobody claims it</>}</dd>
+              </>
             )}
-            {data.count === 0 && data.reclaimed.length === 0 && (
-              <p className="mt-xs text-body-md text-on-surface-variant">Nothing outstanding on the ledger.</p>
-            )}
-          </div>
-
-          {!expired && !data.suspendedAt && data.remindable === 0 && (
-            <p className="mt-md text-body-md text-on-surface-variant">
-              No unclaimed recipients have an emailed invitation. Verification-code messages do not enable expiry reminders;
-              share each claim link and its deadline directly.
+            {data.reclaimed.map((r) => (
+              <Fragment key={r.transactionHash}>
+                <dt className="text-on-surface-variant">Money returned</dt>
+                <dd>{r.amount} {data.assetCode} from {r.balanceCount} {r.balanceCount === 1 ? 'link' : 'links'}, <LocalTime iso={r.submittedAt} /></dd>
+              </Fragment>
+            ))}
+          </dl>
+          {data.rowsUnclaimed !== data.count && (
+            <p className="mt-sm text-label-md text-on-surface-variant">
+              Kleym’s record says {data.rowsUnclaimed}. Stellar is the one that counts, and Kleym corrects itself automatically.
             </p>
           )}
+
           {!expired && !data.suspendedAt && data.remindable > 0 && (
             <div className="mt-md rounded-lg border border-outline-variant/50 bg-surface p-md">
-              <p className="text-label-md font-semibold text-on-surface">Remind recipients</p>
+              <p className="text-label-md font-semibold text-on-surface">Remind people by email</p>
               <p className="mt-xs text-body-md text-on-surface-variant">
-                {data.remindable} of the unclaimed {data.remindable === 1 ? 'link was' : 'links were'} delivered by email and can be
-                reminded. A reminder names the sender, amount and expiry and points at the original message — it never
-                repeats the link, which Kleym does not keep. Links you distributed yourself cannot be reminded.
+                Kleym emailed {data.remindable} of the unclaimed links, so it can remind {data.remindable === 1 ? 'that person' : 'those people'} about the amount and the
+                deadline. It cannot send the link again, because Kleym does not keep it.
               </p>
               {points && (
                 <div className="mt-sm flex flex-wrap gap-md">
@@ -158,7 +126,7 @@ export function OutstandingPanel({ campaignId, canEdit }: { campaignId: string; 
               {canEdit && (
                 <div className="mt-sm">
                   <Button variant="secondary" onClick={() => void saveReminders()} disabled={saving}>
-                    {saving ? 'Saving…' : 'Save reminder schedule'}
+                    {saving ? 'Saving…' : 'Save reminders'}
                   </Button>
                 </div>
               )}

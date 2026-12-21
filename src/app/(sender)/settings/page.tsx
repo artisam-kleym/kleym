@@ -37,9 +37,11 @@ export default async function SettingsPage() {
   const liveKeys = keys.filter((key) => !key.revokedAt).length
 
   return (
-    <div className="settings-content flex min-w-0 max-w-[860px] flex-col gap-lg">
+    <div className="settings-content flex min-w-0 flex-col gap-lg">
       <PageTop title="Settings">You are signed in as {user.username}.</PageTop>
 
+      <div className="grid grid-cols-1 items-start gap-lg lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-lg">
       <section className="solid-card p-lg">
         <h2 className="text-headline-sm text-on-surface">Password</h2>
         <p className="mt-xs text-on-surface-variant">Changing it signs you out everywhere else.</p>
@@ -57,7 +59,9 @@ export default async function SettingsPage() {
       </section>
 
       <Team name={org.name} role={org.role} selfId={user.id} members={memberViews} />
+      </div>
 
+      <div className="flex min-w-0 flex-col gap-lg">
       <section aria-labelledby="rules-heading" className="flex flex-col gap-md">
         <h2 id="rules-heading" className="text-headline-sm text-on-surface">Team rules</h2>
         <TeamRules owner={owner} policy={{ approvalThreshold: org.approvalThreshold, approvalsRequired: org.approvalsRequired }} mfaPolicy={org.mfaPolicy} />
@@ -95,6 +99,8 @@ export default async function SettingsPage() {
           />
         </SettingsGroup>
       </section>
+      </div>
+      </div>
     </div>
   )
 }

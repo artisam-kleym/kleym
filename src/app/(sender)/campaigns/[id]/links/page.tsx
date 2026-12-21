@@ -1,16 +1,16 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { pageScope } from '@/lib/api/session-guard'
-import { LocalTime, StateBadge, StellarAddress, Table, TableCell, TableHead, TableRow } from '@/components/ui'
-import { linkState, prizeSummary } from '@/lib/campaign/plain-words'
+import { LocalTime } from '@/components/ui'
+import { prizeSummary } from '@/lib/campaign/plain-words'
 import {
   EmptyState, FilterBar, FilterField, FilterSelect, Pagination, firstValues,
 } from '@/components/list/filters'
 import { LINK_STATUSES, linksPage, linksQuerySchema, loadCampaignHeader } from '@/lib/api/campaign-detail'
 import { roleAtLeast } from '@/lib/api/session-guard'
 import { env } from '@/lib/config/env'
-import { CopyLink, DownloadLinks, LinksAccess } from '../links-access'
-import { SuspendLinkButton } from './suspend-link-button'
+import { DownloadLinks, LinksAccess } from '../links-access'
+import { PeopleList } from '../people-list'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,59 +92,14 @@ export default async function CampaignLinksPage({
       {links.length === 0 ? (
         <EmptyState>{query.status ? 'Nobody matches.' : 'No links yet.'}</EmptyState>
       ) : (
-        <div className="mt-lg">
-          <Table>
-            <TableHead columns={['#', 'Person', 'Reference', 'Amount', 'Status', 'Claimed by', 'Claimed on', 'Payment', '']} />
-            <tbody>
-              {links.map((link, i) => (
-                <TableRow key={link.id}>
-                  <TableCell className="text-on-surface-variant">{(page - 1) * perPage + i + 1}</TableCell>
-                  <TableCell>{link.label ?? '—'}{link.recipientPublicKey && <span className="mt-xs block">Only for <StellarAddress value={link.recipientPublicKey} /></span>}</TableCell>
-                  <TableCell className="text-on-surface-variant">
-                    {link.reference ?? '—'}
-                    {link.category && <span className="ml-sm text-label-sm">{link.category}</span>}
-                  </TableCell>
-                  <TableCell>{link.amount.toFixed()}</TableCell>
-                  <TableCell>
-                    <StateBadge {...linkState({ status: link.status, suspendedAt: link.suspendedAt ?? campaign.suspendedAt }, campaign.expired)} />
-                  </TableCell>
-                  <TableCell>
-                    {link.claimedBy ? <StellarAddress value={link.claimedBy} /> : '—'}
-                    {link.claimMemo && (
-                      // The deposit memo TX2 carried (#75): the exchange credited the claimant from this.
-                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant" title={`memo ${link.claimMemoType}`}>
-                        memo {link.claimMemo}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell>{link.claimedAt ? <LocalTime iso={link.claimedAt.toISOString()} /> : '—'}</TableCell>
-                  <TableCell>{link.claimTxHash ? <StellarAddress value={link.claimTxHash} /> : '—'}</TableCell>
-                  <TableCell>
-                    {link.status === 'CLAIMED' && (
-                      // The signed receipt for this claim (#81): the file IS the signed bytes.
-                      <a
-                        href={`/api/campaigns/${campaign.id}/links/${link.id}/receipt`}
-                        className="font-mono text-label-sm text-primary underline-offset-4 hover:underline"
-                        data-testid="link-receipt"
-                      >
-                        Get receipt
-                      </a>
-                    )}
-                    {link.status === 'ACTIVE' && !link.suspendedAt && !campaign.suspendedAt && !campaign.expired && (
-                      <CopyLink publicKey={link.ephemeralPublicKey} name={link.label || `Person ${(page - 1) * perPage + i + 1}`} />
-                    )}
-                    {canSuspend && link.status === 'ACTIVE' && !link.suspendedAt && (
-                      <SuspendLinkButton campaignId={campaign.id} linkId={link.id} expiresAt={campaign.expiresAt.toISOString()} />
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </tbody>
-          </Table>
-          <Pagination
+        <div className="mt-lg flex flex-col gap-md">
+          <div className="solid-card overflow-hidden">
+            <PeopleList full campaign={campaign} links={links} canTurnOff={canSuspend} startAt={(page - 1) * perPage} />
+          </div>
+          {total > perPage && <Pagination
             page={page} perPage={perPage} total={total}
             params={{ status: query.status, perPage: raw.perPage }} basePath={basePath}
-          />
+          />}
         </div>
       )}
       </LinksAccess>

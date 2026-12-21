@@ -91,7 +91,6 @@
   color: var(--color-on-surface-variant);
 }
 .nav a:hover,
-.textLink:hover,
 .footer nav a:hover {
   text-decoration: underline;
   text-underline-offset: 5px;
@@ -162,7 +161,18 @@
 .primary:hover {
   background: var(--color-action-hover);
 }
+.textLink:hover::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+}
 .textLink {
+  /* The line runs under the words and the arrow together; a text underline stops before the arrow. */
+  position: relative;
   min-height: 44px;
   display: inline-flex;
   align-items: center;

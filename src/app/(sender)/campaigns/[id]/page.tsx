@@ -1,17 +1,18 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ClaimedBar, StateBadge, StellarAddress } from '@/components/ui'
+import { ClaimedBar } from '@/components/ui'
 import { approvalStatus, selfApproving } from '@/lib/api/approvals'
 import { LINK_PREVIEW, loadCampaignDetail } from '@/lib/api/campaign-detail'
 import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
-import { claimRule, linkState, prizeSummary } from '@/lib/campaign/plain-words'
+import { claimRule, prizeSummary } from '@/lib/campaign/plain-words'
 import { env } from '@/lib/config/env'
 import { ApprovalPanel } from './approval-panel'
 import { Deadline } from './deadline'
 import { FinishPayment } from './finish-payment'
 import { FundingTransactions } from './funding-transactions'
-import { CopyLink, DownloadLinks, LinksAccess, MoreButton } from './links-access'
+import { DownloadLinks, LinksAccess, MoreButton } from './links-access'
 import { OutstandingPanel } from './outstanding-panel'
+import { PeopleList } from './people-list'
 import { ReclaimPanel } from './reclaim-panel'
 import { SaveTemplate } from './save-template'
 import { SuspendPanel } from './suspend-panel'
@@ -19,10 +20,6 @@ import { SuspendPanel } from './suspend-panel'
 export const dynamic = 'force-dynamic'
 
 const TEXT_LINK = 'text-primary underline underline-offset-4'
-const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-md gap-y-sm px-lg'
-// The header and each row are separate grids, so the last column needs a fixed width to line up.
-const COLUMNS = { link: 'lg:grid-cols-[minmax(0,1fr)_170px_140px_130px_120px]', code: 'lg:grid-cols-[minmax(0,1fr)_170px_140px_130px_220px]' }
-
 /**
  * `/campaigns/[id]` — one campaign: who claimed, who has not, and what to do next.
  *
@@ -54,7 +51,6 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
   const canTurnOff = operator && live && !campaign.suspendedAt && !expired && outstanding > 0
   const canSaveTemplate = operator && campaign.status !== 'DRAFT' && campaign.claimPolicy !== 'EMAIL'
   const canUnlock = operator && campaign.derivationIndex !== null
-  const row = `${ROW} ${campaign.claimPolicy === 'CODE' ? COLUMNS.code : COLUMNS.link}`
   const hasMore = canTurnOff || canSaveTemplate || canUnlock || counts.CLAIMED > 0
 
   const approvalPanel = (
@@ -218,35 +214,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
         {campaign.links.length > 0 && (
           <section aria-label="People" className="solid-card overflow-hidden">
-            <div aria-hidden="true" className={`${row} max-lg:hidden border-b border-outline-variant py-[12px] text-label-md text-on-surface-variant`}>
-              <span>Person</span><span>Amount</span><span>Status</span><span>Claimed by</span><span />
-            </div>
-            <ul data-testid="people">
-              {campaign.links.map((link, index) => {
-                const name = link.label || `Person ${index + 1}`
-                const canCopy = link.status === 'ACTIVE' && !link.suspendedAt && !campaign.suspendedAt && !expired
-                return (
-                  <li key={link.id} className={`${row} border-b border-outline-variant py-md last:border-b-0`}>
-                    <span className="min-w-0 break-words font-semibold text-on-surface">
-                      {name}
-                      {link.recipientPublicKey && <span className="block text-label-md font-normal text-on-surface-variant">Only for <StellarAddress value={link.recipientPublicKey} /></span>}
-                    </span>
-                    <span className="break-all text-right text-on-surface lg:text-left">{link.amount.toFixed()} {campaign.assetCode}</span>
-                    <span><StateBadge {...linkState({ status: link.status, suspendedAt: link.suspendedAt ?? campaign.suspendedAt }, expired)} /></span>
-                    <span className={link.claimedBy ? 'text-right text-label-md text-on-surface-variant lg:text-left' : 'hidden lg:block'}>
-                      {link.claimedBy && <><span className="sr-only">Claimed by </span><StellarAddress value={link.claimedBy} /></>}
-                    </span>
-                    <span className="col-start-2 justify-self-end text-right lg:col-start-auto">
-                      {link.status === 'CLAIMED' && link.claimedBy && (
-                        // The signed receipt for this claim (#81): the file IS the signed bytes.
-                        <a href={`/api/campaigns/${campaign.id}/links/${link.id}/receipt`} aria-label={`Get receipt for ${name}`} className={`inline-flex min-h-11 items-center text-label-md ${TEXT_LINK}`} data-testid="link-receipt">Get receipt</a>
-                      )}
-                      {canCopy && <CopyLink publicKey={link.ephemeralPublicKey} name={name} />}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
+            <PeopleList campaign={{ ...campaign, expired }} links={campaign.links} />
             {campaign.linkCount > LINK_PREVIEW && (
               <Link href={`/campaigns/${campaign.id}/links`} className="flex min-h-11 items-center border-t border-outline-variant px-lg py-md text-label-md font-semibold text-primary hover:underline">
                 See all {campaign.linkCount} people
@@ -270,7 +238,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           {approval.satisfied && approvalPanel}
           <FundingTransactions key={campaign.id} campaignId={campaign.id} network={campaign.network} />
           {['ACTIVE', 'PARTIAL', 'EXPIRED', 'RECLAIMED'].includes(campaign.status) && <OutstandingPanel campaignId={campaign.id} canEdit={operator} />}
-          <Link href={`/campaigns/${campaign.id}/links`} className={`self-start text-label-md ${TEXT_LINK}`}>Every link, with references and transactions</Link>
+          <Link href={`/campaigns/${campaign.id}/links`} className={`self-start text-label-md ${TEXT_LINK}`}>Everyone, with references and payments</Link>
         </div>
       </details>
     </div>
