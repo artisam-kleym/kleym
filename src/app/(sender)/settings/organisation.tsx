@@ -122,7 +122,7 @@ export function Team({ name, role, selfId, members }: { name: string; role: stri
       <div className="flex flex-col gap-sm">
         <ul className="rounded-xl border border-outline-variant" data-testid="team-members">
           {members.map((m) => (
-            <li key={m.userId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md border-b border-outline-variant p-md last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,280px)_auto]">
+            <li key={m.userId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md border-b border-outline-variant p-md last:border-b-0 sm:grid-cols-[minmax(0,1fr)_260px_auto]">
               <span className="min-w-0">
                 <span className="block break-words font-semibold text-on-surface">{m.username}{m.userId === selfId && ' (you)'}</span>
                 {(m.invited || !m.isActive) && <span className="text-label-md text-on-surface-variant">{m.invited ? 'Invited, not joined yet' : 'Turned off'}</span>}
