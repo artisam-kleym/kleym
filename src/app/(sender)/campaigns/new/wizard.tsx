@@ -20,6 +20,8 @@ import { isStellarAmount } from '@/lib/stellar/amount'
 import { updatePrizeAmount } from '@/lib/campaign/prize-amounts'
 import { parseReceiveAs, receiveAsErrorMessage, type ReceiveAsEntry } from '@/lib/campaign/receive-as'
 import { affordability, computeCost, type CostBreakdown } from '@/lib/campaign/cost'
+import { parseTrancheSchedule, splitIntoTranches, vestingPlanProblem, type TrancheInput, type VestingStep } from '@/lib/campaign/tranches'
+import { VestingSchedule } from './vesting-schedule'
 import { triggerDownload } from './download-gate'
 import { canContinuePastExport, useWizard, type WizardConfig } from './use-wizard'
 import { AssetStep, RecipientsStep } from './steps'
@@ -153,6 +155,8 @@ export function CampaignWizard(config: WizardConfig) {
   const [attestations, setAttestations] = useState<(Attestation | null)[]>(() => initialRecipients?.attestations ?? [])
   /** Per-link amounts (#73) from the pasted CSV; empty means every link pays the default. */
   const [amounts, setAmounts] = useState<(string | null)[]>(() => initialRecipients?.amounts ?? [])
+  /** Vesting (D1): a campaign-wide split of every link, or null for single payouts. */
+  const [vesting, setVesting] = useState<VestingStep[] | null>(null)
   const [wallets, setWallets] = useState<string[]>(() => {
     if (template?.claimPolicy !== 'wallet' || !labelsInitial) return []
     try { return parseWalletRecipients(labelsInitial, config.maxLinksPerCampaign).wallets } catch { return [] }
@@ -263,6 +267,26 @@ export function CampaignWizard(config: WizardConfig) {
     }
   }, [draft.senderPublicKey, draft.network, lookupVersion])
 
+  /** The campaign expiry as the API receives it; tranche expiries must equal it exactly. */
+  const expiresAtIso = useMemo(() => {
+    const at = new Date(draft.expiresAt)
+    return Number.isFinite(at.getTime()) ? at.toISOString() : null
+  }, [draft.expiresAt])
+
+  const vestingProblem = useMemo(() => {
+    if (!vesting) return null
+    if (!expiresAtIso) return 'Choose the campaign expiry first.'
+    const planProblem = vestingPlanProblem(vesting, expiresAtIso)
+    if (planProblem) return planProblem
+    // Every distinct prize must split into valid tranches (none rounding down to zero).
+    for (const total of new Set([draft.amountPerLink, ...amounts.slice(0, draft.linkCount).filter((a): a is string => a !== null)])) {
+      if (!isStellarAmount(total)) continue
+      const parsed = parseTrancheSchedule(splitIntoTranches(total, vesting, expiresAtIso), { total, campaignExpiresAt: new Date(expiresAtIso) })
+      if (!parsed.ok) return `A ${total} ${draft.assetCode} prize cannot be split this way: ${parsed.error}.`
+    }
+    return null
+  }, [vesting, expiresAtIso, draft.amountPerLink, draft.assetCode, draft.linkCount, amounts])
+
   const cost: CostBreakdown | null = useMemo(() => {
     if (!reservePerLink || !draft.amountPerLink || draft.linkCount < 1) return null
     try {
@@ -274,13 +298,14 @@ export function CampaignWizard(config: WizardConfig) {
         sponsored,
         maxOpsPerBatch: config.maxOpsPerBatch,
         baseFeeStroops: config.baseFeeStroops,
+        ...(vesting ? { tranchesPerLink: vesting.length } : {}),
       })
     } catch {
       // An amount that is not a number yet. Not an error to shout about while
       // the sender is still typing.
       return null
     }
-  }, [reservePerLink, sponsoredReservePerLink, sponsored, draft.amountPerLink, draft.linkCount, amounts, config])
+  }, [reservePerLink, sponsoredReservePerLink, sponsored, draft.amountPerLink, draft.linkCount, amounts, config, vesting])
 
   const affordable = useMemo(() => {
     if (!cost || balances.length === 0) return null
@@ -402,7 +427,10 @@ export function CampaignWizard(config: WizardConfig) {
         if (registered.length > 0) {
           if (registered.length !== wizard.keys.length || wizard.keys.some((key) => !registered.includes(key.publicKey))) throw new PrepareRefused('The regenerated keys do not match this renewal draft. Use its original recovery phrase.')
           if (claimPolicy === 'wallet' || claimPolicy === 'email') await registerLinks(campaignId, wizard.keys)
-        } else await registerLinks(campaignId, wizard.keys)
+        } else {
+          const iso = new Date(draft.expiresAt).toISOString()
+          await registerLinks(campaignId, wizard.keys, vesting ? wizard.keys.map((key) => splitIntoTranches(key.amount ?? draft.amountPerLink, vesting, iso)) : undefined)
+        }
         registeredCampaign.current = campaignId
       }
       // The download happened locally before this action. Record only that fact;
@@ -441,7 +469,7 @@ export function CampaignWizard(config: WizardConfig) {
     } finally {
       signingInProgress.current = false
     }
-  }, [wizard, draft, cost, stepUp, derivation, claimPolicy, reminderDays, receiveAs, allowExchangeDeposit, template, emailReceipts, labels, attestations, amounts, reissue, wallets, emails])
+  }, [wizard, draft, cost, stepUp, derivation, claimPolicy, reminderDays, receiveAs, allowExchangeDeposit, template, emailReceipts, labels, attestations, amounts, reissue, wallets, emails, vesting])
 
   const onFinish = useCallback(() => {
     router.push(wizard.campaignId ? `/campaigns/${wizard.campaignId}` : '/dashboard')
@@ -478,11 +506,12 @@ export function CampaignWizard(config: WizardConfig) {
         (claimPolicy !== 'email' || (!template && config.emailVerificationAvailable && emails.length === draft.linkCount && emails.every((email) => recipientEmail.safeParse(email).success))) &&
         (claimPolicy !== 'wallet' || (wallets.length === draft.linkCount && !wallets.includes(draft.senderPublicKey))) &&
         affordable !== null && affordable.asset && affordable.reserve &&
+        vestingProblem === null &&
         cost !== null
       )
     }
     return false
-  }, [wizard.step, draft, expiryNow, accountExists, balances, config.maxLinksPerCampaign, labelError, cost, affordable, receiveAsError, claimPolicy, wallets, emails, config.emailVerificationAvailable, template, walletNotice?.blocking])
+  }, [wizard.step, draft, expiryNow, accountExists, balances, config.maxLinksPerCampaign, labelError, cost, affordable, receiveAsError, claimPolicy, wallets, emails, config.emailVerificationAvailable, template, walletNotice?.blocking, vestingProblem])
 
   return (
     <div className="campaign-workflow grid">
@@ -608,6 +637,12 @@ export function CampaignWizard(config: WizardConfig) {
             maxOpsPerBatch={config.maxOpsPerBatch - (sponsored ? 2 : 0)}
             affordable={affordable}
             renewal={reissue !== null}
+            vesting={
+              // Renewals keep their returned terms and templates do not carry a schedule, so neither offers vesting.
+              reissue === null && template === null
+                ? <VestingSchedule plan={vesting} problem={vestingProblem} onChange={setVesting} />
+                : null
+            }
           />
         )}
         </fieldset>
@@ -747,11 +782,11 @@ async function createCampaign(
 }
 
 /** ONLY the public halves leave the browser. AGENT.md §1. */
-async function registerLinks(campaignId: string, keys: Parameters<typeof publicHalves>[0]): Promise<void> {
+async function registerLinks(campaignId: string, keys: Parameters<typeof publicHalves>[0], tranches?: TrancheInput[][]): Promise<void> {
   const response = await fetch(`/api/campaigns/${campaignId}/links`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'idempotency-key': idempotencyKey() },
-    body: JSON.stringify(publicHalves(keys)),
+    body: JSON.stringify({ ...publicHalves(keys), ...(tranches ? { tranches } : {}) }),
   })
   if (!response.ok) throw new Error((await problemDetail(response)) ?? 'The links could not be registered.')
 }

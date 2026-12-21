@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_TRANCHES, parseTrancheSchedule, payoutSchedule } from '@/lib/campaign/tranches'
+import Decimal from 'decimal.js'
+import { computeCost } from '@/lib/campaign/cost'
+import { MAX_TRANCHES, parseTrancheSchedule, payoutSchedule, splitIntoTranches, vestingPlanProblem } from '@/lib/campaign/tranches'
 
 const campaignExpiresAt = new Date('2027-03-01T00:00:00.000Z')
 const tranche = (amount: string, unlockAt: string | undefined, expiresAt = '2027-02-28T00:00:00.000Z') => ({ amount, ...(unlockAt ? { unlockAt } : {}), expiresAt })
@@ -71,5 +73,65 @@ describe('payoutSchedule', () => {
   it('returns tranche rows in index order', () => {
     const rows = [2, 1].map((index) => ({ index, amount: '50', unlockAt: null, expiresAt: campaignExpiresAt, balanceId: null, status: 'PENDING' as const }))
     expect(payoutSchedule({ amount: '100', balanceId: null, status: 'PENDING' as const, tranches: rows }, campaignExpiresAt).map((t) => t.index)).toEqual([1, 2])
+  })
+})
+
+describe('splitIntoTranches', () => {
+  const expiresAt = '2027-03-01T00:00:00.000Z'
+  const plan = (shares: string[]) => shares.map((share, i) => ({ share, unlockAt: i === 0 ? null : `2027-01-0${i + 1}T00:00:00.000Z` }))
+
+  it('splits by percentage, rounds down and gives the remainder to the last tranche', () => {
+    const tranches = splitIntoTranches('10', plan(['33.3333333', '33.3333333', '33.3333334']), expiresAt)
+    expect(tranches.map((t) => t.amount)).toEqual(['3.3333333', '3.3333333', '3.3333334'])
+    expect(tranches[0]).not.toHaveProperty('unlockAt')
+    expect(tranches[1]!.unlockAt).toBe('2027-01-02T00:00:00.000Z')
+    expect(parseTrancheSchedule(tranches, { total: '10', campaignExpiresAt: new Date(expiresAt) }).ok).toBe(true)
+  })
+
+  it('always sums to the link amount exactly', () => {
+    for (const total of ['0.0000004', '1', '7.1234567', '922337203685.4775807']) {
+      const sum = splitIntoTranches(total, plan(['25', '25', '25', '25']), expiresAt).reduce((acc, t) => acc.plus(t.amount), new Decimal(0))
+      expect(sum.equals(total)).toBe(true)
+    }
+  })
+
+  it('leaves a zero tranche for parseTrancheSchedule to refuse', () => {
+    const tranches = splitIntoTranches('0.0000001', plan(['50', '50']), expiresAt)
+    expect(parseTrancheSchedule(tranches, { total: '0.0000001', campaignExpiresAt: new Date(expiresAt) }).ok).toBe(false)
+  })
+})
+
+describe('vestingPlanProblem', () => {
+  const expiresAt = '2027-03-01T00:00:00.000Z'
+  it('accepts 2 to 4 ordered tranches summing to 100%', () => {
+    expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: '2027-01-01T00:00:00.000Z' }], expiresAt)).toBeNull()
+  })
+  it('names what is wrong', () => {
+    expect(vestingPlanProblem([{ share: '100', unlockAt: null }], expiresAt)).toBe('Use 2 to 4 tranches.')
+    expect(vestingPlanProblem([{ share: '60', unlockAt: null }, { share: '50', unlockAt: null }], expiresAt)).toBe('The percentages add up to 110%, not 100%.')
+    expect(vestingPlanProblem([{ share: '', unlockAt: null }, { share: '100', unlockAt: null }], expiresAt)).toBe('Tranche 1 needs a percentage.')
+    expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: '' }], expiresAt)).toBe('Tranche 2 needs an unlock date and time.')
+    expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: expiresAt }], expiresAt)).toBe('Tranche 2 must unlock before the campaign expires.')
+    expect(vestingPlanProblem([{ share: '50', unlockAt: '2027-02-01T00:00:00.000Z' }, { share: '50', unlockAt: '2027-01-01T00:00:00.000Z' }], expiresAt)).toMatch(/unlock order/)
+  })
+})
+
+describe('computeCost with tranches', () => {
+  const base = { amountPerLink: '10', reservePerLink: '1', maxOpsPerBatch: 90, baseFeeStroops: '100', sponsored: true }
+
+  it('counts reserve and fees per claimable balance, not per link', () => {
+    // A sponsored balance with two claimants reserves 2 x 0.5 XLM; the reserve endpoint reports 1 per balance.
+    const cost = computeCost({ ...base, linkCount: 1, tranchesPerLink: 4 })
+    expect(cost).toMatchObject({ balances: 4, totalReserve: '4', totalAmount: '10', batches: 1, signatures: 1 })
+    expect(cost.totalFee).toBe('0.00006') // (4 balances + 2 sponsorship ops) x 100 stroops
+  })
+
+  it('keeps a link and its tranches in one signature: 22 four-tranche links per sponsored batch', () => {
+    expect(computeCost({ ...base, linkCount: 22, tranchesPerLink: 4 }).signatures).toBe(1)
+    expect(computeCost({ ...base, linkCount: 23, tranchesPerLink: 4 }).signatures).toBe(2)
+  })
+
+  it('is unchanged without tranches', () => {
+    expect(computeCost({ ...base, linkCount: 89 })).toMatchObject({ balances: 89, totalReserve: '89', signatures: 2 })
   })
 })
