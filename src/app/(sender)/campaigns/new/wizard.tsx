@@ -26,7 +26,7 @@ import { AssetStep, RecipientsStep } from './steps'
 import { PrizeAmounts } from './prize-amounts'
 import { ExportStep } from './export-step'
 import { useStepUp } from '@/components/mfa/use-step-up'
-import { connectWallet, signEnvelope, walletErrorMessage } from '@/lib/wallet/signing'
+import { connectWallet, signEnvelope, walletErrorMessage, watchWallet } from '@/lib/wallet/signing'
 import { localExpiry, expiryDescription, expiryError, presetExpiry, type ExpiryChoice } from '@/lib/campaign/expiry'
 import { submitFundingBatch } from '@/lib/campaign/funding-submit'
 import { holdWalletHandoff } from '@/lib/wallet/handoff'
@@ -68,6 +68,12 @@ export function CampaignWizard(config: WizardConfig) {
   const signingInProgress = useRef(false)
   const connectionInProgress = useRef(false)
   const [walletConnecting, setWalletConnecting] = useState(false)
+  /** Desktop wallet follow-up (#151): the active account and network after connecting. */
+  const [walletState, setWalletState] = useState<{ address: string; networkProblem: string | null } | null>(null)
+  const stopWatching = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopWatching.current?.(), [])
+  const stepNow = useRef(wizard.step)
+  useEffect(() => { stepNow.current = wizard.step }, [wizard.step])
 
   // A public app-opening link restarts in another document; it cannot move keys.
   useEffect(() => {
@@ -441,6 +447,16 @@ export function CampaignWizard(config: WizardConfig) {
     router.push(wizard.campaignId ? `/campaigns/${wizard.campaignId}` : '/dashboard')
   }, [router, wizard.campaignId])
 
+  /*
+   * Follow the desktop wallet (#151). Before keys exist (Asset & amount) the
+   * funding account follows a switched wallet account; afterwards the terms
+   * are fixed, so a switched account is reported and signing refuses it.
+   */
+  const walletNotice = !walletState ? null
+    : walletState.networkProblem ? { text: walletState.networkProblem, blocking: true }
+      : walletState.address !== draft.senderPublicKey ? { text: `Varial Wallet is now on another account. Switch back to ${draft.senderPublicKey.slice(0, 4)}…${draft.senderPublicKey.slice(-4)} to fund this campaign.`, blocking: true }
+        : null
+
   const canAdvance = useMemo(() => {
     if (wizard.step === 0) {
       return (
@@ -449,7 +465,8 @@ export function CampaignWizard(config: WizardConfig) {
         accountExists === true &&
         balances.some((balance) => balance.assetCode === draft.assetCode && (balance.assetIssuer ?? '') === draft.assetIssuer) &&
         isStellarAmount(draft.amountPerLink) &&
-        receiveAsError === null
+        receiveAsError === null &&
+        !walletNotice?.blocking
       )
     }
     if (wizard.step === 1) {
@@ -465,7 +482,7 @@ export function CampaignWizard(config: WizardConfig) {
       )
     }
     return false
-  }, [wizard.step, draft, expiryNow, accountExists, balances, config.maxLinksPerCampaign, labelError, cost, affordable, receiveAsError, claimPolicy, wallets, emails, config.emailVerificationAvailable, template])
+  }, [wizard.step, draft, expiryNow, accountExists, balances, config.maxLinksPerCampaign, labelError, cost, affordable, receiveAsError, claimPolicy, wallets, emails, config.emailVerificationAvailable, template, walletNotice?.blocking])
 
   return (
     <div className="campaign-workflow grid">
@@ -510,13 +527,23 @@ export function CampaignWizard(config: WizardConfig) {
             draft={draft}
             onChange={patch}
             walletError={wizard.error}
+            walletNotice={walletNotice}
             walletConnecting={walletConnecting}
             onConnect={reissue || template ? undefined : async () => {
               if (connectionInProgress.current) return
               connectionInProgress.current = true
               setWalletConnecting(true)
               wizard.setError(null)
-              try { patch({ senderPublicKey: await connectWallet(draft.network) }); wizard.setError(null) }
+              try {
+                const address = await connectWallet(draft.network)
+                patch({ senderPublicKey: address }); wizard.setError(null)
+                stopWatching.current?.()
+                setWalletState(null)
+                stopWatching.current = await watchWallet(draft.network, (state) => {
+                  setWalletState(state)
+                  if (stepNow.current === 0 && !state.networkProblem) patch({ senderPublicKey: state.address })
+                })
+              }
               catch (error) { wizard.setError(await walletErrorMessage(error)) }
               finally { connectionInProgress.current = false; setWalletConnecting(false) }
             }}
@@ -595,6 +622,7 @@ export function CampaignWizard(config: WizardConfig) {
             <PrizeAmounts wallets={claimPolicy === 'wallet' ? wallets : claimPolicy === 'email' ? emails : undefined} count={draft.linkCount} labels={labels} amounts={amounts} defaultAmount={draft.amountPerLink} assetCode={draft.assetCode} onAmount={() => undefined} onReset={() => undefined} readOnly />
           </div>
         )}
+        {wizard.step === 2 && walletNotice && <p role="alert" data-testid="review-wallet-notice" className="mb-md text-body-md text-error">{walletNotice.text}</p>}
         {wizard.step === 2 && claimPolicy === 'wallet' && <p className="mb-md text-body-md text-on-surface-variant">Wallet-bound claims: each prize can only be claimed by its assigned wallet before expiry. The wallet owner must sign. Conversion and exchange deposits are unavailable.</p>}
         {wizard.step === 2 && (
           <ExportStep

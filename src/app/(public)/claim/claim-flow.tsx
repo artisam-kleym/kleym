@@ -106,6 +106,13 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   const materialised = useRef(false)
   const recipient = useRef<string | null>(null)
   const [connectedRecipient, setConnectedRecipient] = useState<string | null>(null)
+  /** Desktop wallet follow-up (#151): what changed since connecting, and a network that blocks signing. */
+  const [walletNotice, setWalletNotice] = useState<string | null>(null)
+  const [walletNetworkProblem, setWalletNetworkProblem] = useState<string | null>(null)
+  const stopWatching = useRef<(() => void) | null>(null)
+  const stateNow = useRef<ClaimState>('loading')
+  useEffect(() => { stateNow.current = state }, [state])
+  useEffect(() => () => stopWatching.current?.(), [])
   const [pairingUri, setPairingUri] = useState<string | null>(null)
   const [mobileConnecting, setMobileConnecting] = useState(false)
   const [mobileApprovalPending, setMobileApprovalPending] = useState(false)
@@ -517,6 +524,18 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       const address = await connectWallet(network)
       recipient.current = address
       setConnectedRecipient(address)
+      setWalletNotice(null)
+      setWalletNetworkProblem(null)
+      stopWatching.current?.()
+      const { watchWallet } = await import('./wallet')
+      stopWatching.current = await watchWallet(network, ({ address: current, networkProblem }) => {
+        setWalletNetworkProblem(networkProblem)
+        // Only between claims: once a claim has started, the claim's own account check decides.
+        if (stateNow.current !== 'ready' || deposit.current || current === recipient.current) return
+        recipient.current = current
+        setConnectedRecipient(current)
+        setWalletNotice('Varial Wallet switched accounts. The destination below is now that account; review it before claiming.')
+      })
     } catch (caught) {
       recipient.current = null
       setConnectedRecipient(null)
@@ -537,6 +556,10 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     lastDeposit.current = null
     recipient.current = null
     setConnectedRecipient(null)
+    stopWatching.current?.()
+    stopWatching.current = null
+    setWalletNotice(null)
+    setWalletNetworkProblem(null)
     setPairingUri(null)
     setError(null)
     setState('wallet_connecting')
@@ -743,6 +766,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         pairingUri={pairingUri}
         onCancelPairing={mobileConnecting ? cancelPairing : undefined}
         connectedRecipient={connectedRecipient}
+        walletNotice={walletNotice}
+        walletNetworkProblem={walletNetworkProblem}
         onClaim={() => void run(materialised.current ? 'preparing' : 'ready')}
         otpError={otpError}
         onVerifyOtp={verifyOtp}

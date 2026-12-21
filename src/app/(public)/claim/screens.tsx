@@ -154,6 +154,8 @@ export function ClaimScreen({
   pairingUri = null,
   onCancelPairing,
   connectedRecipient = null,
+  walletNotice = null,
+  walletNetworkProblem = null,
   onClaim,
   onRetry,
   otpError,
@@ -188,6 +190,10 @@ export function ClaimScreen({
   pairingUri?: string | null
   onCancelPairing?: () => void
   connectedRecipient?: string | null
+  /** Desktop wallet changes since connecting (#151). */
+  walletNotice?: string | null
+  /** The wallet is on another network: Claim stays disabled until it is switched back. */
+  walletNetworkProblem?: string | null
   onClaim?: () => void
   onRetry: () => void
   otpError: string | null
@@ -275,14 +281,16 @@ export function ClaimScreen({
           {connectedRecipient && (phoneBrowser || lanternWallet) && <p role="status" className="text-center text-body-md text-on-surface" data-testid="phone-connected">
             {lanternWallet ? 'Lantern' : 'Varial Wallet'} connected. Your funds have not been claimed yet. Review the destination below, then tap Claim. {lanternWallet ? 'If approval is needed, review it inside Lantern.' : 'If approval is needed, Varial Wallet will open again.'}
           </p>}
-          {connectedRecipient && <p className="break-all text-center font-mono text-label-sm text-on-surface-variant">Destination: {connectedRecipient}</p>}
+          {connectedRecipient && walletNotice && <p role="status" className="text-center text-body-md text-on-surface" data-testid="wallet-notice">{walletNotice}</p>}
+          {connectedRecipient && <p className="break-all text-center font-mono text-label-sm text-on-surface-variant" data-testid="claim-destination">Destination: {connectedRecipient}</p>}
+          {connectedRecipient && walletNetworkProblem && <p role="alert" className="text-center text-body-md text-error" data-testid="wallet-network-problem">{walletNetworkProblem}</p>}
           {(connectedRecipient || !usePhoneFreighter) && <Button
             variant="claim"
             onClick={connectedRecipient ? onClaim : onConnect}
             data-testid="claim-connect"
             className="w-full"
             // Not while a price is still being fetched: the button commits to what is shown.
-            disabled={quote?.status === 'loading'}
+            disabled={quote?.status === 'loading' || (!!connectedRecipient && !!walletNetworkProblem)}
           >
             {connectedRecipient ? `Claim ${link?.amount ?? ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
           </Button>}
