@@ -207,7 +207,7 @@ async function main(): Promise<void> {
     await claimedOnlyAcrossAssets()
     await scopedAndReconciling()
     await outstandingExcludesExpired()
-await tabsSplitEveryCampaign()
+    await tabsSplitEveryCampaign()
     await noExponentialNotation()
     await boundedAtScale()
     await assetsAreNotMergedAcrossNetworksOrIssuers()

@@ -94,7 +94,7 @@ export default async function CampaignLinksPage({
       ) : (
         <div className="mt-lg flex flex-col gap-md">
           <div className="solid-card overflow-hidden">
-            <PeopleList full campaign={campaign} links={links} canTurnOff={canSuspend} startAt={(page - 1) * perPage} />
+            <PeopleList full campaign={campaign} links={links} canTurnOff={canSuspend} />
           </div>
           {total > perPage && <Pagination
             page={page} perPage={perPage} total={total}

@@ -92,6 +92,12 @@ async function theDetailPageIsBounded(): Promise<void> {
   check('rows carry label, status, claimant and hash fields',
     page.links.every((l) => 'label' in l && 'status' in l && 'claimedBy' in l && 'claimTxHash' in l))
 
+  // An unnamed person keeps their place in the campaign under a filter: it is the number in the links file.
+  const small = await fixture(20)
+  await prisma.claimLink.updateMany({ where: { campaignId: small.campaignId, label: 'link 2' }, data: { label: null } })
+  const claimed = await linksPage(small.campaignId, linksQuerySchema.parse({ status: 'CLAIMED' }))
+  check('a filter does not renumber people', claimed.links.map((l) => l.number).join() === '3,9,15', claimed.links.map((l) => l.number).join())
+
   const walked = new Set<string>()
   for (let p = 1; p <= Math.ceil(size / 100); p += 1) {
     for (const l of (await linksPage(f.campaignId, linksQuerySchema.parse({ perPage: '100', page: String(p) }))).links) walked.add(l.id)

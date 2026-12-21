@@ -78,7 +78,15 @@ export async function linksPage(campaignId: string, query: LinksQuery) {
       select: LINK_SELECT,
     }),
   ])
-  return { links, total, page: query.page, perPage: query.perPage }
+  // An unnamed person is known by their place in the whole campaign, as in the links file, whatever the filter.
+  const ids = query.status && links.some((link) => !link.label)
+    ? (await prisma.claimLink.findMany({ where: { campaignId }, orderBy: LINK_ORDER, select: { id: true } })).map((link) => link.id)
+    : null
+  const first = (query.page - 1) * query.perPage + 1
+  return {
+    links: links.map((link, index) => ({ ...link, number: ids ? ids.indexOf(link.id) + 1 : first + index })),
+    total, page: query.page, perPage: query.perPage,
+  }
 }
 
 /**

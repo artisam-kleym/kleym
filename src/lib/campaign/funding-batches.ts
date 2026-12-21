@@ -27,14 +27,14 @@ export async function waitForBatchConfirmation(campaignId: string, sequence: num
   const deadline = Date.now() + 45_000
   while (Date.now() < deadline) {
     const response = await fetch(`/api/campaigns/${campaignId}/batches`, { cache: 'no-store' })
-    if (!response.ok) throw new Error('The batch was submitted, but its status could not be checked. Keep your CSV and check the campaign before retrying.')
+    if (!response.ok) throw new Error('The batch was submitted, but its status could not be checked. Keep your links file and check the campaign before retrying.')
     const body = await response.json() as { batches: { sequence: number; status: string; errorCode: string | null }[] }
     const batch = body.batches.find((b) => b.sequence === sequence)
     if (batch?.status === 'CONFIRMED') return
     if (batch?.status === 'FAILED') throw new Error(`The network rejected batch ${sequence}: ${batch.errorCode ?? 'transaction failed'}. Earlier funded links are preserved.`)
     await new Promise((resolve) => setTimeout(resolve, 1500))
   }
-  throw new Error('The batch is still awaiting ledger confirmation. Keep your CSV and check the campaign before retrying or sharing links.')
+  throw new Error('The batch is still awaiting ledger confirmation. Keep your links file and check the campaign before retrying or sharing links.')
 }
 
 export async function problemDetail(response: Response): Promise<string | null> {

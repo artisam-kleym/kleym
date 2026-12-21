@@ -18,13 +18,12 @@ const COLUMNS = {
 const TEXT_LINK = 'inline-flex min-h-11 items-center text-label-md text-primary underline underline-offset-4'
 
 /** Everyone in a campaign: rows on a wide screen, stacked on a phone. `full` adds what only the complete list needs. */
-export function PeopleList({ campaign, links, full = false, canTurnOff = false, startAt = 0 }: {
+export function PeopleList({ campaign, links, full = false, canTurnOff = false }: {
   campaign: { id: string; network: string; assetCode: string; claimPolicy: string; suspendedAt: Date | null; expiresAt: Date; expired: boolean }
-  links: Link[]
+  /** `number` is the person's place in the campaign; without it, `links` starts at the first person. */
+  links: (Link & { number?: number })[]
   full?: boolean
   canTurnOff?: boolean
-  /** How many people come before these, for the unnamed ones. */
-  startAt?: number
 }) {
   const row = `${ROW} ${full ? COLUMNS.full : campaign.claimPolicy === 'CODE' ? COLUMNS.code : COLUMNS.short}`
   return (
@@ -34,7 +33,7 @@ export function PeopleList({ campaign, links, full = false, canTurnOff = false, 
       </div>
       <ul data-testid="people">
         {links.map((link, index) => {
-          const name = link.label || `Person ${startAt + index + 1}`
+          const name = link.label || `Person ${link.number ?? index + 1}`
           const live = link.status === 'ACTIVE' && !link.suspendedAt && !campaign.suspendedAt && !campaign.expired
           const note = full && [link.reference, link.category].filter(Boolean).join(', ')
           return (

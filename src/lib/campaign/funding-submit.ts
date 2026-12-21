@@ -27,7 +27,7 @@ export async function submitFundingBatch(input: { campaignId: string; sequence: 
       if (response.ok) {
         const body = await response.json() as { batches?: { sequence: number; status: string; transactionHash: string | null; errorCode?: string | null }[] }
         const batch = body.batches?.find(b => b.sequence === input.sequence)
-        if (batch?.transactionHash && batch.transactionHash !== expectedHash) throw new FundingRejected('The campaign reports a different funding transaction. Keep your CSV and review the campaign before signing again.')
+        if (batch?.transactionHash && batch.transactionHash !== expectedHash) throw new FundingRejected('The campaign reports a different funding transaction. Keep your links file and review the campaign before signing again.')
         if (batch?.transactionHash === expectedHash && ['SUBMITTED', 'CONFIRMED'].includes(batch.status)) return
         if (batch?.status === 'FAILED') throw new FundingRejected(`The network rejected batch ${input.sequence}: ${batch.errorCode ?? 'transaction failed'}. Earlier funded links are preserved.`)
       }
@@ -37,7 +37,7 @@ export async function submitFundingBatch(input: { campaignId: string; sequence: 
     }
     await new Promise(resolve => setTimeout(resolve, 1500))
   }
-  throw new Error('Funding is still being checked. Keep your CSV and open the campaign before signing again.')
+  throw new Error('Funding is still being checked. Keep your links file and open the campaign before signing again.')
 }
 
 class FundingRejected extends Error {}
