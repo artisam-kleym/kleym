@@ -1,0 +1,184 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-21T00:11:22.022Z",
+  "commit": "ce49a40",
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch (x2) -> confirmOne, local database",
+  "sender": "GA36IXQZNJNVHGGAZFXIV7QDCDLM6IVJKRZIN4DK2RAIZYJQMLGLTOY6",
+  "sponsor": "GAVS5GSOODTX7JEEJFRN3MEFDEOXECATPIEXID7AMCYFMVZRCTQ4HHHU",
+  "recipient": "GC4ZV23XBXOEUXH6KBYDDWIVUAZDBRE6VGUVOPQPP3Y55H47Z6N3LOEG",
+  "campaignExpiresAt": "2027-01-16T00:00:00.000Z",
+  "fundingTransaction": {
+    "hash": "b0975e4a3d0d1e65559b3316cd2c28fdddee606145494896d3b80dc431ade0ea",
+    "ledger": 6357595,
+    "operations": 7,
+    "secondSubmit": "replayed",
+    "resendAfterSettlement": "same hash true"
+  },
+  "tranches": [
+    {
+      "tranche": 1,
+      "balanceId": "000000007dce459afabd961968c55dd49ea2b9e256f0c9d672b12b0bff8b7f3b8a3c704f",
+      "amount": "2.5000000",
+      "unlockAt": null,
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "abs_before": "2027-01-14T00:00:00Z",
+        "abs_before_epoch": "1799884800"
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 2,
+      "balanceId": "0000000055b50942e5994dd5a3c89c511e1665e965b57873eda3d106577134fbb9c2e7e1",
+      "amount": "2.5000000",
+      "unlockAt": "2026-12-21T00:11:07.952Z",
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2026-12-21T00:11:07Z",
+              "abs_before_epoch": "1797811867"
+            }
+          },
+          {
+            "abs_before": "2027-01-14T00:00:00Z",
+            "abs_before_epoch": "1799884800"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 3,
+      "balanceId": "00000000eaf20c632e2d40310c415fd668ba5b32abb6fd25ac2d5c8330ccd748a45d5990",
+      "amount": "2.5000000",
+      "unlockAt": "2027-01-04T00:00:00.000Z",
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2027-01-04T00:00:00Z",
+              "abs_before_epoch": "1799020800"
+            }
+          },
+          {
+            "abs_before": "2027-01-14T00:00:00Z",
+            "abs_before_epoch": "1799884800"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 4,
+      "balanceId": "000000000e8ea34ba866a6f9bc4f4d43459ba9436de5a10edfd968cdff2598cf04d4bd73",
+      "amount": "2.5000000",
+      "unlockAt": "2027-01-11T00:00:00.000Z",
+      "expiresAt": "2027-01-16T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2027-01-11T00:00:00Z",
+              "abs_before_epoch": "1799625600"
+            }
+          },
+          {
+            "abs_before": "2027-01-16T00:00:00Z",
+            "abs_before_epoch": "1800057600"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-16T00:00:00Z",
+          "abs_before_epoch": "1800057600"
+        }
+      }
+    }
+  ],
+  "singlePayout": {
+    "balanceId": "00000000a1f148c70a8ff06c4652cbbaf759f0d10adc219ffed1ecb97c101b92b4bc1c4e",
+    "amount": "1.0000000"
+  },
+  "reserve": {
+    "prepared": "5",
+    "ledgerReserveUnits": 10,
+    "baseReserve": "0.5",
+    "ledgerReserve": "5"
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "b4b91dd872a3771540a43235bf844ed6e2f834c537b90affb8fa2d84462c6c25",
+      "ledger": 6357593,
+      "successful": true
+    },
+    {
+      "stage": "recipient trustline",
+      "hash": "8ab1f5ee4c339bd6eab1f428b038b7b3c81d593b65034d4979d68d198c79345e",
+      "ledger": 6357594,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "b0975e4a3d0d1e65559b3316cd2c28fdddee606145494896d3b80dc431ade0ea",
+      "ledger": 6357595,
+      "successful": true
+    },
+    {
+      "stage": "claim tranche 1 (unlocked at funding)",
+      "hash": "c324d580b8fb532600aed4b20f238f8ce42a26d0a7c11b34b2fc539da096465a",
+      "ledger": 6357596,
+      "successful": true
+    },
+    {
+      "stage": "claim tranche 2 before unlock (refused)",
+      "hash": "f36d1a6b4acb2e536e542c43a71fc0ff14d00a8d91fb0dc38ac3315780af8eec",
+      "ledger": 6357597,
+      "successful": false,
+      "resultCode": "op_cannot_claim"
+    },
+    {
+      "stage": "claim tranche 3 before unlock (refused)",
+      "hash": "e87f3da3bffb791e7a49295d1effe1ea3a4a161df7fdb51997cc8002d2f1b0c4",
+      "ledger": 6357598,
+      "successful": false,
+      "resultCode": "op_cannot_claim"
+    },
+    {
+      "stage": "claim tranche 2 after unlock",
+      "hash": "1e16d5716d7dd6dc4c202eb59fff1a8b4676663a2028b568c9bdfe4f2e02ec4b",
+      "ledger": 6357644,
+      "successful": true
+    },
+    {
+      "stage": "claim the single payout",
+      "hash": "c0b3ae2c98afaac0d0d4dda8e8adf2fe4512af0aab47ac97a9bfaa5799581be2",
+      "ledger": 6357645,
+      "successful": true
+    }
+  ],
+  "leftOnLedger": "tranches 3 and 4 (unlock 2027-01-04 and 2027-01-11); keys discarded, so they lapse at expiry"
+}
