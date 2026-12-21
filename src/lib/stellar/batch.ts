@@ -32,11 +32,80 @@ export interface BatchLink {
   recipientPublicKey?: string | null
   /** Fixed-point string. Falls back to the batch's `amountPerLink` when absent. */
   amount?: string
+  /**
+   * Vesting (D1): one balance per tranche, in index order, instead of one
+   * balance for the whole amount. Absent or empty: a single payout.
+   */
+  tranches?: BatchTranche[]
+}
+
+export interface BatchTranche {
+  index: number
+  /** Fixed-point string. */
+  amount: string
+  /** Null: claimable from funding. */
+  unlockAt: Date | null
+  expiresAt: Date
+}
+
+/** One claimable balance the batch creates, in operation order. */
+export interface BatchBalance {
+  linkId: string
+  /** Absent for a single-payout link. */
+  trancheIndex?: number
+  destination: string
+  amount: string
+  unlockAt: Date | null
+  expiresAt: Date
 }
 
 /** The amount THIS link's operation carries: its own, or the campaign default. */
 export function linkAmount(link: BatchLink, amountPerLink: string): string {
   return link.amount ?? amountPerLink
+}
+
+/** How many balances (and so operations) a link needs. */
+export function balanceCount(link: { tranches?: readonly unknown[] }): number {
+  return link.tranches?.length || 1
+}
+
+/**
+ * Every balance a set of links creates, flattened in operation order: each
+ * link's tranches by index, or its one balance on the campaign terms.
+ */
+export function balancesOf(links: BatchLink[], amountPerLink: string, expiresAt: Date): BatchBalance[] {
+  return links.flatMap((link): BatchBalance[] => {
+    const destination = link.recipientPublicKey ?? link.ephemeralPublicKey
+    if (!link.tranches?.length) return [{ linkId: link.id, destination, amount: linkAmount(link, amountPerLink), unlockAt: null, expiresAt }]
+    return [...link.tranches]
+      .sort((a, b) => a.index - b.index)
+      .map((t) => ({ linkId: link.id, trancheIndex: t.index, destination, amount: t.amount, unlockAt: t.unlockAt, expiresAt: t.expiresAt }))
+  })
+}
+
+/**
+ * Splits links into batches whose balances fit in `size` operations, keeping
+ * a link's tranches together in one transaction. Uniform links weigh one, so
+ * this is exactly `chunkLinks` for a campaign without tranches.
+ */
+export function chunkByBalances<T extends { id: string; tranches?: readonly unknown[] }>(links: T[], size: number): T[][] {
+  if (size < 1) throw new Error(`batch size must be at least 1, got ${size}`)
+  const batches: T[][] = []
+  let current: T[] = []
+  let used = 0
+  for (const link of links) {
+    const weight = balanceCount(link)
+    if (weight > size) throw new Error(`a link with ${weight} balances does not fit a ${size}-operation batch`)
+    if (used + weight > size) {
+      batches.push(current)
+      current = []
+      used = 0
+    }
+    current.push(link)
+    used += weight
+  }
+  if (current.length) batches.push(current)
+  return batches
 }
 
 /**
@@ -69,24 +138,33 @@ export function batchCount(linkCount: number, size: number): number {
  * directions by the #1 spike; asserted structurally here so a reordering or a
  * dropped `not` fails a test rather than a campaign.
  */
-export function claimantsFor(ephemeralPublicKey: string, senderPublicKey: string, expiresAt: Date): Claimant[] {
-  const unixExpiry = Math.floor(expiresAt.getTime() / 1000).toString()
-  const beforeExpiry = Claimant.predicateBeforeAbsoluteTime(unixExpiry)
+export function claimantsFor(ephemeralPublicKey: string, senderPublicKey: string, expiresAt: Date, unlockAt: Date | null = null): Claimant[] {
+  const beforeExpiry = Claimant.predicateBeforeAbsoluteTime(unixSeconds(expiresAt))
+  /*
+   * A vesting tranche (D1) adds a lower bound: the recipient may claim from
+   * `unlockAt` (not before it) until expiry. The sender's predicate does not
+   * change, so the two still never overlap; before unlock nobody can claim.
+   */
+  const recipient = unlockAt
+    ? Claimant.predicateAnd(Claimant.predicateNot(Claimant.predicateBeforeAbsoluteTime(unixSeconds(unlockAt))), beforeExpiry)
+    : beforeExpiry
 
   return [
-    new Claimant(ephemeralPublicKey, beforeExpiry),
+    new Claimant(ephemeralPublicKey, recipient),
     new Claimant(senderPublicKey, Claimant.predicateNot(beforeExpiry)),
   ]
 }
 
-export interface BatchPlan {
+const unixSeconds = (date: Date) => Math.floor(date.getTime() / 1000).toString()
+
+export interface BatchPlan<T = BatchLink> {
   sequence: number
-  links: BatchLink[]
+  links: T[]
 }
 
 /** Groups a campaign's links into numbered batches. */
-export function planBatches(links: BatchLink[], size: number): BatchPlan[] {
-  return chunkLinks(links, size).map((batch, index) => ({ sequence: index + 1, links: batch }))
+export function planBatches<T extends { id: string; tranches?: readonly unknown[] }>(links: T[], size: number): BatchPlan<T>[] {
+  return chunkByBalances(links, size).map((batch, index) => ({ sequence: index + 1, links: batch }))
 }
 
 export interface BuildBatchInput {
@@ -119,7 +197,7 @@ export interface BuildBatchInput {
  */
 export function buildBatchTransaction(input: BuildBatchInput): {
   xdr: string
-  balanceIds: { linkId: string; balanceId: string }[]
+  balanceIds: BalanceIdPair[]
 } {
   if (input.links.length === 0) throw new Error('cannot build a batch with no links')
 
@@ -132,13 +210,14 @@ export function buildBatchTransaction(input: BuildBatchInput): {
     builder.addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: input.senderPublicKey }))
   }
 
-  for (const link of input.links) {
+  const balances = balancesOf(input.links, input.amountPerLink, input.expiresAt)
+  for (const balance of balances) {
     builder.addOperation(
       Operation.createClaimableBalance({
         ...(input.sponsorAccount ? { source: input.senderPublicKey } : {}),
         asset: input.asset,
-        amount: linkAmount(link, input.amountPerLink),
-        claimants: claimantsFor(link.recipientPublicKey ?? link.ephemeralPublicKey, input.senderPublicKey, input.expiresAt),
+        amount: balance.amount,
+        claimants: claimantsFor(balance.destination, input.senderPublicKey, balance.expiresAt, balance.unlockAt),
       }),
     )
   }
@@ -149,12 +228,7 @@ export function buildBatchTransaction(input: BuildBatchInput): {
 
   const transaction = builder.setTimeout(input.timeoutSeconds).build()
 
-  const balanceIds = input.links.map((link, index) => ({
-    linkId: link.id,
-    balanceId: transaction.getClaimableBalanceId(index + (input.sponsorAccount ? 1 : 0)),
-  }))
-
-  return { xdr: transaction.toXDR(), balanceIds }
+  return { xdr: transaction.toXDR(), balanceIds: pairsOf(transaction, balances) }
 }
 
 /**
@@ -263,7 +337,8 @@ export function verifyBatchTransaction(
   }
 
   const overhead = expected.sponsorPublicKey ? 2 : 0
-  if (transaction.operations.length !== expected.links.length + overhead) {
+  const balances = balancesOf(expected.links, expected.amountPerLink, expected.expiresAt)
+  if (transaction.operations.length !== balances.length + overhead) {
     return { ok: false, reason: 'wrong-operation-count' }
   }
 
@@ -272,13 +347,12 @@ export function verifyBatchTransaction(
    * builder's fee by the operation count. Comparing it against the
    * per-operation figure would reject every batch of more than one.
    */
-  const preparedTotalFee = new Decimal(expected.baseFee).times(expected.links.length + overhead)
+  const preparedTotalFee = new Decimal(expected.baseFee).times(balances.length + overhead)
   if (new Decimal(transaction.fee).greaterThan(preparedTotalFee.times(MAX_FEE_MULTIPLE))) {
     return { ok: false, reason: 'wrong-fee' }
   }
 
   const expectedAsset = expected.asset
-  const expiry = Math.floor(expected.expiresAt.getTime() / 1000).toString()
 
   if (expected.sponsorPublicKey) {
     const first = transaction.operations[0]!
@@ -309,10 +383,11 @@ export function verifyBatchTransaction(
      * gets funded. String comparison would fail on '1.0' vs '1.0000000'; the
      * amounts are equal as money, which is the only sense that matters here.
      */
-    if (!new Decimal(operation.amount).equals(new Decimal(linkAmount(expected.links[index]!, expected.amountPerLink)))) {
+    const balance = balances[index]!
+    if (!new Decimal(operation.amount).equals(new Decimal(balance.amount))) {
       return { ok: false, reason: 'wrong-amount' }
     }
-    if (!claimantsMatch(operation.claimants, expected.links[index]!.recipientPublicKey ?? expected.links[index]!.ephemeralPublicKey, expected.senderPublicKey, expiry)) {
+    if (!claimantsMatch(operation.claimants, claimantsFor(balance.destination, expected.senderPublicKey, balance.expiresAt, balance.unlockAt))) {
       return { ok: false, reason: 'wrong-claimants' }
     }
   }
@@ -337,19 +412,8 @@ function signedBy(transaction: Transaction, publicKey: string): boolean {
  * predicate union has several shapes, and a hand-written reader that silently
  * fails to recognise one would pass a transaction it never actually checked.
  */
-function claimantsMatch(
-  claimants: Claimant[],
-  ephemeralPublicKey: string,
-  senderPublicKey: string,
-  unixExpiry: string,
-): boolean {
+function claimantsMatch(claimants: Claimant[], wanted: Claimant[]): boolean {
   if (claimants.length !== 2) return false
-
-  const beforeExpiry = Claimant.predicateBeforeAbsoluteTime(unixExpiry)
-  const wanted = [
-    new Claimant(ephemeralPublicKey, beforeExpiry),
-    new Claimant(senderPublicKey, Claimant.predicateNot(beforeExpiry)),
-  ]
 
   return claimants.every((claimant, index) => {
     const other = wanted[index]!
@@ -360,10 +424,29 @@ function claimantsMatch(
   })
 }
 
-/** Balance IDs the operations of a submitted envelope will produce, by index. */
-export function balanceIdsOf(transaction: Transaction, links: BatchLink[]): { linkId: string; balanceId: string }[] {
+/** A balance ID and the link (and tranche, for vesting) it pays. */
+export interface BalanceIdPair {
+  linkId: string
+  trancheIndex?: number
+  balanceId: string
+}
+
+function pairsOf(transaction: Transaction, balances: BatchBalance[]): BalanceIdPair[] {
   const offset = transaction.operations[0]?.type === 'beginSponsoringFutureReserves' ? 1 : 0
-  return links.map((link, index) => ({ linkId: link.id, balanceId: transaction.getClaimableBalanceId(index + offset) }))
+  return balances.map((balance, index) => ({
+    linkId: balance.linkId,
+    ...(balance.trancheIndex === undefined ? {} : { trancheIndex: balance.trancheIndex }),
+    balanceId: transaction.getClaimableBalanceId(index + offset),
+  }))
+}
+
+/**
+ * Balance IDs the operations of a submitted envelope will produce, in
+ * operation order: one per single-payout link, one per tranche otherwise.
+ */
+export function balanceIdsOf(transaction: Transaction, links: BatchLink[]): BalanceIdPair[] {
+  // Only the order of balances is read here, so the campaign terms are placeholders.
+  return pairsOf(transaction, balancesOf(links, '0', new Date(0)))
 }
 
 /**

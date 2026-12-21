@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { Account, Asset, Keypair, Networks, TransactionBuilder, type Transaction } from '@stellar/stellar-sdk'
 import { applyEnvPlaceholders } from '../tests/env-placeholders'
 import { personalOrg } from '../tests/fixtures/tenant'
+import type { TrancheInput } from '../src/lib/campaign/tranches'
 
 // Before any import that touches config. DATABASE_URL is deliberately NOT
 // defaulted over: this script only means anything against a real database.
@@ -360,6 +361,73 @@ async function linkOrderIsTotal(): Promise<void> {
   check('LINK_ORDER does survive it', stableBefore === (await order(true)))
 }
 
+/**
+ * Vesting (D1, #148). A four-tranche link takes four operations, so 23 such
+ * links at the 90-operation limit plan as 22 + 1 and never split a link; the
+ * schedule is registered with the link and refused when it is not a valid
+ * schedule for that link; confirmation writes each tranche's own balance.
+ */
+async function vestingTranches(): Promise<void> {
+  console.log('\n8. Vesting tranches register, plan by operations and confirm per tranche')
+
+  const user = await makeUser()
+  const unlock = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+  const schedule: TrancheInput[] = [
+    { amount: '0.5', expiresAt: unlock(29) },
+    { amount: '0.5', unlockAt: unlock(1), expiresAt: unlock(29) },
+    { amount: '0.5', unlockAt: unlock(2), expiresAt: unlock(29) },
+    { amount: '1', unlockAt: unlock(3), expiresAt: EXPIRES.toISOString() },
+  ]
+  const campaignId = (
+    await prisma.campaign.create({
+      data: { userId: user, organizationId: orgOf(user), name: 'verify-vesting', network: 'testnet', senderPublicKey: Keypair.random().publicKey(), assetCode: 'XLM', amountPerLink: '2.5000000', linkCount: 23, expiresAt: EXPIRES, status: 'DRAFT' },
+      select: { id: true },
+    })
+  ).id
+  const keys = Array.from({ length: 23 }, () => Keypair.random().publicKey())
+  const register = (tranches: TrancheInput[], which = keys) => registerLinks(campaignId, orgOf(user), which, undefined, undefined, undefined, undefined, undefined, undefined, which.map(() => tranches))
+
+  const refusals = {
+    'five tranches': [...schedule, { amount: '0.5', expiresAt: unlock(29) }],
+    'a sum that is not the link amount': schedule.slice(1),
+    'an unlock after expiry': [{ ...schedule[0]!, unlockAt: unlock(30) }, ...schedule.slice(1)],
+    'a tranche outliving the campaign': [...schedule.slice(0, 3), { ...schedule[3]!, expiresAt: unlock(31) }],
+  }
+  for (const [name, bad] of Object.entries(refusals)) {
+    const outcome = await register(bad)
+    check(`registration refuses ${name}`, outcome.kind === 'budget', JSON.stringify(outcome))
+  }
+  check('nothing was registered by a refused schedule', (await prisma.claimLink.count({ where: { campaignId } })) === 0)
+
+  const registered = await register(schedule)
+  check('23 four-tranche links register', registered.kind === 'ok' && registered.total === 23, JSON.stringify(registered))
+  check('92 tranche rows exist', (await prisma.claimTranche.count({ where: { link: { campaignId } } })) === 92)
+  check('an identical retry is accepted', (await register(schedule)).kind === 'ok')
+  const moved = [schedule[0]!, { ...schedule[1]!, unlockAt: unlock(0.5) }, ...schedule.slice(2)]
+  check('a retry that moves an unlock is refused', (await register(moved)).kind === 'budget')
+
+  await ensurePlanned(campaignId)
+  const plan = await batchesOf(campaignId)
+  check('planned as 22 + 1 links (88 + 4 operations)', plan.map((b) => b.links.length).join('+') === '22+1', plan.map((b) => b.links.length).join('+'))
+
+  const last = plan.at(-1)!
+  await prisma.batch.update({ where: { id: last.id }, data: { status: 'SUBMITTED', transactionHash: randomUUID() } })
+  const link = last.links[0]!
+  const ids = [1, 2, 3, 4].map(() => fakeBalanceId())
+  await confirmBatch(last.id, campaignId, ids.map((balanceId, i) => ({ linkId: link.id, trancheIndex: i + 1, balanceId })))
+  const tranches = await prisma.claimTranche.findMany({ where: { linkId: link.id }, orderBy: { index: 'asc' }, select: { balanceId: true, status: true } })
+  check('each tranche holds its own balance ID', tranches.map((t) => t.balanceId).join() === ids.join())
+  check('every tranche is ACTIVE', tranches.every((t) => t.status === 'ACTIVE'))
+  const row = await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: { status: true, balanceId: true } })
+  check('the link is ACTIVE with no balance of its own', row.status === 'ACTIVE' && row.balanceId === null, JSON.stringify(row))
+
+  const first = plan[0]!
+  await markBatchFailed(first.id, campaignId, 'tx_failed')
+  check('a failed batch fails its tranches', (await prisma.claimTranche.count({ where: { link: { batchId: first.id }, status: 'FAILED' } })) === 88)
+  await retryFailedBatches(campaignId, orgOf(user))
+  check('a retried batch puts its tranches back to PENDING', (await prisma.claimTranche.count({ where: { link: { batchId: first.id }, status: 'PENDING' } })) === 88)
+}
+
 async function main(): Promise<void> {
   try {
     await planningIsStable()
@@ -369,6 +437,7 @@ async function main(): Promise<void> {
     await retryTouchesOnlyFailedLinks()
     await resubmissionIsANoOp()
     await linkOrderIsTotal()
+    await vestingTranches()
   } finally {
     await prisma.$disconnect()
   }

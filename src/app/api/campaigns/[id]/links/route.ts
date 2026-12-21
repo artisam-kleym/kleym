@@ -99,7 +99,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!idempotency.reserved) return idempotency.response
 
   try {
-    const outcome = await registerLinks(id, org.id, parsed.data.publicKeys, parsed.data.labels, parsed.data.attestations, parsed.data.amounts, parsed.data.codes, parsed.data.recipientPublicKeys, parsed.data.recipientEmails)
+    const outcome = await registerLinks(id, org.id, parsed.data.publicKeys, parsed.data.labels, parsed.data.attestations, parsed.data.amounts, parsed.data.codes, parsed.data.recipientPublicKeys, parsed.data.recipientEmails, parsed.data.tranches)
 
     if (outcome.kind !== 'ok') {
       await releaseIdempotency(request, context)
