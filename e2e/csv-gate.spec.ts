@@ -99,6 +99,62 @@ async function stubLookups(page: Page, balances = ACCOUNT_BALANCES) {
   )
 }
 
+test.describe('vesting reserve preview', () => {
+  const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+
+  test('counts reserve per tranche, refuses a bad split and shows the breakdown on review', async ({ page }) => {
+    await stubLookups(page)
+    await page.goto('/campaigns/new')
+    await page.getByLabel('Campaign name').fill('Vesting preview')
+    const accountChecked = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/stellar/account')
+    await page.getByLabel('Funding account').fill(SENDER)
+    await accountChecked
+    await page.getByLabel('Amount per link', { exact: true }).fill('10')
+    await page.getByTestId('next-step').click()
+    await page.getByLabel('Number of links').fill('1')
+
+    await page.getByTestId('vesting-toggle').check()
+    await page.getByRole('button', { name: 'Add tranche', exact: true }).click()
+    await page.getByRole('button', { name: 'Add tranche', exact: true }).click()
+    await expect(page.getByTestId('vesting-row')).toHaveCount(4)
+    await expect(page.getByRole('button', { name: 'Add tranche', exact: true })).toHaveCount(0)
+    for (const index of [0, 1, 2, 3]) await page.getByLabel(`Tranche ${index + 1} %`).fill('25')
+    const unlock = (days: number) => {
+      const at = new Date(Date.now() + days * 86_400_000)
+      return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+    }
+    for (const [index, days] of [[1, 3], [2, 7], [3, 14]] as const) await page.getByLabel(`Tranche ${index + 1} unlocks`).fill(unlock(days))
+
+    // One link, four sponsored balances at 1 XLM each (2 claimants x 0.5 base reserve).
+    await expect(page.getByText('4 · 4 per link', { exact: true })).toBeVisible()
+    await expect(page.getByText('4 XLM', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText(/per claimable balance \(one per tranche\)/)).toBeVisible()
+    await expect(page.getByTestId('next-step')).toBeEnabled()
+
+    await page.getByLabel('Tranche 4 %').fill('35')
+    await expect(page.getByTestId('vesting-problem')).toHaveText('The percentages add up to 110%, not 100%.')
+    await expect(page.getByTestId('next-step')).toBeDisabled()
+    await page.getByLabel('Tranche 4 %').fill('25')
+    await expect(page.getByTestId('next-step')).toBeEnabled()
+
+    for (const width of [393, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await expect(page.getByTestId('vesting-schedule')).toBeVisible()
+      expect(await overflow(page)).toBe(true)
+      if (process.env.E2E_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.E2E_EVIDENCE_DIR}/vesting-recipients-${width}.png`, fullPage: true })
+    }
+
+    await page.getByTestId('next-step').click()
+    await expect(page.getByTestId('review-balance-count')).toHaveText('4 (4 tranches per link)')
+    await expect(page.getByText('Kleym reserve locked', { exact: true })).toBeVisible()
+    for (const width of [393, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await overflow(page)).toBe(true)
+      if (process.env.E2E_EVIDENCE_DIR) await page.screenshot({ path: `${process.env.E2E_EVIDENCE_DIR}/vesting-review-${width}.png`, fullPage: true })
+    }
+  })
+})
+
 test.describe('campaign expiry controls', () => {
   async function reachExpiry(page: Page) {
     await stubLookups(page)

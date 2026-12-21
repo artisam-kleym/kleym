@@ -101,3 +101,43 @@ export function payoutSchedule<Status extends string>(link: ScheduledLink<Status
     .sort((a, b) => a.index - b.index)
     .map((t) => ({ index: t.index, amount: t.amount.toString(), unlockAt: t.unlockAt, expiresAt: t.expiresAt, balanceId: t.balanceId, status: t.status }))
 }
+
+/** One row of a campaign-wide vesting plan: a percentage of each link, unlocking at a time (or at funding). */
+export interface VestingStep {
+  /** Whole or decimal percentage, as typed. */
+  share: string
+  /** ISO time, or null for "at funding". */
+  unlockAt: string | null
+}
+
+/**
+ * Splits one link's amount by a campaign-wide plan. Each tranche is rounded
+ * down to 7 places and the last takes the remainder, so the tranches always
+ * sum to the link amount exactly. Every tranche expires with the campaign.
+ */
+export function splitIntoTranches(total: string, plan: VestingStep[], expiresAt: string): TrancheInput[] {
+  const amount = new Decimal(total)
+  let assigned = new Decimal(0)
+  return plan.map((step, i) => {
+    const part = i === plan.length - 1 ? amount.minus(assigned) : amount.times(step.share).div(100).toDecimalPlaces(7, Decimal.ROUND_DOWN)
+    assigned = assigned.plus(part)
+    return { amount: part.toFixed(), ...(step.unlockAt ? { unlockAt: step.unlockAt } : {}), expiresAt }
+  })
+}
+
+/** Why a plan cannot be used, or null. Amount-level checks happen per link in `parseTrancheSchedule`. */
+export function vestingPlanProblem(plan: VestingStep[], expiresAt: string): string | null {
+  if (plan.length < 2 || plan.length > MAX_TRANCHES) return `Use 2 to ${MAX_TRANCHES} tranches.`
+  let sum = new Decimal(0)
+  for (const [i, step] of plan.entries()) {
+    let share: Decimal
+    try { share = new Decimal(step.share) } catch { return `Tranche ${i + 1} needs a percentage.` }
+    if (!share.isFinite() || share.lte(0)) return `Tranche ${i + 1} needs a percentage above 0.`
+    sum = sum.plus(share)
+    if (step.unlockAt !== null && !Number.isFinite(Date.parse(step.unlockAt))) return `Tranche ${i + 1} needs an unlock date and time.`
+    if (step.unlockAt && Date.parse(step.unlockAt) >= Date.parse(expiresAt)) return `Tranche ${i + 1} must unlock before the campaign expires.`
+    if (i > 0 && (Date.parse(step.unlockAt ?? '') || 0) < (Date.parse(plan[i - 1]!.unlockAt ?? '') || 0)) return `Tranche ${i + 1} unlocks before tranche ${i}; list tranches in unlock order.`
+  }
+  if (!sum.equals(100)) return `The percentages add up to ${sum.toFixed()}%, not 100%.`
+  return null
+}

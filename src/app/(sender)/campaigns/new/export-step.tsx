@@ -124,6 +124,12 @@ export function ExportStep({
             <dt className="text-on-surface-variant">Links</dt>
             <dd className="text-on-surface" data-testid="review-link-count">{linkCount}</dd>
           </div>
+          {cost.balances !== linkCount && (
+            <div>
+              <dt className="text-on-surface-variant">Claimable balances</dt>
+              <dd className="text-on-surface" data-testid="review-balance-count">{cost.balances} ({cost.balances / linkCount} tranches per link)</dd>
+            </div>
+          )}
           <div>
             <dt className="text-on-surface-variant">Signatures</dt>
             <dd className="text-on-surface">{cost.signatures}</dd>

@@ -30,6 +30,15 @@ const { prisma } = await import('../src/lib/db/client')
 const { registerLinks } = await import('../src/lib/api/links')
 const { prepareBatch, submitBatch } = await import('../src/lib/api/batches')
 const { confirmOne } = await import('../src/workers/batch-confirm')
+const { computeCost } = await import('../src/lib/campaign/cost')
+const { splitIntoTranches } = await import('../src/lib/campaign/tranches')
+const { baseReserve: liveBaseReserve } = await import('../src/lib/stellar/horizon')
+/**
+ * VESTING_SHAPE=wizard: the campaign the wizard creates (open policy, one link
+ * split 25/25/25/25), to compare the wizard's reserve preview with the ledger.
+ * No claims in this shape: an open link is claimed through the claim page.
+ */
+const WIZARD = process.env.VESTING_SHAPE === 'wizard'
 const { stellarMetadata } = await import('../src/lib/stellar/network')
 
 const server = new Horizon.Server(TESTNET_HORIZON)
@@ -79,15 +88,15 @@ await submit('sender trustline and DEX purchase', sender, (b) =>
     .addOperation(Operation.pathPaymentStrictReceive({ sendAsset: Asset.native(), sendMax: '500', destination: sender.publicKey(), destAsset: usdc, destAmount: '12', path: [] })))
 await submit('recipient trustline', recipient, (b) => b.addOperation(Operation.changeTrust({ asset: usdc })))
 
-console.log('2. A wallet-assigned campaign: one four-tranche link and one single payout')
+console.log(WIZARD ? '2. A wizard-shaped campaign: one open link in four tranches' : '2. A wallet-assigned campaign: one four-tranche link and one single payout')
 const user = await prisma.user.create({ data: { username: `vesting-${randomUUID()}`, passwordHash: 'x', role: 'SENDER' }, select: { id: true } })
 const organizationId = await personalOrg(prisma, user.id)
 const campaignExpiresAt = new Date('2027-01-16T00:00:00.000Z')
 const campaign = await prisma.campaign.create({
   data: {
     userId: user.id, organizationId, name: 'D1 vesting Testnet run', network: 'testnet', senderPublicKey: sender.publicKey(),
-    assetCode: 'USDC', assetIssuer: usdc.getIssuer(), amountPerLink: '1', linkCount: 2, expiresAt: campaignExpiresAt,
-    claimPolicy: 'WALLET', fundingMode: 'SPONSORED', sponsorPublicKey, csvExportedAt: new Date(), status: 'DRAFT',
+    assetCode: 'USDC', assetIssuer: usdc.getIssuer(), amountPerLink: WIZARD ? '10' : '1', linkCount: WIZARD ? 1 : 2, expiresAt: campaignExpiresAt,
+    claimPolicy: WIZARD ? 'OPEN' : 'WALLET', fundingMode: 'SPONSORED', sponsorPublicKey, csvExportedAt: new Date(), status: 'DRAFT',
   },
   select: { id: true },
 })
@@ -99,7 +108,12 @@ const schedule = [
   { amount: '2.5', unlockAt: '2027-01-11T00:00:00.000Z', expiresAt: campaignExpiresAt.toISOString() },
 ]
 const keys = [Keypair.random().publicKey(), Keypair.random().publicKey()]
-const registered = await registerLinks(campaign.id, organizationId, keys, ['vesting', 'single'], undefined, ['10', null], undefined, [recipient.publicKey(), recipient.publicKey()], undefined, [schedule, null])
+const wizardSplit = splitIntoTranches('10', [{ share: '25', unlockAt: null }, ...['2027-01-04', '2027-01-08', '2027-01-11'].map((d) => ({ share: '25', unlockAt: `${d}T00:00:00.000Z` }))], campaignExpiresAt.toISOString())
+const registered = WIZARD
+  ? await registerLinks(campaign.id, organizationId, [keys[0]!], ['vesting'], undefined, undefined, undefined, undefined, undefined, [wizardSplit])
+  : await registerLinks(campaign.id, organizationId, keys, ['vesting', 'single'], undefined, ['10', null], undefined, [recipient.publicKey(), recipient.publicKey()], undefined, [schedule, null])
+// What the wizard's Review step shows, from the same live reserve the app reads.
+const preview = computeCost({ amountPerLink: '10', linkCount: 1, tranchesPerLink: 4, reservePerLink: (await liveBaseReserve()).times(2).toString(), maxOpsPerBatch: 90, baseFeeStroops: process.env.BASE_FEE_STROOPS ?? '100', sponsored: true })
 assert.equal(registered.kind, 'ok', JSON.stringify(registered))
 
 console.log('3. Prepare, sign, submit (twice), confirm')
@@ -108,7 +122,7 @@ const prepared = await prepareBatch(campaign.id, organizationId, {})
 assert.equal(prepared.kind, 'ok', JSON.stringify(prepared))
 if (prepared.kind !== 'ok') throw new Error('unreachable')
 const envelope = TransactionBuilder.fromXDR(prepared.value.xdr, Networks.TESTNET) as Transaction
-assert.equal(envelope.operations.length, 7, 'begin + 4 tranches + 1 single + end')
+assert.equal(envelope.operations.length, WIZARD ? 6 : 7, 'begin + 4 tranches (+ 1 single) + end')
 envelope.sign(sender)
 const submitted = await submitBatch(campaign.id, organizationId, { sequence: 1, signedXdr: envelope.toXDR() })
 assert.equal(submitted.kind, 'ok', JSON.stringify(submitted))
@@ -131,7 +145,7 @@ const sponsorAfter = await server.loadAccount(sponsorPublicKey)
 
 console.log('4. Database and ledger agree on every balance')
 const link = await prisma.claimLink.findFirstOrThrow({ where: { campaignId: campaign.id, ephemeralPublicKey: keys[0] }, select: { status: true, balanceId: true, tranches: { orderBy: { index: 'asc' } } } })
-const single = await prisma.claimLink.findFirstOrThrow({ where: { campaignId: campaign.id, ephemeralPublicKey: keys[1] }, select: { status: true, balanceId: true } })
+const single = WIZARD ? { status: 'ACTIVE', balanceId: 'none' } : await prisma.claimLink.findFirstOrThrow({ where: { campaignId: campaign.id, ephemeralPublicKey: keys[1] }, select: { status: true, balanceId: true } })
 assert.equal(link.status, 'ACTIVE'); assert.equal(link.balanceId, null); assert.equal(link.tranches.length, 4)
 assert.equal(single.status, 'ACTIVE'); assert(single.balanceId)
 const balances = []
@@ -145,7 +159,7 @@ for (const tranche of link.tranches) {
   assert.equal(onLedger.asset, `USDC:${usdc.getIssuer()}`)
   assert.equal(onLedger.amount, new Decimal(tranche.amount.toString()).toFixed(7))
   assert.equal(onLedger.sponsor, sponsorPublicKey)
-  assert.equal(onLedger.claimants[0]!.destination, recipient.publicKey())
+  assert.equal(onLedger.claimants[0]!.destination, WIZARD ? keys[0] : recipient.publicKey())
   assert.deepEqual(strip(onLedger.claimants[0]!.predicate), expectedRecipient)
   assert.equal(onLedger.claimants[1]!.destination, sender.publicKey())
   assert.deepEqual(strip(onLedger.claimants[1]!.predicate), { not: { abs_before: iso(tranche.expiresAt) } })
@@ -153,9 +167,11 @@ for (const tranche of link.tranches) {
 }
 const reserveUnits = sponsorAfter.num_sponsoring - sponsorBefore.num_sponsoring
 const baseReserve = new Decimal((await server.ledgers().order('desc').limit(1).call()).records[0]!.base_reserve_in_stroops).div(1e7)
-assert.equal(reserveUnits, 10, '5 balances x 2 claimants')
+assert.equal(reserveUnits, WIZARD ? 8 : 10, 'balances x 2 claimants')
+if (WIZARD) assert.equal(preview.totalReserve, baseReserve.times(reserveUnits).toFixed(), 'wizard preview vs ledger')
 assert(new Decimal(prepared.value.reserve).equals(baseReserve.times(reserveUnits)), `prepared reserve ${prepared.value.reserve} vs ledger ${baseReserve.times(reserveUnits)}`)
 
+if (!WIZARD) {
 console.log('5. The ledger enforces the schedule')
 const claim = (balanceId: string) => (b: TransactionBuilder) => b.addOperation(Operation.claimClaimableBalance({ balanceId }))
 await submit('claim tranche 1 (unlocked at funding)', recipient, claim(link.tranches[0]!.balanceId!))
@@ -165,6 +181,7 @@ await waitForLedgerTime(soonUnlock)
 await submit('claim tranche 2 after unlock', recipient, claim(link.tranches[1]!.balanceId!))
 await submit('claim the single payout', recipient, claim(single.balanceId!))
 assert.equal(usdcOf(await server.loadAccount(recipient.publicKey())), '6.0000000')
+}
 
 const output = {
   status: 'PASS', checkedAt: new Date().toISOString(), commit: process.env.GIT_COMMIT ?? null, network: 'testnet',
@@ -172,10 +189,12 @@ const output = {
   wallet: 'disposable Node signers; not wallet UI acceptance', path: 'registerLinks -> prepareBatch -> submitBatch (x2) -> confirmOne, local database',
   sender: sender.publicKey(), sponsor: sponsorPublicKey, recipient: recipient.publicKey(), campaignExpiresAt: campaignExpiresAt.toISOString(),
   fundingTransaction: { hash: funding.hash, ledger: funding.ledger_attr, operations: envelope.operations.length, secondSubmit: 'replayed', resendAfterSettlement: resendOutcome },
-  tranches: balances, singlePayout: { balanceId: single.balanceId, amount: '1.0000000' },
+  shape: WIZARD ? 'wizard: open policy, one link, 25/25/25/25' : 'wallet-assigned: one four-tranche link and one single payout',
+  wizardPreview: { balances: preview.balances, totalReserve: preview.totalReserve, totalFee: preview.totalFee, signatures: preview.signatures },
+  tranches: balances, ...(WIZARD ? {} : { singlePayout: { balanceId: single.balanceId, amount: '1.0000000' } }),
   reserve: { prepared: prepared.value.reserve, ledgerReserveUnits: reserveUnits, baseReserve: baseReserve.toFixed(), ledgerReserve: baseReserve.times(reserveUnits).toFixed() },
   transactions,
-  leftOnLedger: 'tranches 3 and 4 (unlock 2027-01-04 and 2027-01-11); keys discarded, so they lapse at expiry',
+  leftOnLedger: WIZARD ? 'all four tranches (open link key discarded); they lapse at expiry' : 'tranches 3 and 4 (unlock 2027-01-04 and 2027-01-11); keys discarded, so they lapse at expiry',
 }
 if (process.env.TESTNET_RESULT_FILE) writeFileSync(process.env.TESTNET_RESULT_FILE, JSON.stringify(output, null, 2) + '\n')
 console.log(JSON.stringify({ status: output.status, funding: output.fundingTransaction, reserve: output.reserve, transactions }, null, 2))
