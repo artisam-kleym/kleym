@@ -134,6 +134,19 @@ try {
   check('a failed remaining batch resumes without requiring already-funded principal or reserves again', resumed.kind === 'ok' && resumed.value.sequence === 2 && resumed.value.linkCount === 1)
   check('remaining-budget checks never submit a transaction', submissions === 0)
   await prisma.campaign.delete({ where: { id: multiple.id } })
+
+  // Vesting (D1, #149): the sponsor must cover a reserve per TRANCHE, checked before any envelope exists.
+  const vesting = await prisma.campaign.create({ data: { userId: user.id, organizationId: org, name: 'Vesting capacity', network: 'testnet', fundingMode: 'SPONSORED', sponsorPublicKey: sponsor.publicKey(), senderPublicKey: sender.publicKey(), assetCode: 'USDC', assetIssuer: issuer, amountPerLink: '1', linkCount: 1, expiresAt: new Date(Date.now() + 86400000), csvExportedAt: new Date() } })
+  const vestingExpiry = vesting.expiresAt.toISOString()
+  check('a two-tranche link registers', (await registerLinks(vesting.id, org, [Keypair.random().publicKey()], undefined, undefined, undefined, undefined, undefined, undefined, [[{ amount: '0.5', expiresAt: vestingExpiry }, { amount: '0.5', unlockAt: new Date(Date.now() + 3600000).toISOString(), expiresAt: vestingExpiry }]])).kind === 'ok')
+  principal = '1'; spendable = '2.5' // 1.5 spendable: one balance would fit, two tranches do not.
+  const short = await prepareBatch(vesting.id, org, {})
+  check('a sponsor that cannot cover every tranche refuses with a clear message and no envelope', short.kind === 'conflict' && /enough available XLM/.test(short.detail) && await prisma.batch.count({ where: { campaignId: vesting.id, preparedXdr: { not: null } } }) === 0)
+  spendable = '3.1' // 2.1 spendable: two reserves plus four operations of fees.
+  const covered = await prepareBatch(vesting.id, org, {})
+  check('a covered vesting link prepares one reserve per tranche', covered.kind === 'ok' && covered.value.reserve === '2' && covered.value.linkCount === 1 && TransactionBuilder.fromXDR(covered.value.xdr, Networks.TESTNET).operations.length === 4)
+  check('vesting checks never submit a transaction', submissions === 0)
+  await prisma.campaign.delete({ where: { id: vesting.id } })
   principal = '100'; spendable = '100'
   const prepared = await prepareBatch(campaign.id, org, {})
   assert.equal(prepared.kind, 'ok')
