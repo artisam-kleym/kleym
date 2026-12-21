@@ -24,6 +24,7 @@ export function AssetStep({
   onChange,
   onConnect,
   walletError = null,
+  walletNotice = null,
   walletConnecting = false,
   balances,
   accountExists,
@@ -42,6 +43,8 @@ export function AssetStep({
   onRetryBalance?: () => void
   onConnect?: () => void
   walletError?: string | null
+  /** Desktop wallet changes since connecting (#151): a switched account or a wrong network. */
+  walletNotice?: { text: string; blocking: boolean } | null
   walletConnecting?: boolean
   draft: { network: 'testnet' | 'public'; senderPublicKey: string; assetCode: string; assetIssuer: string; amountPerLink: string; name: string }
   onChange: (patch: Partial<typeof draft>) => void
@@ -104,6 +107,7 @@ export function AssetStep({
         />
         {onConnect && <Button variant="secondary" onClick={onConnect} disabled={walletConnecting} aria-busy={walletConnecting} data-testid="sender-connect-wallet">{walletConnecting ? 'Connecting wallet…' : inLantern ? 'Connect Lantern' : phoneBrowser ? 'Connect Varial Wallet on phone' : 'Connect Varial Wallet'}</Button>}
         {walletError && <p role="alert" data-testid="sender-wallet-error" className="text-body-md text-error">{walletError}</p>}
+        {walletNotice && <p role={walletNotice.blocking ? 'alert' : 'status'} data-testid="sender-wallet-notice" className={`text-body-md ${walletNotice.blocking ? 'text-error' : 'text-on-surface'}`}>{walletNotice.text}</p>}
         <p className="text-body-md text-on-surface-variant" data-testid="funding-address-guidance">Connect to use your wallet address, or enter it above to check its balance. Funding and reclaim still need approval from that account&apos;s wallet.</p>
         {lookupFailed && onRetryBalance && <Button variant="secondary" onClick={onRetryBalance}>Retry balance check</Button>}
 

@@ -127,15 +127,17 @@ test('a narrow desktop keeps extension connection available', async ({ page }) =
 /** Browser bridge fixture for the installed Varial Wallet API. It never signs. */
 async function stubWallet(page: Page, address: string) {
   await page.addInitScript(({ address }) => {
-    const fixture = window as unknown as { freighter: boolean; walletFixtureAddress: string }
+    const fixture = window as unknown as { freighter: boolean; walletFixtureAddress: string; walletFixturePassphrase: string }
     fixture.freighter = true
     fixture.walletFixtureAddress = address
+    fixture.walletFixturePassphrase = 'Test SDF Network ; September 2015'
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return
       const data = event.data
+      const network = fixture.walletFixturePassphrase.startsWith('Test') ? 'TESTNET' : 'PUBLIC'
       window.postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId,
         isConnected: true, publicKey: fixture.walletFixtureAddress,
-        networkDetails: { network: 'TESTNET', networkPassphrase: 'Test SDF Network ; September 2015' },
+        networkDetails: { network, networkPassphrase: fixture.walletFixturePassphrase },
       }, window.location.origin)
     })
   }, { address })
@@ -165,19 +167,47 @@ test.describe('deliberate claim commitment', () => {
     await expect.poll(() => posts).toEqual(['/api/claims/prepare/materialise'])
   })
 
-  test('a wallet change after destination review refuses before materialisation', async ({ page }) => {
+  test('a switched wallet account replaces the destination before Claim; the old account is never used (#151)', async ({ page }) => {
+    const first = Keypair.random().publicKey(), second = Keypair.random().publicKey()
+    await stubWallet(page, first)
+    await stubResolve(page, CLAIMABLE)
+    const bodies: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST') bodies.push(r.postData() ?? '') })
+    await page.route('**/api/claims/prepare/materialise', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ alreadyExists: true, xdr: null, operations: 0 }) }))
+    const destinations: string[] = []
+    await page.route('**/api/claims/prepare/claim', (route) => {
+      destinations.push(route.request().postDataJSON().recipientPublicKey)
+      return route.fulfill({ status: 409, contentType: 'application/problem+json', body: JSON.stringify({ detail: 'Fixture stops before signing', status: 409 }) })
+    })
+    await page.goto(`/claim#s=${SEED}`)
+    await page.getByTestId('claim-connect').click()
+    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${first}`)
+    expect(bodies).toEqual([])
+    await page.evaluate((address) => { (window as unknown as { walletFixtureAddress: string }).walletFixtureAddress = address }, second)
+    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${second}`)
+    await expect(page.getByTestId('wallet-notice')).toContainText('switched accounts')
+    expect(bodies).toEqual([])
+    await page.getByTestId('claim-connect').click()
+    await expect.poll(() => destinations).toEqual([second])
+    expect(bodies.join()).not.toContain(first)
+  })
+
+  test('a wallet moved to another network blocks Claim with a visible message and prepares nothing (#151)', async ({ page }) => {
     await stubWallet(page, Keypair.random().publicKey())
     await stubResolve(page, CLAIMABLE)
     const posts: string[] = []
     page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()) })
     await page.goto(`/claim#s=${SEED}`)
     await page.getByTestId('claim-connect').click()
-    await expect(page.getByTestId('claim-connect')).toHaveText('Claim 500 USDC')
-    await page.evaluate((address) => { (window as unknown as { walletFixtureAddress: string }).walletFixtureAddress = address }, Keypair.random().publicKey())
-    await page.getByTestId('claim-connect').click()
-    await expect(page.getByTestId('ready-error')).toContainText('wallet account changed')
+    await expect(page.getByTestId('claim-connect')).toBeEnabled()
+    const setPassphrase = (passphrase: string) => page.evaluate((value) => { (window as unknown as { walletFixturePassphrase: string }).walletFixturePassphrase = value }, passphrase)
+    await setPassphrase('Public Global Stellar Network ; September 2015')
+    await expect(page.getByTestId('wallet-network-problem')).toHaveText('Switch Varial Wallet to Testnet. Kleym will not prepare a transaction on another network.')
+    await expect(page.getByTestId('claim-connect')).toBeDisabled()
     expect(posts).toEqual([])
-    await expect(page.getByTestId('claim-connect')).toHaveText('Connect Varial Wallet')
+    await setPassphrase('Test SDF Network ; September 2015')
+    await expect(page.getByTestId('wallet-network-problem')).toHaveCount(0)
+    await expect(page.getByTestId('claim-connect')).toBeEnabled()
   })
 
   for (const deviceAheadSeconds of [0, 44]) test(`claim proof binds destination with device ${deviceAheadSeconds}s ahead`, async ({ page }) => {

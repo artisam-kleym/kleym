@@ -111,3 +111,49 @@ test('does not query an invalid funding address, and retries a provider failure 
   await expect(page.getByLabel('Asset', { exact: true }).locator('option', { hasText: 'USDC — 15 available' })).toHaveCount(1)
   expect(reads).toBe(2)
 })
+
+test('funding setup follows a switched wallet account and blocks a wrong network (#151)', async ({ page }) => {
+  const second = 'GDQNY3PBOJOKYZSRMK2S7LHHGWZIUISD4QORETLMXEWXBI7KFZZMKTL3'
+  await page.route('**/api/stellar/account?*', route => route.fulfill({ json: { network: 'testnet', exists: true, balances: [
+    { assetCode: 'USDC', assetIssuer: issuer, balance: '100', availableBalance: '100' },
+    { assetCode: 'XLM', assetIssuer: null, balance: '0', availableBalance: '0' },
+  ] } }))
+  // Extension message boundary only: no real wallet, no signature.
+  await page.addInitScript(({ sender }) => {
+    const fixture = window as unknown as { walletAddress: string; walletPassphrase: string }
+    fixture.walletAddress = sender
+    fixture.walletPassphrase = 'Test SDF Network ; September 2015'
+    window.addEventListener('message', (event) => {
+      const request = event.data
+      if (event.source !== window || request?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return
+      const network = fixture.walletPassphrase.startsWith('Test') ? 'TESTNET' : 'PUBLIC'
+      const replies: Record<string, Record<string, unknown>> = {
+        REQUEST_CONNECTION_STATUS: { isConnected: true },
+        REQUEST_ACCESS: { publicKey: fixture.walletAddress },
+        REQUEST_PUBLIC_KEY: { publicKey: fixture.walletAddress },
+        REQUEST_NETWORK: { network, networkPassphrase: fixture.walletPassphrase },
+        REQUEST_NETWORK_DETAILS: { networkDetails: { network, networkPassphrase: fixture.walletPassphrase } },
+      }
+      const response = replies[request.type as string]
+      if (response) window.postMessage({ ...response, source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: request.messageId }, location.origin)
+    })
+  }, { sender })
+  await page.goto('/campaigns/new')
+  await page.getByLabel('Campaign name').fill('Wallet follow')
+  await page.getByLabel('Amount per link', { exact: true }).fill('1')
+  await page.getByTestId('sender-connect-wallet').click()
+  const funding = page.getByLabel('Funding account', { exact: true })
+  await expect(funding).toHaveValue(sender)
+  await expect(page.getByTestId('next-step')).toBeEnabled()
+
+  await page.evaluate((address) => { (window as unknown as { walletAddress: string }).walletAddress = address }, second)
+  await expect(funding).toHaveValue(second)
+  await expect(page.getByTestId('sender-wallet-notice')).toHaveCount(0)
+
+  await page.evaluate(() => { (window as unknown as { walletPassphrase: string }).walletPassphrase = 'Public Global Stellar Network ; September 2015' })
+  await expect(page.getByTestId('sender-wallet-notice')).toHaveText('Switch Varial Wallet to Testnet. Kleym will not prepare a transaction on another network.')
+  await expect(page.getByTestId('next-step')).toBeDisabled()
+  await page.evaluate(() => { (window as unknown as { walletPassphrase: string }).walletPassphrase = 'Test SDF Network ; September 2015' })
+  await expect(page.getByTestId('sender-wallet-notice')).toHaveCount(0)
+  await expect(page.getByTestId('next-step')).toBeEnabled()
+})

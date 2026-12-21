@@ -34,6 +34,21 @@ async function checkNetwork(wallet: Awaited<ReturnType<typeof adapter>>['wallet'
   }
 }
 
+/**
+ * Desktop only (#151): reports the wallet's current account, and a network
+ * problem when it is on another network. Phone and Lantern sessions are
+ * re-checked at signing instead. Returns a stop function.
+ */
+export async function watchWallet(network: Network, onChange: (state: { address: string; networkProblem: string | null }) => void): Promise<() => void> {
+  if (lanternParentOrigin() || transport === 'mobile') return () => undefined
+  const { watchDesktopWallet, Networks } = await import('@/lib/wallet/desktop')
+  const passphrase = network === 'public' ? Networks.PUBLIC : Networks.TESTNET
+  return watchDesktopWallet(({ address, networkPassphrase }) => onChange({
+    address,
+    networkProblem: networkPassphrase === passphrase ? null : `Switch Varial Wallet to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}. Kleym will not prepare a transaction on another network.`,
+  }))
+}
+
 /** Connecting is an explicit access request, never a signature or submission. */
 export async function connectWallet(network: Network): Promise<string> {
   if (lanternParentOrigin()) return connectLantern(network)
