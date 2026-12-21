@@ -769,9 +769,42 @@ model ClaimLink {
   receipt   ClaimReceipt?
   findings  ReconciliationFinding[]
   stranded  StrandedAccount?
+  tranches  ClaimTranche[]
 
   @@index([campaignId, status])
   @@index([balanceId])
+}
+
+/// Vesting (D1): one claimable balance per tranche, all claimable by the
+/// link's key from `unlockAt` until `expiresAt`. A link with no tranche rows
+/// is a single payout and keeps its original path through
+/// `ClaimLink.balanceId`; nothing is rewritten for existing links. When rows
+/// exist, their amounts sum to `ClaimLink.amount`, which stays the link's
+/// total for budgets, CSVs and reports.
+model ClaimTranche {
+  id            String     @id @default(cuid())
+  linkId        String
+  /// 1-based position in the schedule, and the order the funding builder
+  /// writes the balances in.
+  index         Int
+  amount        Decimal    @db.Decimal(23, 7)
+  /// Null: claimable from funding. Otherwise the earliest claim time.
+  unlockAt      DateTime?
+  /// The recipient's last instant; the sender may reclaim from here on.
+  expiresAt     DateTime
+  balanceId     String?    @unique // set once the funding batch confirms
+  status        LinkStatus @default(PENDING)
+  claimTxHash   String?
+  claimedAt     DateTime?
+  reclaimTxHash String?
+  reclaimedAt   DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  link ClaimLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@unique([linkId, index])
+  @@index([status, expiresAt])
 }
 
 /// PASSKEY policy (#79): the WebAuthn credential the first claimant registered
