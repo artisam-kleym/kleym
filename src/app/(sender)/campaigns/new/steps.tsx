@@ -252,12 +252,15 @@ export function RecipientsStep({
   expiryChoice,
   expiryError,
   onExpiry,
+  vesting = null,
 }: {
   draft: { linkCount: number; expiresAt: string }
   renewal?: boolean
   expiryChoice: import('@/lib/campaign/expiry').ExpiryChoice
   expiryError: string | null
   onExpiry: (value: string, choice: import('@/lib/campaign/expiry').ExpiryChoice) => void
+  /** Vesting (D1) editor, placed after the expiry it depends on. */
+  vesting?: React.ReactNode
   onChange: (patch: Partial<typeof draft>) => void
   labels: string[]
   /** Per-link amounts from the editor or CSV; null entries take the default. */
@@ -346,6 +349,8 @@ export function RecipientsStep({
 
         <ExpiryPicker value={draft.expiresAt} choice={expiryChoice} error={expiryError} onChange={onExpiry} />
 
+        {vesting}
+
         {claimPolicy !== 'wallet' && claimPolicy !== 'email' && <div className="flex flex-col gap-xs">
           <label
             htmlFor="labels"
@@ -421,12 +426,13 @@ export function RecipientsStep({
           <MetricCard label="Reserve locked" value={`${cost.totalReserve} XLM`} icon="toll" />
           <MetricCard label="Fees" value={`${cost.totalFee} XLM`} icon="trending_up" />
           <MetricCard label="Signatures" value={`${cost.signatures}`} icon="verified_user" />
+          {cost.balances !== draft.linkCount && <MetricCard label="Claimable balances" value={`${cost.balances} · ${cost.balances / draft.linkCount} per link`} icon="link" />}
         </div>
       )}
 
       {reserveSource && (
         <p className="mt-md font-mono text-label-sm text-on-surface-variant">
-          Reserve is {reserveSource} XLM per link, read from the network just now — it is a
+          Reserve is {reserveSource} XLM per {cost && cost.balances !== draft.linkCount ? 'claimable balance (one per tranche)' : 'link'}, read from the network just now — it is a
           protocol value and can change. {cost?.sponsored ? 'Kleym pays this reserve and the network fees. You supply only the USDC.' : 'It returns to you when a link is claimed or reclaimed.'}
         </p>
       )}

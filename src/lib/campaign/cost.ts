@@ -22,6 +22,8 @@ export interface CostInput {
   maxOpsPerBatch: number
   baseFeeStroops: string
   sponsored?: boolean
+  /** Vesting (D1): claimable balances per link. One when absent. */
+  tranchesPerLink?: number
 }
 
 export interface CostBreakdown {
@@ -33,6 +35,8 @@ export interface CostBreakdown {
   totalFee: string
   batches: number
   signatures: number
+  /** Claimable balances the campaign creates: links times tranches. */
+  balances: number
   sponsored?: boolean
 }
 
@@ -40,16 +44,20 @@ export function computeCost(input: CostInput): CostBreakdown {
   if (!isStellarAmount(input.amountPerLink) || input.amounts?.slice(0, input.linkCount).some((amount) => amount !== null && !isStellarAmount(amount))) {
     throw new Error('Use a positive amount within the Stellar limit, with at most seven decimal places.')
   }
-  const links = new Decimal(input.linkCount)
+  const perLink = input.tranchesPerLink ?? 1
+  const balances = input.linkCount * perLink
   const capacity = input.maxOpsPerBatch - (input.sponsored ? 2 : 0)
-  const batches = batchCount(input.linkCount, capacity)
+  // A link's tranches share one transaction (batch.ts plans by operations), so whole links per batch.
+  const batches = batchCount(input.linkCount, Math.floor(capacity / perLink))
 
   return {
     totalAmount: totalAmount(input).toFixed(),
-    totalReserve: new Decimal(input.reservePerLink).times(links).toFixed(),
-    // One operation per link, whatever the batching; fees are per operation.
-    totalFee: new Decimal(input.baseFeeStroops).times(links.plus(input.sponsored ? batches * 2 : 0)).div(1e7).toFixed(),
+    // `reservePerLink` is per claimable balance; a vesting link holds one per tranche.
+    totalReserve: new Decimal(input.reservePerLink).times(balances).toFixed(),
+    // One operation per balance, whatever the batching; fees are per operation.
+    totalFee: new Decimal(input.baseFeeStroops).times(balances + (input.sponsored ? batches * 2 : 0)).div(1e7).toFixed(),
     batches,
+    balances,
     // One wallet prompt per batch — the number the sender actually experiences.
     signatures: batches,
     ...(input.sponsored ? { sponsored: true } : {}),
