@@ -10,6 +10,7 @@ import { StrKey } from '@stellar/stellar-sdk'
 import { isStellarAmount } from '@/lib/stellar/amount'
 export { isStellarAmount } from '@/lib/stellar/amount'
 import type { Attestation, EphemeralKey } from './keygen'
+import { buildXlsx, type Cell } from './xlsx'
 
 /**
  * Attestation columns (#52): the sender's own reference data per recipient,
@@ -52,10 +53,12 @@ export function claimUrl(appUrl: string, secret: string): string {
   return `${appUrl.replace(/\/$/, '')}/claim#s=${secret}`
 }
 
-export function buildCsv(rows: CsvRow[], options: { requireCodes?: boolean } = {}): string {
+/** Refuses an incomplete export, whatever the file type. Never puts a credential in an error message. */
+function checkExport(rows: CsvRow[], requireCodes = false): { emailBound: boolean; walletBound: boolean; codes: boolean } {
   // Validate before constructing the file: a partial code export cannot unlock
-  // every funded link. Never include a credential in an error message.
-  if (options.requireCodes || rows.some(({ key }) => key.code !== null)) {
+  // every funded link.
+  const withCodes = requireCodes || rows.some(({ key }) => key.code !== null)
+  if (withCodes) {
     const codes = rows.map(({ key }) => key.code)
     if (
       codes.some(
@@ -72,17 +75,22 @@ export function buildCsv(rows: CsvRow[], options: { requireCodes?: boolean } = {
       )
     }
   }
-  // Attestation columns come LAST so anything reading the first four by position
-  // still works; `amount` (#73) and `claim_code` (#79) after them, for the same
-  // reason. Amount blank when the link pays the campaign default; code blank
-  // unless the policy is code. With a code column the file is more sensitive
-  // still: link AND code together.
   const emailBound = rows.some(({ key }) => key.recipientEmail != null)
   if (emailBound && rows.some(({ key }) => !key.recipientEmail)) throw new Error('Every email-protected link needs its assigned email before export.')
   const walletBound = rows.some(({ key }) => key.recipientPublicKey != null)
   if (walletBound && rows.some(({ key }) => !key.recipientPublicKey || !StrKey.isValidEd25519PublicKey(key.recipientPublicKey))) {
     throw new Error('Every wallet-bound link needs its assigned wallet before export.')
   }
+  return { emailBound, walletBound, codes: withCodes }
+}
+
+export function buildCsv(rows: CsvRow[], options: { requireCodes?: boolean } = {}): string {
+  const { emailBound, walletBound } = checkExport(rows, options.requireCodes)
+  // Attestation columns come LAST so anything reading the first four by position
+  // still works; `amount` (#73) and `claim_code` (#79) after them, for the same
+  // reason. Amount blank when the link pays the campaign default; code blank
+  // unless the policy is code. With a code column the file is more sensitive
+  // still: link AND code together.
   const header = ['label', 'public_key', 'secret', 'claim_url', 'reference', 'category', 'note', 'amount', 'claim_code', ...(walletBound ? ['Wallet Address'] : []), ...(emailBound ? ['Email Address'] : [])].join(',')
   const lines = rows.map(({ key, url }) =>
     [
@@ -98,10 +106,34 @@ export function buildCsv(rows: CsvRow[], options: { requireCodes?: boolean } = {
   return `${[header, ...lines].join('\n')}\n`
 }
 
+/**
+ * The same links for people who work in Excel: who, how much, their link. Raw
+ * keys and other bookkeeping columns stay in the CSV.
+ */
+export function buildLinksWorkbook(rows: CsvRow[], prize: { amount: string; assetCode: string }, options: { requireCodes?: boolean } = {}): Uint8Array<ArrayBuffer> {
+  const { emailBound, walletBound, codes } = checkExport(rows, options.requireCodes)
+  const columns: { title: string; width: number; value: (row: CsvRow, index: number) => Cell }[] = [
+    { title: 'Name', width: 26, value: ({ key }, index) => key.label || `Person ${index + 1}` },
+    { title: `Prize (${prize.assetCode})`, width: 16, value: ({ key }) => ({ number: key.amount ?? prize.amount }) },
+    { title: 'Claim link', width: 60, value: ({ url }) => url },
+    ...(codes ? [{ title: 'Secret code', width: 18, value: ({ key }: CsvRow) => key.code! }] : []),
+    ...(emailBound ? [{ title: 'Email', width: 32, value: ({ key }: CsvRow) => key.recipientEmail! }] : []),
+    ...(walletBound ? [{ title: 'Wallet address', width: 60, value: ({ key }: CsvRow) => key.recipientPublicKey! }] : []),
+    ...(Object.keys(ATTESTATION_COLUMNS) as AttestationColumn[])
+      .filter((name) => rows.some(({ key }) => key.attestation?.[name]))
+      .map((name) => ({ title: name[0]!.toUpperCase() + name.slice(1), width: 24, value: ({ key }: CsvRow) => key.attestation?.[name] ?? '' })),
+  ]
+  return buildXlsx([columns.map(({ title }) => title), ...rows.map((row, index) => columns.map(({ value }) => value(row, index)))], columns.map(({ width }) => width))
+}
+
 /** A filename that says what the file is and which campaign it belongs to. */
 export function csvFilename(campaignName: string): string {
+  return exportFilename(campaignName, 'secrets.csv')
+}
+
+export function exportFilename(campaignName: string, ending: string): string {
   const slug = campaignName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  return `kleym-${slug || 'campaign'}-secrets.csv`
+  return `kleym-${slug || 'campaign'}-${ending}`
 }
 
 /** Public terms snapshot for templates/draft recovery; never includes keys or URLs. */

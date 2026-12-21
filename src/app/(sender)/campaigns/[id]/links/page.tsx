@@ -1,20 +1,21 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { pageScope } from '@/lib/api/session-guard'
-import { StatusChip, StellarAddress, Table, TableCell, TableHead, TableRow, type Status } from '@/components/ui'
+import { LocalTime } from '@/components/ui'
+import { prizeSummary } from '@/lib/campaign/plain-words'
 import {
-  EmptyState, FilterBar, FilterField, FilterSelect, Pagination, firstValues, formatDate,
+  EmptyState, FilterBar, FilterField, FilterSelect, Pagination, firstValues,
 } from '@/components/list/filters'
 import { LINK_STATUSES, linksPage, linksQuerySchema, loadCampaignHeader } from '@/lib/api/campaign-detail'
 import { roleAtLeast } from '@/lib/api/session-guard'
-import { SuspendLinkButton } from './suspend-link-button'
+import { env } from '@/lib/config/env'
+import { DownloadLinks, LinksAccess } from '../links-access'
+import { PeopleList } from '../people-list'
 
 export const dynamic = 'force-dynamic'
 
-const CHIP: Record<string, Status> = {
-  PENDING: 'pending', ACTIVE: 'active', CLAIMED: 'claimed',
-  EXPIRED: 'expired', RECLAIMED: 'reclaimed', FAILED: 'failed',
+const WORDS: Record<(typeof LINK_STATUSES)[number], string> = {
+  PENDING: 'Not paid yet', ACTIVE: 'Waiting', CLAIMED: 'Claimed', EXPIRED: 'Expired', RECLAIMED: 'Returned', FAILED: 'Payment failed',
 }
 
 /**
@@ -47,21 +48,33 @@ export default async function CampaignLinksPage({
   const { links, total, page, perPage } = await linksPage(campaign.id, query)
   const basePath = `/campaigns/${campaign.id}/links`
 
+  const access = roleAtLeast(org.role, 'OPERATOR') && campaign.derivationIndex !== null ? {
+    id: campaign.id,
+    name: campaign.name,
+    linkCount: campaign.linkCount,
+    derivationIndex: campaign.derivationIndex,
+    keyFingerprint: campaign.keyFingerprint,
+    withCodes: campaign.claimPolicy === 'CODE',
+    amountPerLink: campaign.amountPerLink.toFixed(),
+    assetCode: campaign.assetCode,
+    appUrl: env.APP_URL,
+  } : null
+
   return (
-    <>
-      <p className="font-mono text-label-md text-on-surface-variant">
-        <Link href={`/campaigns/${campaign.id}`} className="text-primary underline-offset-4 hover:underline">
-          {campaign.name}
-        </Link>
-      </p>
-      <PageHeading icon="link" tone="pink">Links</PageHeading>
-      <p className="mt-md text-body-md text-on-surface-variant">
-        {campaign.linkCount} links ·{' '}
-        {campaign.variableAmounts
-          ? `${campaign.assetCode}, amounts vary by link`
-          : `${campaign.amountPerLink.toFixed()} ${campaign.assetCode} each`}.
+    <div className="campaign-detail">
+      <Link href={`/campaigns/${campaign.id}`} className="inline-flex min-h-11 items-center text-label-md text-primary hover:underline">
+        Back to {campaign.name}
+      </Link>
+      <LinksAccess campaign={access} header={(
+        <div className="flex flex-wrap items-start justify-between gap-md">
+          <h1 className="text-headline-lg font-bold text-primary">Everyone in this campaign</h1>
+          <DownloadLinks />
+        </div>
+      )}>
+      <p className="mb-lg mt-xs text-body-md text-on-surface-variant">
+        {prizeSummary({ ...campaign, amountPerLink: campaign.amountPerLink.toFixed() })}.
         {campaign.suspendedAt && (
-          <> · Suspended — Kleym is not serving these links, but each balance stays claimable by its holder until {campaign.expiresAt.toISOString().slice(0, 10)}.</>
+          <> These links are turned off. Kleym does not open these links, but someone who has one can still claim directly on Stellar until <LocalTime iso={campaign.expiresAt.toISOString()} />.</>
         )}
       </p>
 
@@ -70,70 +83,26 @@ export default async function CampaignLinksPage({
           <FilterSelect
             name="status"
             defaultValue={query.status}
-            blank="Any status"
-            options={LINK_STATUSES.map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }))}
+            blank="Everyone"
+            options={LINK_STATUSES.map((s) => ({ value: s, label: WORDS[s] }))}
           />
         </FilterField>
       </FilterBar>
 
       {links.length === 0 ? (
-        <EmptyState>{query.status ? 'No links with that status.' : 'No links yet.'}</EmptyState>
+        <EmptyState>{query.status ? 'Nobody matches.' : 'No links yet.'}</EmptyState>
       ) : (
-        <div className="mt-lg">
-          <Table>
-            <TableHead columns={['#', 'Label', 'Reference', 'Amount', 'Status', 'Claimant', 'Claimed', 'Transaction', '']} />
-            <tbody>
-              {links.map((link, i) => (
-                <TableRow key={link.id}>
-                  <TableCell className="text-on-surface-variant">{(page - 1) * perPage + i + 1}</TableCell>
-                  <TableCell>{link.label ?? '—'}{link.recipientPublicKey && <span className="mt-xs block">Assigned: <StellarAddress value={link.recipientPublicKey} /></span>}</TableCell>
-                  <TableCell className="text-on-surface-variant">
-                    {link.reference ?? '—'}
-                    {link.category && <span className="ml-sm text-label-sm">{link.category}</span>}
-                  </TableCell>
-                  <TableCell className="font-mono">{link.amount.toFixed()}</TableCell>
-                  <TableCell>
-                    <StatusChip status={CHIP[link.status] ?? 'pending'} />
-                    {link.suspendedAt && (
-                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant">suspended</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {link.claimedBy ? <StellarAddress value={link.claimedBy} /> : '—'}
-                    {link.claimMemo && (
-                      // The deposit memo TX2 carried (#75): the exchange credited the claimant from this.
-                      <span className="ml-sm font-mono text-label-sm text-on-surface-variant" title={`memo ${link.claimMemoType}`}>
-                        memo {link.claimMemo}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell>{link.claimedAt ? formatDate(link.claimedAt) : '—'}</TableCell>
-                  <TableCell>{link.claimTxHash ? <StellarAddress value={link.claimTxHash} /> : '—'}</TableCell>
-                  <TableCell>
-                    {link.status === 'CLAIMED' && (
-                      // The signed receipt for this claim (#81): the file IS the signed bytes.
-                      <a
-                        href={`/api/campaigns/${campaign.id}/links/${link.id}/receipt`}
-                        className="font-mono text-label-sm text-primary underline-offset-4 hover:underline"
-                        data-testid="link-receipt"
-                      >
-                        Receipt
-                      </a>
-                    )}
-                    {canSuspend && link.status === 'ACTIVE' && !link.suspendedAt && (
-                      <SuspendLinkButton campaignId={campaign.id} linkId={link.id} expiresAt={campaign.expiresAt.toISOString()} />
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </tbody>
-          </Table>
-          <Pagination
+        <div className="mt-lg flex flex-col gap-md">
+          <div className="solid-card overflow-hidden">
+            <PeopleList full campaign={campaign} links={links} canTurnOff={canSuspend} />
+          </div>
+          {total > perPage && <Pagination
             page={page} perPage={perPage} total={total}
             params={{ status: query.status, perPage: raw.perPage }} basePath={basePath}
-          />
+          />}
         </div>
       )}
-    </>
+      </LinksAccess>
+    </div>
   )
 }

@@ -2,7 +2,9 @@
 @import './product.css';
 
 /*
- * Kleym design tokens — BRAND.md §2–§4.
+ * Kleym design tokens — Prismatic K palette (evergreen #164338, honey #EFB370,
+ * apricot #E39459 on warm off-white). Token NAMES are unchanged from BRAND.md
+ * §2–§4 so every page restyles from here.
  *
  * Tailwind 4 is CSS-first: there is no tailwind.config.ts. BRAND.md §11 assumes
  * a v3 config file; the token VALUES are unchanged, only where they live.
@@ -12,8 +14,8 @@
  */
 @theme {
   /* ── Core palette (§2.1) ─────────────────────────────────────────── */
-  --color-primary: #354f6e;
-  --color-primary-container: #4d6787;
+  --color-primary: #164338;
+  --color-primary-container: #164338;
   --color-on-primary: #ffffff;
   /*
    * BRAND.md §2.1 specifies #aec9ed, but as inactive nav TEXT on
@@ -21,16 +23,16 @@
    * non-negotiable. Lightened along the same hue to 4.56:1. This is the one
    * palette value changed for contrast; see README for the full audit.
    */
-  --color-primary-fixed-dim: #d8e5f6;
-  --color-on-primary-container: #d3e5ff;
-  --color-secondary: #126b51;
-  --color-secondary-container: #a2f3d2;
-  --color-on-secondary-container: #1c7157;
-  --color-navy-text: #1a2b3e;
+  --color-primary-fixed-dim: #d9e8e0;
+  --color-on-primary-container: #e8f0ec;
+  --color-secondary: #1f6b55;
+  --color-secondary-container: #d4eadf;
+  --color-on-secondary-container: #1a5a47;
+  --color-navy-text: #16211d;
   --color-error: #ba1a1a;
   --color-error-container: #ffdad6;
   --color-on-error-container: #410002;
-  --color-tertiary: #7a5900;
+  --color-tertiary: #7a4a17;
 
   /*
    * ── Accents (§2.2) ───────────────────────────────────────────────
@@ -57,8 +59,8 @@
    * rather than something 1.4.11 binds — noted so the next person does not
    * have to re-derive it.
    */
-  --color-accent-yellow: #ac8d00;
-  --color-accent-pink: #ef57a1;
+  --color-accent-yellow: #ca7517;
+  --color-accent-pink: #d16e23;
 
   /*
    * Promoted from a hardcoded literal — BRAND.md §9.5.
@@ -67,24 +69,24 @@
    * which from the darkened base lands at 2.62 against the surface — a hover
    * state that drops the control below the contrast floor it just met.
    */
-  --color-action: #3fa07a;
-  --color-action-hover: #3a9470;
-  --color-action-on: #002116;
+  --color-action: #164338;
+  --color-action-hover: #1f5a4b;
+  --color-action-on: #ffffff;
 
   /* ── Surfaces (§2.3) ─────────────────────────────────────────────── */
-  --color-background: #faf9fc;
-  --color-surface: #faf9fc;
-  --color-surface-base: #f8fafb; /* claim page only */
+  --color-background: #fbf8f2;
+  --color-surface: #fbf8f2;
+  --color-surface-base: #fbf8f2; /* claim page only */
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #f4f3f6;
-  --color-surface-container: #efedf0;
-  --color-surface-container-high: #e9e8ea;
-  --color-surface-container-highest: #e3e2e5;
-  --color-surface-variant: #e3e2e5;
-  --color-outline: #74777e;
-  --color-outline-variant: #c3c6ce;
-  --color-on-surface: #1a1c1e;
-  --color-on-surface-variant: #43474d;
+  --color-surface-container-low: #f6f1e8;
+  --color-surface-container: #efe9de;
+  --color-surface-container-high: #e9e2d5;
+  --color-surface-container-highest: #e3dccd;
+  --color-surface-variant: #e3dccd;
+  --color-outline: #6c766f;
+  --color-outline-variant: #d9d1c3;
+  --color-on-surface: #16211d;
+  --color-on-surface-variant: #4a5752;
 
   /* ── Type scale (§3) ─────────────────────────────────────────────── */
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;

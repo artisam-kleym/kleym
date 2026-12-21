@@ -22,7 +22,7 @@ const VARIANTS: Record<Variant, string> = {
    * this variant to other primaries — its force comes from being unique.
    */
   claim:
-    'bg-action hover:bg-action-hover text-action-on shadow-[0_4px_0_#4D6787] ' +
+    'bg-action hover:bg-action-hover text-action-on shadow-[0_3px_0_#0e2c24] ' +
     'hover:-translate-y-0.5 active:translate-y-1 active:shadow-none',
 }
 

@@ -70,6 +70,13 @@ describe('the history clause', () => {
     expect(range.lte.toISOString()).toBe('2026-09-12T23:59:59.999Z')
   })
 
+  it('reads both dates in the reader’s own zone', () => {
+    // Manila is UTC+8, which getTimezoneOffset() reports as -480.
+    const range = historyWhere('u1', historyQuerySchema.parse({ from: '2026-12-22', to: '2026-12-22', tz: '-480' })).claimedAt as { gte: Date; lte: Date }
+    expect(range.gte.toISOString()).toBe('2026-12-21T16:00:00.000Z')
+    expect(range.lte.toISOString()).toBe('2026-12-22T15:59:59.999Z')
+  })
+
   it('refuses a date that is not one', () => {
     expect(historyQuerySchema.safeParse({ from: 'yesterday' }).success).toBe(false)
   })

@@ -61,7 +61,7 @@ export function PasswordChange() {
       )}
       {done && (
         <p role="status" className="text-body-md text-on-surface-variant">
-          Password changed. Every other session has been signed out.
+          Password changed. You are signed out everywhere else.
         </p>
       )}
 

@@ -13,6 +13,7 @@ const configuration = landingConfiguration(
 )
 const output = resolve('landing/dist')
 mkdirSync(output + '/assets', { recursive: true })
+mkdirSync(output + '/brand', { recursive: true })
 const files: Record<
   string,
   { file: string; contentType: string; etag: string }
@@ -121,8 +122,8 @@ const head = renderToStaticMarkup(
     createElement('link', { rel: 'stylesheet', href: cssUrl }),
     createElement('link', {
       rel: 'icon',
-      href: '/favicon.svg',
-      type: 'image/svg+xml',
+      href: '/brand/kleym-k.png',
+      type: 'image/png',
     }),
     createElement('script', { type: 'module', src: jsUrl }),
   ),
@@ -136,11 +137,7 @@ add(
     '</body></html>',
   'text/html; charset=utf-8',
 )
-add(
-  '/favicon.svg',
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="27" cy="24" r="17" fill="#354f6e"/><path d="M13 7a18 18 0 0 0 0 34" fill="none" stroke="#354f6e" stroke-width="4"/></svg>',
-  'image/svg+xml',
-)
+add('/brand/kleym-k.png', readFileSync('public/brand/kleym-k.png'), 'image/png')
 add('/robots.txt', `User-agent: *\nAllow: /\n`, 'text/plain; charset=utf-8')
 writeFileSync(
   output + '/manifest.json',

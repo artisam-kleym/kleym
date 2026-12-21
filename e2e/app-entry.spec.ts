@@ -12,7 +12,7 @@ test('separate app root opens the dashboard and home links use the website', asy
   await page.goto('/')
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(
-    page.getByRole('heading', { name: 'Dashboard', exact: true }),
+    page.getByRole('heading', { name: 'Your prize campaigns', exact: true }),
   ).toBeVisible()
   await page.goto('/settings/security')
   await expect(

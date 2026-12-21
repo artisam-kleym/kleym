@@ -1,42 +1,35 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { pageScope } from '@/lib/api/session-guard'
-import { LINK_PREVIEW, loadCampaignDetail } from '@/lib/api/campaign-detail'
-import { StatusChip, StellarAddress, Table, TableCell, TableHead, TableRow, type Status } from '@/components/ui'
-import { ReclaimPanel } from './reclaim-panel'
-import { RegenerateCsv } from './regenerate-csv'
-import { env } from '@/lib/config/env'
-import { SuspendPanel } from './suspend-panel'
-import { SaveTemplate } from './save-template'
-import { OutstandingPanel } from './outstanding-panel'
-import { SuspendLinkButton } from './links/suspend-link-button'
-import { ApprovalPanel } from './approval-panel'
+import { ClaimedBar } from '@/components/ui'
 import { approvalStatus, selfApproving } from '@/lib/api/approvals'
-import { roleAtLeast } from '@/lib/api/session-guard'
+import { LINK_PREVIEW, loadCampaignDetail } from '@/lib/api/campaign-detail'
+import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
+import { claimRule, prizeSummary } from '@/lib/campaign/plain-words'
+import { env } from '@/lib/config/env'
+import { ApprovalPanel } from './approval-panel'
+import { Deadline } from './deadline'
+import { FinishPayment } from './finish-payment'
 import { FundingTransactions } from './funding-transactions'
+import { DownloadLinks, LinksAccess, MoreButton } from './links-access'
+import { OutstandingPanel } from './outstanding-panel'
+import { PeopleList } from './people-list'
+import { ReclaimPanel } from './reclaim-panel'
+import { SaveTemplate } from './save-template'
+import { SuspendPanel } from './suspend-panel'
 
 export const dynamic = 'force-dynamic'
 
-const CHIP: Record<string, Status> = {
-  PENDING: 'pending',
-  ACTIVE: 'active',
-  CLAIMED: 'claimed',
-  EXPIRED: 'expired',
-  RECLAIMED: 'reclaimed',
-  FAILED: 'failed',
-}
-
+const TEXT_LINK = 'text-primary underline underline-offset-4'
 /**
- * `/campaigns/[id]` — one campaign, and the actions still open on it.
+ * `/campaigns/[id]` — one campaign: who claimed, who has not, and what to do next.
  *
  * The counts here are the DATABASE's view. Reclaim does not trust them: what
  * can actually be returned is decided by a live ledger query when the sender
- * asks (SPEC.md §3.4), so the number shown below and the number reclaimed can
- * legitimately differ if a recipient claimed in between. The panel says so.
+ * asks (SPEC.md §3.4), so the amount shown and the amount returned can
+ * differ if a recipient claimed in between. The panel says so.
  *
- * The link table is a PREVIEW — the first `LINK_PREVIEW` rows — and the counts
- * are a `groupBy`, so a 10,000-link campaign costs this page ten rows and six
+ * The list is a PREVIEW — the first `LINK_PREVIEW` rows — and the counts are a
+ * `groupBy`, so a 10,000-link campaign costs this page ten rows and six
  * integers. The full, filterable table is `/campaigns/[id]/links`.
  */
 export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
@@ -45,219 +38,216 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   const [loaded, approval] = await Promise.all([loadCampaignDetail(id, org.id), approvalStatus(id, org.id)])
   if (!loaded || !approval) notFound()
-  const { campaign, counts, outstanding, outstandingAmount, suspendedLinks, inFlight, expired } = loaded
-  const canSuspend = roleAtLeast(org.role, 'OPERATOR')
+  const { campaign, counts, outstanding, outstandingAmount, unpaidAmount, suspendedLinks, inFlight, expired } = loaded
+  const operator = roleAtLeast(org.role, 'OPERATOR')
+  const expiresAt = campaign.expiresAt.toISOString()
+  const unpaid = counts.PENDING + counts.FAILED
+  const registered = Object.values(counts).reduce((sum, n) => sum + n, 0)
+  const unpaidOpen = operator && !expired && !campaign.suspendedAt && ['DRAFT', 'CREATING', 'PARTIAL'].includes(campaign.status)
+  // Links are made in the browser, so a campaign without its links can only go on where they are made.
+  const setupHref = campaign.renewalOfId ? `/campaigns/new?renew=${campaign.renewalOfId}`
+    : campaign.templateRun?.status === 'PREPARED' ? `/campaigns/new?draft=${campaign.id}` : '/campaigns/new'
+  const live = ['ACTIVE', 'PARTIAL', 'CREATING'].includes(campaign.status)
+  const canTurnOff = operator && live && !campaign.suspendedAt && !expired && outstanding > 0
+  const canSaveTemplate = operator && campaign.status !== 'DRAFT' && campaign.claimPolicy !== 'EMAIL'
+  const canUnlock = operator && campaign.derivationIndex !== null
+  const hasMore = canTurnOff || canSaveTemplate || canUnlock || counts.CLAIMED > 0
+
+  const approvalPanel = (
+    <ApprovalPanel
+      campaignId={campaign.id}
+      status={{
+        required: approval.required,
+        needed: approval.needed,
+        granted: approval.granted,
+        satisfied: approval.satisfied,
+        reason: approval.reason,
+        approvers: approval.approvers.map((a) => ({ ...a, at: a.at.toISOString() })),
+      }}
+      canDecide={roleAtLeast(org.role, 'APPROVER')}
+      isCreator={selfApproving(campaign, user.id)}
+    />
+  )
+  const suspendPanel = (
+    <SuspendPanel
+      campaignId={campaign.id}
+      assetCode={campaign.assetCode}
+      expiresAt={expiresAt}
+      expired={expired}
+      suspendedAt={campaign.suspendedAt?.toISOString() ?? null}
+      outstanding={outstanding}
+      outstandingAmount={outstandingAmount}
+      suspendedLinks={suspendedLinks}
+      inFlight={inFlight}
+      canAct={operator && live}
+    />
+  )
 
   return (
-    <>
-      <div className="flex flex-wrap items-start justify-between gap-md">
-        <div>
-          <PageHeading icon="campaign" tone="yellow">{campaign.name}</PageHeading>
-          <p className="mt-sm break-all font-mono text-label-md text-on-surface-variant">Campaign ID: <span data-testid="campaign-public-id">{campaign.id}</span></p>
-          <p className="mt-sm font-mono text-label-md text-on-surface-variant">
-            {campaign.linkCount} links ·{' '}
-            {campaign.variableAmounts
-              ? `${campaign.assetCode}, amounts vary by link`
-              : `${campaign.amountPerLink.toString()} ${campaign.assetCode} each`}{' '}
-            ·{' '}
-            {expired ? 'expired' : 'expires'} {campaign.expiresAt.toISOString().slice(0, 10)}
-          </p>
-        </div>
-        <div className="flex items-center gap-sm">
-          <StatusChip status={CHIP[campaign.status] ?? 'pending'} />
-          {campaign.suspendedAt && (
-            // Beside the chip, not instead of it: the chip's state is the
-            // ledger's truth and suspension changes nothing there (#72).
-            <span className="font-mono text-label-sm text-on-surface-variant">suspended · still claimable</span>
-          )}
-        </div>
-      </div>
+    <div className="campaign-detail flex flex-col gap-[20px]">
+      <Link href="/dashboard" className="inline-flex min-h-11 items-center self-start text-label-md text-primary hover:underline">Back to campaigns</Link>
 
-      <FundingTransactions key={campaign.id} campaignId={campaign.id} network={campaign.network} />
-
-      {campaign.allowExchangeDeposit && (
-        // Exchange deposit (#75): recipients may claim to an address plus a memo; the memo is recorded beside the claimant.
-        <p className="mt-sm font-mono text-label-md text-on-surface-variant">
-          Recipients may claim to an exchange account — a deposit address plus a memo, checked before signing.
-        </p>
-      )}
-
-      {campaign.renewalOfId && (
-        <p className="mt-md text-body-md text-on-surface-variant">
-          Renewal round of <Link className="text-primary underline" href={`/campaigns/${campaign.renewalOfId}`}>the original campaign</Link>. Budget: {campaign.renewalBudget?.toFixed()} {campaign.assetCode} returned by reclaim; claimed links are excluded.
-        </p>
-      )}
-      {campaign.renewal && (
-        <p className="mt-md text-body-md text-on-surface-variant">
-          This round has <Link className="text-primary underline" href={`/campaigns/${campaign.renewal.id}`}>a linked renewal ({campaign.renewal.status.toLowerCase()})</Link>.
-          {campaign.renewal.status === 'DRAFT' && <> <Link className="text-primary underline" href={`/campaigns/new?renew=${campaign.id}`}>Continue renewal with its saved recovery phrase</Link>.</>}
-        </p>
-      )}
-
-      {campaign.emailReceipts && (
-        // Signed receipts (#81): each email-delivered recipient is mailed theirs on claim.
-        <p className="mt-sm font-mono text-label-md text-on-surface-variant">
-          Recipients delivered to by email are sent a signed receipt when they claim.
-        </p>
-      )}
-
-      {campaign.receiveAsAssets.length > 0 && (
-        // Receive-as (#74): what a recipient may convert into at claim time, at a live price with a floor.
-        <p className="mt-sm font-mono text-label-md text-on-surface-variant">
-          Recipients may receive as{' '}
-          {campaign.receiveAsAssets
-            .map((ref) => {
-              const [code, issuer] = ref.split(':')
-              const collides = campaign.receiveAsAssets.filter((other) => other.split(':')[0] === code).length > 1
-              return collides && issuer ? `${code} (${issuer.slice(0, 4)}…${issuer.slice(-4)})` : code
-            })
-            .join(', ')}{' '}
-          — converted
-          inside the claim at a live price, or {campaign.assetCode} as sent when no market exists.
-        </p>
-      )}
-
-      <dl className="mt-lg grid grid-cols-2 gap-md md:grid-cols-4">
-        {[
-          ['Claimed', counts.CLAIMED],
-          ['Unclaimed', outstanding],
-          ['Reclaimed', counts.RECLAIMED],
-          ['Not yet live', counts.PENDING + counts.FAILED],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-outline-variant/50 bg-surface-container p-md">
-            <dt className="text-label-md text-on-surface-variant">{label}</dt>
-            <dd className="mt-1 font-mono text-headline-md text-on-surface">{value}</dd>
+      <LinksAccess
+        campaign={canUnlock ? {
+          id: campaign.id,
+          name: campaign.name,
+          linkCount: campaign.linkCount,
+          derivationIndex: campaign.derivationIndex!,
+          keyFingerprint: campaign.keyFingerprint,
+          withCodes: campaign.claimPolicy === 'CODE',
+          amountPerLink: campaign.amountPerLink.toFixed(),
+          assetCode: campaign.assetCode,
+          appUrl: env.APP_URL,
+          needsExport: campaign.csvExportedAt === null,
+        } : null}
+        header={
+          <div className="flex flex-wrap items-start justify-between gap-md">
+            <div className="min-w-0">
+              <h1 className="break-words text-headline-lg font-bold text-primary">{campaign.name}</h1>
+              <p className="mt-xs text-on-surface-variant">
+                {prizeSummary({ ...campaign, amountPerLink: campaign.amountPerLink.toFixed() })}. {claimRule(campaign.claimPolicy)}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-sm">
+              <DownloadLinks />
+              {hasMore && <MoreButton />}
+            </div>
           </div>
-        ))}
-      </dl>
+        }
+        more={hasMore && (
+          <div className="flex flex-col gap-lg">
+            <div className="flex flex-wrap items-center gap-sm">
+              {canSaveTemplate && <SaveTemplate campaignId={campaign.id} />}
+              <DownloadLinks format="csv" />
+              {counts.CLAIMED > 0 && (
+                // Signed receipts (#81): one per settled claim, signed as a bundle and each on its own.
+                <a href={`/api/campaigns/${campaign.id}/receipts?format=csv`} className="inline-flex min-h-11 items-center rounded-[10px] border border-outline-variant px-4 py-3 text-label-md font-semibold text-on-surface" data-testid="download-receipts">
+                  Download receipts ({counts.CLAIMED})
+                </a>
+              )}
+            </div>
+            {canTurnOff && suspendPanel}
+            {canTurnOff && <p className="text-label-md text-on-surface-variant">Sent one link to the wrong person? <Link href={`/campaigns/${campaign.id}/links?status=ACTIVE`} className={TEXT_LINK}>Turn off just that link</Link>.</p>}
+          </div>
+        )}
+      >
+        {campaign.screeningDecision && campaign.screeningDecision !== 'ALLOW' && (
+          <div role="status" className="rounded-xl border border-error/40 bg-error-container/30 p-md">
+            <p className="font-bold text-on-surface">{campaign.screeningDecision === 'BLOCK' ? 'This campaign was blocked' : 'This campaign is on hold'}</p>
+            <p className="mt-xs text-on-surface-variant">
+              {campaign.screeningReason ?? (campaign.screeningDecision === 'BLOCK'
+                ? 'Your organisation’s screening check blocked it, so it cannot be paid.'
+                : 'Your organisation’s screening check has not allowed it yet. Paying will ask it again.')}
+            </p>
+          </div>
+        )}
 
-      {campaign.screeningDecision && campaign.screeningDecision !== 'ALLOW' && (
-        <div role="status" className="mt-lg rounded-xl border border-error/40 bg-error-container/30 p-md">
-          <p className="text-body-md font-bold text-on-surface">
-            {campaign.screeningDecision === 'BLOCK' ? 'Screening block' : 'Screening hold'}
-          </p>
-          <p className="mt-xs text-body-md text-on-surface-variant">
-            {campaign.screeningReason ?? (campaign.screeningDecision === 'BLOCK'
-              ? 'Your organisation’s screening callback blocked this campaign. It cannot be signed.'
-              : 'Your organisation’s screening callback has not allowed this campaign yet. Signing will ask it again.')}
-            {campaign.screenedAt && <> · {campaign.screenedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC</>}
-          </p>
-        </div>
-      )}
+        {!approval.satisfied && approvalPanel}
 
-      <ApprovalPanel
-        campaignId={campaign.id}
-        status={{
-          required: approval.required,
-          needed: approval.needed,
-          granted: approval.granted,
-          satisfied: approval.satisfied,
-          reason: approval.reason,
-          approvers: approval.approvers.map((a) => ({ ...a, at: a.at.toISOString() })),
-        }}
-        canDecide={roleAtLeast(org.role, 'APPROVER')}
-        isCreator={selfApproving(campaign, user.id)}
-      />
+        {unpaidOpen && registered < campaign.linkCount && (
+          <section aria-label="Set up not finished" className="flex flex-wrap items-center justify-between gap-md rounded-xl bg-[#fcf1e2] px-lg py-md">
+            <p className="text-on-surface"><strong>This campaign was not finished.</strong> Its links were never made and no money moved.</p>
+            <Link href={setupHref} className="product-create-link">{setupHref === '/campaigns/new' ? 'Start again' : 'Finish it'}</Link>
+          </section>
+        )}
+        {unpaid > 0 && registered === campaign.linkCount && (
+          unpaidOpen && approval.satisfied ? (
+            <FinishPayment
+              campaignId={campaign.id}
+              network={campaign.network === 'public' ? 'public' : 'testnet'}
+              senderPublicKey={campaign.senderPublicKey}
+              unpaid={unpaid}
+              linkCount={campaign.linkCount}
+              amount={`${unpaidAmount} ${campaign.assetCode}`}
+              saved={campaign.csvExportedAt !== null}
+              canUnlock={canUnlock}
+            />
+          ) : (
+            <p role="status" className="rounded-xl bg-[#fcf1e2] px-lg py-md text-on-surface">
+              <strong>{unpaid} of {campaign.linkCount} {campaign.linkCount === 1 ? 'link has' : 'links have'} no money in {unpaid === 1 ? 'it' : 'them'}.</strong> Do not send {unpaid === 1 ? 'it' : 'them'}.
+            </p>
+          )
+        )}
 
-      {['ACTIVE', 'PARTIAL', 'EXPIRED', 'RECLAIMED'].includes(campaign.status) && (
-        <OutstandingPanel campaignId={campaign.id} canEdit={canSuspend} renewalExists={campaign.renewal !== null} />
-      )}
-
-      {canSuspend && campaign.status !== 'DRAFT' && (
-        // Templates (#82): the terms and the recipient list, saved to run again.
-        <div className="mt-lg">
-          {campaign.claimPolicy !== 'EMAIL' && <SaveTemplate campaignId={campaign.id} />}
-        </div>
-      )}
-
-      <SuspendPanel
-        campaignId={campaign.id}
-        assetCode={campaign.assetCode}
-        expiresAt={campaign.expiresAt.toISOString()}
-        expired={expired}
-        suspendedAt={campaign.suspendedAt?.toISOString() ?? null}
-        reclaimDueAt={campaign.reclaimDueAt?.toISOString() ?? null}
-        outstanding={outstanding}
-        outstandingAmount={outstandingAmount}
-        suspendedLinks={suspendedLinks}
-        inFlight={inFlight}
-        canAct={canSuspend && ['ACTIVE', 'PARTIAL', 'CREATING'].includes(campaign.status)}
-      />
-      {campaign.derivationIndex !== null && roleAtLeast(org.role, 'OPERATOR') && (
-        <RegenerateCsv
+        <ReclaimPanel
+          sponsored={campaign.fundingMode === 'SPONSORED'}
           campaignId={campaign.id}
-          campaignName={campaign.name}
-          linkCount={campaign.linkCount}
-          derivationIndex={campaign.derivationIndex}
-          keyFingerprint={campaign.keyFingerprint}
-          withCodes={campaign.claimPolicy === 'CODE'}
-          appUrl={env.APP_URL}
+          network={campaign.network === 'public' ? 'public' : 'testnet'}
+          senderPublicKey={campaign.senderPublicKey}
+          assetCode={campaign.assetCode}
+          expiresAt={expiresAt}
+          expired={expired}
+          outstanding={outstanding}
+          outstandingAmount={outstandingAmount}
+          canRenew={operator && expired && !campaign.renewal}
+          alreadyReclaimed={campaign.reclaims.map((reclaim) => ({
+            transactionHash: reclaim.transactionHash,
+            amount: reclaim.amount.toFixed(),
+            balanceCount: reclaim.balanceCount,
+          }))}
         />
-      )}
 
-      <ReclaimPanel
-        sponsored={campaign.fundingMode === 'SPONSORED'}
-        campaignId={campaign.id}
-        network={campaign.network === 'public' ? 'public' : 'testnet'}
-        senderPublicKey={campaign.senderPublicKey}
-        assetCode={campaign.assetCode}
-        expiresAt={campaign.expiresAt.toISOString()}
-        expired={expired}
-        outstanding={outstanding}
-        alreadyReclaimed={campaign.reclaims.map((reclaim) => ({
-          transactionHash: reclaim.transactionHash,
-          amount: reclaim.amount.toString(),
-          balanceCount: reclaim.balanceCount,
-        }))}
-      />
+        {campaign.suspendedAt && suspendPanel}
 
-      <div className="mt-xl flex flex-wrap items-baseline justify-between gap-md">
-        <h2 className="text-headline-md text-on-surface">Links</h2>
-        <div className="flex flex-wrap gap-md">
-          {counts.CLAIMED > 0 && (
-            // Signed receipts (#81): one per settled claim, signed as a bundle and each on its own.
-            <a
-              href={`/api/campaigns/${campaign.id}/receipts?format=csv`}
-              className="font-mono text-label-md text-primary underline-offset-4 hover:underline"
-              data-testid="download-receipts"
-            >
-              Download receipts ({counts.CLAIMED})
-            </a>
-          )}
-          <Link
-            href={`/campaigns/${campaign.id}/links`}
-            className="font-mono text-label-md text-primary underline-offset-4 hover:underline"
-          >
-            {campaign.linkCount > LINK_PREVIEW
-              ? `Showing the first ${Math.min(LINK_PREVIEW, campaign.links.length)} — see all ${campaign.linkCount}`
-              : 'Open the full table'}
-          </Link>
+        {campaign.renewal && (
+          <p className="text-on-surface-variant">
+            The returned money was used for <Link className={TEXT_LINK} href={`/campaigns/${campaign.renewal.id}`}>a new round</Link>.
+            {campaign.renewal.status === 'DRAFT' && <> It is not paid yet. <Link className={TEXT_LINK} href={`/campaigns/new?renew=${campaign.id}`}>Finish it</Link>.</>}
+          </p>
+        )}
+        {campaign.renewalOfId && (
+          <p className="text-on-surface-variant">
+            A new round of <Link className={TEXT_LINK} href={`/campaigns/${campaign.renewalOfId}`}>an earlier campaign</Link>, paid with the {campaign.renewalBudget?.toFixed()} {campaign.assetCode} that came back.
+          </p>
+        )}
+
+        <div className="grid gap-md md:grid-cols-3">
+          <div className="solid-card px-[20px] py-md md:col-span-2">
+            <p className="mb-md flex flex-wrap justify-between gap-x-md">
+              <strong data-testid="claimed-count">{counts.CLAIMED} of {campaign.linkCount} claimed</strong>
+              {outstanding > 0 && <span className="text-on-surface-variant">{outstandingAmount} {campaign.assetCode} {expired ? 'not claimed' : 'still waiting'}</span>}
+            </p>
+            <ClaimedBar claimed={counts.CLAIMED} total={campaign.linkCount} />
+          </div>
+          <div className="solid-card px-[20px] py-md"><Deadline expiresAt={expiresAt} expired={expired} /></div>
         </div>
-      </div>
-      <Table className="mt-md">
-        <TableHead columns={['Label', 'Amount', 'Status', 'Claimant', 'Transaction', '']} />
-        <tbody>
-          {campaign.links.map((link) => (
-            <TableRow key={link.id}>
-              <TableCell>{link.label ?? '—'}{link.recipientPublicKey && <span className="mt-xs block">Assigned: <StellarAddress value={link.recipientPublicKey} /></span>}</TableCell>
-              <TableCell className="font-mono">{link.amount.toFixed()} {campaign.assetCode}</TableCell>
-              <TableCell>
-                <StatusChip status={CHIP[link.status] ?? 'pending'} />
-                {link.suspendedAt && (
-                  <span className="ml-sm font-mono text-label-sm text-on-surface-variant">suspended</span>
-                )}
-              </TableCell>
-              <TableCell>{link.claimedBy ? <StellarAddress value={link.claimedBy} /> : '—'}</TableCell>
-              <TableCell>{link.claimTxHash ? <StellarAddress value={link.claimTxHash} /> : '—'}</TableCell>
-              <TableCell>
-                {canSuspend && link.status === 'ACTIVE' && !link.suspendedAt && !campaign.suspendedAt && !expired && (
-                  <SuspendLinkButton campaignId={campaign.id} linkId={link.id} expiresAt={campaign.expiresAt.toISOString()} />
-                )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </tbody>
-      </Table>
-    </>
+
+        {campaign.links.length > 0 && (
+          <section aria-label="People" className="solid-card overflow-hidden">
+            <PeopleList campaign={{ ...campaign, expired }} links={campaign.links} />
+            {campaign.linkCount > LINK_PREVIEW && (
+              <Link href={`/campaigns/${campaign.id}/links`} className="flex min-h-11 items-center border-t border-outline-variant px-lg py-md text-label-md font-semibold text-primary hover:underline">
+                See all {campaign.linkCount} people
+              </Link>
+            )}
+          </section>
+        )}
+      </LinksAccess>
+
+      <details className="solid-card">
+        <summary className="min-h-11 cursor-pointer content-center px-lg text-label-md font-semibold text-primary">Technical details</summary>
+        <div className="flex flex-col gap-lg border-t border-outline-variant p-lg">
+          <dl className="detail-list text-label-md">
+            <dt className="text-on-surface-variant">Campaign ID</dt><dd className="break-all font-mono" data-testid="campaign-public-id">{campaign.id}</dd>
+            <dt className="text-on-surface-variant">Network</dt><dd>{campaign.network === 'public' ? 'Mainnet' : 'Testnet'}</dd>
+            <dt className="text-on-surface-variant">Paid from</dt><dd className="break-all font-mono">{campaign.senderPublicKey}</dd>
+            {campaign.allowExchangeDeposit && <><dt className="text-on-surface-variant">Exchange accounts</dt><dd>People can claim to a deposit address plus a memo.</dd></>}
+            {campaign.emailReceipts && <><dt className="text-on-surface-variant">Email receipts</dt><dd>People reached by email get a signed receipt when they claim.</dd></>}
+            {campaign.receiveAsAssets.length > 0 && <><dt className="text-on-surface-variant">Can receive as</dt><dd className="break-all">{campaign.receiveAsAssets.map(assetLabel).join(', ')}</dd></>}
+          </dl>
+          {approval.satisfied && approvalPanel}
+          <FundingTransactions key={campaign.id} campaignId={campaign.id} network={campaign.network} />
+          {['ACTIVE', 'PARTIAL', 'EXPIRED', 'RECLAIMED'].includes(campaign.status) && <OutstandingPanel campaignId={campaign.id} canEdit={operator} />}
+          <Link href={`/campaigns/${campaign.id}/links`} className={`self-start text-label-md ${TEXT_LINK}`}>Everyone, with references and payments</Link>
+        </div>
+      </details>
+    </div>
   )
+}
+
+/** Code, plus the issuer when two assets share the code. */
+function assetLabel(ref: string, _index: number, all: string[]): string {
+  const [code = '', issuer] = ref.split(':')
+  const collides = all.filter((other) => other.split(':')[0] === code).length > 1
+  return collides && issuer ? `${code} (${issuer.slice(0, 4)}…${issuer.slice(-4)})` : code
 }

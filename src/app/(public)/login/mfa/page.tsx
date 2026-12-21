@@ -23,10 +23,10 @@ export default async function MfaPage() {
 
   return (
     <AuthShell authenticated>
-      <h1 className="text-headline-lg text-primary">Second factor</h1>
+      <h1 className="text-headline-lg text-primary">One more step</h1>
       <p className="mt-sm text-body-md text-on-surface-variant">
         Signed in as <span className="font-mono">{session.user.username}</span>.
-        Present your second factor to continue.
+        Confirm it is you to continue.
       </p>
       <div className="mt-lg">
         <MfaLogin

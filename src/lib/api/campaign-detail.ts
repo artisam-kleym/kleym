@@ -14,6 +14,7 @@ import { z } from 'zod'
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
 import { owned } from './session-guard'
+import { serialiseAmount } from './campaigns'
 import { LINK_ORDER } from './link-order'
 import { outstandingLinks } from './suspend'
 
@@ -51,6 +52,8 @@ export async function statusCounts(campaignId: string): Promise<StatusCounts> {
 }
 
 export const LINK_SELECT = {
+  // Public half only: matches a row to the link its sender's backup key makes in the browser.
+  ephemeralPublicKey: true,
   id: true, status: true, label: true, recipientPublicKey: true, reference: true, category: true, claimedBy: true, claimTxHash: true, claimedAt: true,
   // The deposit memo TX2 carried (#75): how an exchange credited the claimant. Beside the claimant, for a dispute.
   claimMemoType: true, claimMemo: true,
@@ -75,7 +78,15 @@ export async function linksPage(campaignId: string, query: LinksQuery) {
       select: LINK_SELECT,
     }),
   ])
-  return { links, total, page: query.page, perPage: query.perPage }
+  // An unnamed person is known by their place in the whole campaign, as in the links file, whatever the filter.
+  const ids = query.status && links.some((link) => !link.label)
+    ? (await prisma.claimLink.findMany({ where: { campaignId }, orderBy: LINK_ORDER, select: { id: true } })).map((link) => link.id)
+    : null
+  const first = (query.page - 1) * query.perPage + 1
+  return {
+    links: links.map((link, index) => ({ ...link, number: ids ? ids.indexOf(link.id) + 1 : first + index })),
+    total, page: query.page, perPage: query.perPage,
+  }
 }
 
 /**
@@ -87,6 +98,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
     where: owned(id, organizationId),
     select: {
       id: true, userId: true, signedById: true, name: true, status: true, assetCode: true, amountPerLink: true, receiveAsAssets: true, variableAmounts: true, derivationIndex: true, keyFingerprint: true, claimPolicy: true, allowExchangeDeposit: true, emailReceipts: true,
+      csvExportedAt: true, templateRun: { select: { status: true } },
       linkCount: true, expiresAt: true, senderPublicKey: true, network: true, fundingMode: true,
       renewalOfId: true, renewalBudget: true, renewal: { select: { id: true, status: true } },
       screeningDecision: true, screeningReason: true, screenedAt: true,
@@ -100,7 +112,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
   })
   if (!campaign) return null
 
-  const [counts, outstandingLinksRow, suspendedLinks, inFlight] = await Promise.all([
+  const [counts, outstandingLinksRow, suspendedLinks, inFlight, unpaid] = await Promise.all([
     statusCounts(campaign.id),
     /*
      * What the outstanding links are worth, in the campaign's asset — the SUM
@@ -117,12 +129,15 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
      * should see that number before and after they act.
      */
     prisma.strandedAccount.count({ where: { campaignId: campaign.id, link: { status: 'ACTIVE' } } }),
+    // What Finish paying will ask the wallet for: links whose payment never confirmed.
+    prisma.claimLink.aggregate({ where: { campaignId: campaign.id, status: { in: ['PENDING', 'FAILED'] } }, _sum: { amount: true } }),
   ])
   return {
     campaign,
     counts,
     outstanding: outstandingLinksRow.count,
     outstandingAmount: outstandingLinksRow.amount,
+    unpaidAmount: serialiseAmount(unpaid._sum.amount ?? 0),
     suspendedLinks,
     inFlight,
     // Answered once, here, rather than by reading the clock during render.
@@ -134,7 +149,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
 export async function loadCampaignHeader(id: string, organizationId: string) {
   const campaign = await prisma.campaign.findFirst({
     where: owned(id, organizationId),
-    select: { id: true, name: true, assetCode: true, amountPerLink: true, linkCount: true, expiresAt: true, suspendedAt: true, status: true, variableAmounts: true },
+    select: { id: true, name: true, network: true, assetCode: true, amountPerLink: true, linkCount: true, expiresAt: true, suspendedAt: true, status: true, variableAmounts: true, derivationIndex: true, keyFingerprint: true, claimPolicy: true },
   })
   if (!campaign) return null
   // Answered here, not during render — the same reason loadCampaignDetail gives.

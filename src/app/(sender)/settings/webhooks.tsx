@@ -48,21 +48,20 @@ export function Webhooks({ endpoints, events, owner }: { endpoints: EndpointRow[
 
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
+    const element = event.currentTarget
+    const form = new FormData(element)
     const url = String(form.get('url') ?? '').trim()
     const chosen = events.filter((e) => form.get(`event:${e}`) === 'on')
     const body = await call('/api/org/webhooks', { method: 'POST', body: JSON.stringify({ url, events: chosen }) })
     if (body?.signingKey) setIssued({ url, signingKey: String(body.signingKey) })
-    event.currentTarget?.reset?.()
+    if (body) element.reset()
   }
 
   return (
-    <section className="mt-xl">
-      <h2 className="text-headline-sm text-on-surface">Webhooks</h2>
-      <p className="mt-xs text-body-md text-on-surface-variant">
-        Kleym POSTs a signed JSON body to each endpoint when something happens. Payloads carry ids,
-        public keys and transaction hashes — never a claim link. Failed deliveries are retried with backoff
-        for about an hour, then parked; an endpoint that keeps failing is disabled until you re-enable it.
+    <>
+      <p className="text-on-surface-variant">
+        Kleym sends a signed JSON message to each address when something happens. It never contains a claim link.
+        If your system does not answer, Kleym retries for about an hour. If it keeps failing, Kleym turns that address off until you turn it back on.
       </p>
 
       {issued && (
@@ -75,12 +74,12 @@ export function Webhooks({ endpoints, events, owner }: { endpoints: EndpointRow[
       )}
 
       {owner && (
-        <form onSubmit={add} className="mt-md flex flex-col gap-md">
+        <form onSubmit={add} className="flex flex-col gap-md">
           <div className="max-w-[36rem]">
-            <Input label="Endpoint URL" name="url" type="url" placeholder="https://payroll.example.com/kleym/webhooks" required />
+            <Input label="Web address" name="url" type="url" placeholder="https://payroll.example.com/kleym/webhooks" required />
           </div>
           <fieldset className="flex flex-wrap gap-md">
-            <legend className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Events</legend>
+            <legend className="mb-xs text-label-md font-semibold text-on-surface">Send a message for</legend>
             {events.map((e) => (
               <label key={e} className="flex items-center gap-sm font-mono text-label-md text-on-surface">
                 <input type="checkbox" name={`event:${e}`} defaultChecked className="h-5 w-5" />
@@ -88,28 +87,28 @@ export function Webhooks({ endpoints, events, owner }: { endpoints: EndpointRow[
               </label>
             ))}
           </fieldset>
-          <Button type="submit" variant="secondary" disabled={busy} className="self-start">Add endpoint</Button>
+          <Button type="submit" variant="secondary" disabled={busy} className="self-start">Add address</Button>
         </form>
       )}
 
-      {error && <p role="alert" className="mt-sm font-mono text-label-sm text-error">{error}</p>}
+      {error && <p role="alert" className="text-error">{error}</p>}
 
       {endpoints.length > 0 && (
-        <Table className="mt-lg">
-          <TableHead columns={['Endpoint', 'Events', 'Status', 'Parked', owner ? '' : ' ']} />
+        <Table>
+          <TableHead columns={['Web address', 'Messages', 'Status', 'Not delivered', owner ? '' : ' ']} />
           <tbody>
             {endpoints.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="font-mono break-all">{e.url}</TableCell>
                 <TableCell className="font-mono text-label-sm">{e.events.join(', ')}</TableCell>
-                <TableCell className={e.disabledAt ? 'text-error' : ''}>{e.disabledAt ? 'Disabled after repeated failures' : 'Active'}</TableCell>
+                <TableCell className={e.disabledAt ? 'text-error' : ''}>{e.disabledAt ? 'Turned off after failures' : 'Active'}</TableCell>
                 <TableCell className={e.parked > 0 ? 'text-error' : 'text-on-surface-variant'}>{e.parked}</TableCell>
                 <TableCell>
                   {owner && (
                     <span className="flex gap-sm">
                       {e.disabledAt && (
                         <Button type="button" variant="secondary" disabled={busy} onClick={() => void call(`/api/org/webhooks/${e.id}`, { method: 'PATCH', body: JSON.stringify({ enabled: true }) })}>
-                          Re-enable
+                          Turn on
                         </Button>
                       )}
                       <Button type="button" variant="secondary" disabled={busy} onClick={() => void call(`/api/org/webhooks/${e.id}`, { method: 'DELETE' })}>
@@ -123,6 +122,6 @@ export function Webhooks({ endpoints, events, owner }: { endpoints: EndpointRow[
           </tbody>
         </Table>
       )}
-    </section>
+    </>
   )
 }

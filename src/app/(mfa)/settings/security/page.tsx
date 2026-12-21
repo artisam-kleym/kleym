@@ -31,11 +31,11 @@ export default async function SecurityPage({
 
   return (
     <AuthShell wide authenticated>
-      <h1 className="text-headline-lg text-primary">Second factor</h1>
+      <h1 className="text-headline-lg text-primary">Extra sign-in step</h1>
       <p className="mt-sm text-body-md text-on-surface-variant">
         {required
-          ? 'Your organisation requires a second factor for your role. Enrol one to continue.'
-          : 'An authenticator app, a passkey, or both. Signing a campaign, reclaiming funds and issuing an API key ask for a fresh factor each time.'}
+          ? 'Your team requires this for your role. Set up one of these to continue.'
+          : 'Set up a passkey, an app on your phone, or both. Kleym asks for it when you sign in, pay, get money back or make an API key.'}
       </p>
       <Security
         username={session.user.username}

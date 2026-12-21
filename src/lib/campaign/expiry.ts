@@ -6,9 +6,9 @@ export function localExpiry(instant: Date): string {
 
 export const EXPIRY_PRESETS = [
   { id: '1h', label: '1 hour', minutes: 60 },
-  { id: '24h', label: '24 hours', minutes: 1_440 },
-  { id: '7d', label: '7 days', minutes: 10_080 },
-  { id: '30d', label: '30 days', minutes: 43_200 },
+  { id: '24h', label: '1 day', minutes: 1_440 },
+  { id: '7d', label: '1 week', minutes: 10_080 },
+  { id: '30d', label: '1 month', minutes: 43_200 },
 ] as const
 
 export type ExpiryChoice = typeof EXPIRY_PRESETS[number]['id'] | 'custom'
@@ -41,4 +41,9 @@ export function expiryDescription(local: string): string {
   const date = new Date(local)
   if (Number.isNaN(date.getTime())) return 'Choose a valid expiry date and time.'
   return `${date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} (${Intl.DateTimeFormat().resolvedOptions().timeZone}) · ${date.toISOString().replace('T', ' ')} UTC`
+}
+
+/** The deadline as an organizer reads it: their own clock, with the zone named. */
+export function expiryShort(local: string): string {
+  return new Date(local).toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
 }

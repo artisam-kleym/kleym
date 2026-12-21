@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic'
 export const metadata: Metadata = {
   title: 'Kleym',
   description: 'Distribute Stellar assets with a link. No wallet address required.',
+  icons: '/brand/kleym-k.png',
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

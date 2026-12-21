@@ -14,8 +14,8 @@
 import Decimal from 'decimal.js'
 import { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
-import { CAMPAIGN_ORDER } from './campaign-list'
-import { serialiseAmount } from './campaigns'
+import type { HomeTab } from '@/lib/campaign/plain-words'
+import { homeTabWhere, listCampaigns } from './campaign-list'
 
 export interface DistributedRow {
   /**
@@ -70,71 +70,26 @@ export async function distributedByAsset(organizationId: string): Promise<Distri
   }))
 }
 
-export interface DashboardCounts {
-  activeCampaigns: number
-  /** ACTIVE links — batch confirmed, not yet claimed — whatever their expiry. */
-  pendingClaims: number
-  /** The subset of those whose campaign has not expired: still claimable. */
-  outstanding: number
-}
-
-export async function dashboardCounts(organizationId: string, now: Date = new Date()): Promise<DashboardCounts> {
-  const [activeCampaigns, pendingClaims, outstanding] = await Promise.all([
-    prisma.campaign.count({ where: { organizationId, status: { in: ['ACTIVE', 'PARTIAL'] } } }),
-    prisma.claimLink.count({ where: { campaign: { organizationId }, status: 'ACTIVE', balanceId: { not: null } } }),
-    prisma.claimLink.count({
-      where: { campaign: { organizationId, expiresAt: { gt: now } }, status: 'ACTIVE', balanceId: { not: null } },
-    }),
-  ])
-  return { activeCampaigns, pendingClaims, outstanding }
-}
-
-export const RECENT_CAMPAIGNS = 5
-
-export interface RecentCampaign {
-  id: string
-  name: string
-  status: string
-  assetCode: string
-  amountPerLink: string
-  /** True once the links pay different amounts (#73): the page says "varies", not the default. */
-  variableAmounts: boolean
-  linkCount: number
-  claimed: number
-  createdAt: Date
-}
-
-/** The most recent few, with a `_count` for claimed — never the links. */
-export async function recentCampaigns(organizationId: string): Promise<RecentCampaign[]> {
-  const rows = await prisma.campaign.findMany({
-    where: { organizationId },
-    orderBy: CAMPAIGN_ORDER,
-    take: RECENT_CAMPAIGNS,
-    select: {
-      id: true, name: true, status: true, assetCode: true, amountPerLink: true, variableAmounts: true, linkCount: true, createdAt: true,
-      _count: { select: { links: { where: { status: 'CLAIMED' } } } },
-    },
+/** Links with money in them that somebody can still claim. */
+export function outstandingCount(organizationId: string, now: Date = new Date()): Promise<number> {
+  return prisma.claimLink.count({
+    where: { campaign: { organizationId, expiresAt: { gt: now } }, status: 'ACTIVE', balanceId: { not: null } },
   })
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    status: row.status,
-    assetCode: row.assetCode,
-    amountPerLink: serialiseAmount(row.amountPerLink),
-    variableAmounts: row.variableAmounts,
-    linkCount: row.linkCount,
-    claimed: row._count.links,
-    createdAt: row.createdAt,
-  }))
 }
 
-export async function loadDashboard(organizationId: string) {
-  const [distributed, counts, recent] = await Promise.all([
+export const HOME_PAGE_SIZE = 10
+
+export async function loadDashboard(organizationId: string, tab: HomeTab = 'active', page = 1, now: Date = new Date()) {
+  const [distributed, outstanding, campaigns, otherTotal] = await Promise.all([
     distributedByAsset(organizationId),
-    dashboardCounts(organizationId),
-    recentCampaigns(organizationId),
+    outstandingCount(organizationId, now),
+    listCampaigns(organizationId, { page, perPage: HOME_PAGE_SIZE }, tab, now),
+    prisma.campaign.count({ where: { organizationId, AND: homeTabWhere(tab === 'active' ? 'finished' : 'active', now) } }),
   ])
-  return { distributed, counts, recent }
+  const totals: Record<HomeTab, number> = tab === 'active'
+    ? { active: campaigns.total, finished: otherTotal }
+    : { active: otherTotal, finished: campaigns.total }
+  return { distributed, outstanding, campaigns, totals, now }
 }
 
 /**

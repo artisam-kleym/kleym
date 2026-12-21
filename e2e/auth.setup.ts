@@ -21,7 +21,7 @@ setup('authenticate', async ({ page }) => {
   await page.getByRole('button', { name: /sign in/i }).click()
 
   await page.waitForURL(/\/dashboard/)
-  await expect(page.getByRole('heading', { name: /dashboard/i })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your prize campaigns' })).toBeVisible()
 
   await page.context().storageState({ path: STORAGE_STATE })
 })

@@ -24,8 +24,8 @@ const STEPS = [
     body: 'Choose your funding wallet, asset and expiry. Give every link the same amount, or set individual prizes.',
   },
   {
-    title: 'Save your links. Sign the funding.',
-    body: 'Download your private CSV and keep your recovery phrase safe. Review the total, then approve the funding batches in your wallet.',
+    title: 'Save your links. Approve the payment.',
+    body: 'Kleym saves an Excel file of your links to your device and protects them with your passkey. Check the total, then approve the payment in your wallet.',
   },
   {
     title: 'Share each person’s link',
@@ -47,11 +47,11 @@ const QUESTIONS = [
   },
   {
     title: 'What happens when a link expires?',
-    body: 'An expired link can no longer be claimed by its recipient. The funding owner can reclaim eligible unclaimed funds from the campaign by approving a transaction in their wallet. Expiry makes funds reclaimable; it does not automatically send them back.',
+    body: 'An expired link can no longer be claimed by its recipient. You can then take back what nobody claimed: open the campaign, choose Get it back and approve it in your wallet. It does not come back by itself.',
   },
   {
     title: 'What should I save before sharing?',
-    body: 'Keep the complete secrets CSV and your recovery phrase private and securely backed up. The link keys are generated in your browser and are not sent to Kleym’s servers. Kleym cannot recover them for you. Share only each recipient’s individual claim URL.',
+    body: 'Keep your links file private: anyone who has a link can use it. Lost the file? Your passkey, or the 12 backup words you can use instead, makes the same links again. The links are made in your browser and never sent to Kleym, so Kleym cannot recover them for you. Give each person only their own link.',
   },
 ]
 
@@ -72,7 +72,8 @@ export function MarketingHome({
       <header className={s.header}>
         <div className={`${s.wrap} ${s.headerInner}`}>
           <a href="#top" className={s.brand} aria-label="Kleym home">
-            <Icon name="toll" size={32} filled />
+            {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+            <img src="/brand/kleym-k.png" alt="" width={32} height={32} />
             <span>Kleym</span>
           </a>
           <nav className={s.nav} aria-label="Homepage">
@@ -290,8 +291,8 @@ export function MarketingHome({
               </span>
               <h3>A clear expiry</h3>
               <p>
-                Choose when claiming ends. Reclaim eligible unused funds with
-                your funding wallet’s approval.
+                Choose when claiming ends. After that, take back what nobody
+                claimed with your wallet’s approval.
               </p>
             </article>
             <article>
@@ -300,8 +301,8 @@ export function MarketingHome({
               </span>
               <h3>Links you keep privately</h3>
               <p>
-                Generate keys in your browser and save the CSV before funding.
-                You control who receives each link.
+                Your links are made in your browser and saved to your device
+                before you pay. You choose who gets each one.
               </p>
             </article>
             <article>
@@ -328,8 +329,8 @@ export function MarketingHome({
                 <h2 id="how-title">From campaign to wallet.</h2>
               </div>
               <p>
-                Review the amounts, save your export, and let each recipient
-                claim their own prize.
+                Check the amounts, save your links, and let each person claim
+                their own prize.
               </p>
             </div>
             <ol className={s.steps}>
@@ -449,7 +450,8 @@ export function MarketingHome({
         <div className={`${s.wrap} ${s.footerTop}`}>
           <div>
             <a href="#top" className={s.brand}>
-              <Icon name="toll" size={24} filled />
+              {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+              <img src="/brand/kleym-k.png" alt="" width={24} height={24} />
               <span>Kleym</span>
             </a>
             <p>Stellar assets. Personal claim links.</p>

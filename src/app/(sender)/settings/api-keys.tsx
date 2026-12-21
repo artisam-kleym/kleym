@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Button, Input, Table, TableCell, TableHead, TableRow, WarningPanel } from '@/components/ui'
+import { Button, Input, LocalTime, Table, TableCell, TableHead, TableRow, WarningPanel } from '@/components/ui'
 import { useStepUp } from '@/components/mfa/use-step-up'
 
 interface KeyRow {
@@ -71,7 +71,7 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
     setError(null)
     const response = await fetch(`/api/settings/api-keys/${id}`, { method: 'DELETE' })
     if (!response.ok && response.status !== 404) {
-      setError('That key could not be revoked. Try again.')
+      setError('That key could not be turned off. Try again.')
       return
     }
     setKeys((current) =>
@@ -82,14 +82,17 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
   }
 
   return (
-    <div className="mt-lg flex flex-col gap-lg">
+    <div className="flex flex-col gap-lg">
+      <p className="text-on-surface-variant">
+        Use these with the @kleym/sdk or the command line. Link keys are made on your own machine, so an API key never lets Kleym see a link.
+      </p>
       <form onSubmit={create} className="grid min-w-0 max-w-2xl grid-cols-1 gap-sm sm:flex sm:flex-wrap sm:items-end">
         <Input label="Key name" name="name" maxLength={60} required className="min-w-0 sm:min-w-[14rem] flex-1" placeholder="CI reporting" />
         <label className="flex flex-col gap-xs">
-          <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Scope</span>
+          <span className="text-label-md font-semibold text-on-surface">What it can do</span>
           <select name="scope" defaultValue="READ" className="rounded-lg border border-outline bg-surface-container-low px-4 py-3 font-mono text-body-md md:text-label-md text-on-surface">
-            <option value="READ">Read — campaigns and links</option>
-            <option value="WRITE">Write — create and fund campaigns via the SDK</option>
+            <option value="READ">Only read campaigns and links</option>
+            <option value="WRITE">Read, create and pay campaigns</option>
           </select>
         </label>
         <Button type="submit" disabled={pending}>
@@ -97,8 +100,7 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
         </Button>
       </form>
       <p className="text-label-md text-on-surface-variant">
-        A write key can create campaigns, register public keys, mark the export gate and submit batches you signed.
-        Keys issued before scopes existed are read-only. Neither scope can ever hand us a seed.
+        A key that can pay still needs your wallet: it only sends payments you already approved there.
       </p>
 
       {stepUp.panel}
@@ -115,8 +117,7 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
             heading={`Copy ${issued.name} now`}
             consequence="This key will never be shown again."
           >
-            Kleym stores only a hash of it, so nobody — including us — can retrieve it
-            later. If you lose it, revoke the key and create another.
+            Nobody can get it back later, not even Kleym. If you lose it, turn this key off and make another.
           </WarningPanel>
 
           <div className="flex items-center gap-sm">
@@ -140,21 +141,21 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
         <p className="text-body-md text-on-surface-variant">No API keys yet.</p>
       ) : (
         <Table>
-          <TableHead columns={['Name', 'Scope', 'Prefix', 'Last used', 'Status', 'Actions']} />
+          <TableHead columns={['Name', 'Can', 'Starts with', 'Last used', 'Status', '']} />
           <tbody>
           {keys.map((key) => (
             <TableRow key={key.id}>
               <TableCell>{key.name}</TableCell>
-              <TableCell className="font-mono text-label-sm">{key.scope === 'WRITE' ? 'Write' : 'Read'}</TableCell>
+              <TableCell>{key.scope === 'WRITE' ? 'Read, create and pay' : 'Only read'}</TableCell>
               <TableCell>
                 <code className="font-mono text-label-sm text-on-surface-variant">{key.prefix}…</code>
               </TableCell>
-              <TableCell>{key.lastUsedAt ? formatDate(key.lastUsedAt) : 'Never'}</TableCell>
-              <TableCell>{key.revokedAt ? 'Revoked' : 'Active'}</TableCell>
+              <TableCell>{key.lastUsedAt ? <LocalTime iso={key.lastUsedAt} /> : 'Never'}</TableCell>
+              <TableCell>{key.revokedAt ? 'Turned off' : 'Active'}</TableCell>
               <TableCell>
                 {!key.revokedAt && (
                   <Button type="button" variant="tertiary" onClick={() => void revoke(key.id)}>
-                    Revoke
+                    Turn off
                   </Button>
                 )}
               </TableCell>
@@ -165,8 +166,4 @@ export function ApiKeys({ initialKeys }: { initialKeys: KeyRow[] }) {
       )}
     </div>
   )
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toISOString().slice(0, 16).replace('T', ' ')
 }

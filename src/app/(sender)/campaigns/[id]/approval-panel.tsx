@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui'
+import { Button, LocalTime } from '@/components/ui'
 
 export interface ApprovalView {
   required: boolean
@@ -62,22 +62,22 @@ export function ApprovalPanel({
   return (
     <section
       aria-label="Approval"
-      className={`mt-lg rounded-lg border p-md ${status.satisfied ? 'border-action/40 bg-action/10' : 'border-accent-yellow/50 bg-accent-yellow/10'}`}
+      className={`rounded-lg border p-md ${status.satisfied ? 'border-action/40 bg-action/10' : 'border-accent-yellow/50 bg-accent-yellow/10'}`}
       data-testid="approval-panel"
     >
       <p className="text-body-md font-bold text-on-surface">
         {status.satisfied
-          ? `Approved — ${status.granted} of ${status.needed} required`
-          : `Awaiting approval — ${status.granted} of ${status.needed}`}
+          ? `Approved by ${status.granted} of ${status.needed}`
+          : `Waiting for approval: ${status.granted} of ${status.needed} so far`}
       </p>
       {status.reason && <p className="mt-xs text-body-md text-on-surface-variant">{status.reason}</p>}
       {status.approvers.length > 0 && (
-        <ul className="mt-sm space-y-1 font-mono text-label-sm text-on-surface-variant">
+        <ul className="mt-sm space-y-1 text-label-md text-on-surface-variant">
           {status.approvers.map((a) => (
             <li key={a.username}>
-              {a.username} · {a.decision.toLowerCase()} · {new Date(a.at).toUTCString()}
-              {!a.current && ' · for earlier terms'}
-              {a.voided && ' · campaign maker; approval does not count'}
+              {a.username} {a.decision === 'APPROVED' ? 'said yes' : 'said no'} on <LocalTime iso={a.at} />
+              {!a.current && ', before the campaign changed'}
+              {a.voided && ', but made the campaign, so it does not count'}
               {a.note && ` — “${a.note}”`}
             </li>
           ))}
@@ -88,7 +88,7 @@ export function ApprovalPanel({
       )}
       {canDecide && !isCreator && (
         <div className="mt-md flex flex-wrap items-end gap-sm">
-          <label className="flex min-w-[14rem] flex-1 flex-col gap-xs font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">
+          <label className="flex min-w-[14rem] flex-1 flex-col gap-xs font-mono text-label-md text-on-surface-variant">
             Note (optional)
             <input
               value={note}

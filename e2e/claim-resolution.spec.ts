@@ -15,17 +15,17 @@ for(const platform of ['desktop','android'] as const){
      if(failure==='malformed-json')return route.fulfill({contentType:'application/json',body:'not-json'})
      return route.fulfill({status:Number(failure),json:{status:Number(failure)}})
     })
-    await page.goto('/claim#s='+secret);await expect(page.getByTestId('claim-state')).toHaveText('failed')
+    await page.goto('/claim#s='+secret);await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'failed')
     await expect(page.getByText('This link is not valid',{exact:false})).toHaveCount(0)
     expect(await page.evaluate(()=>location.hash)).toBe('')
-    await page.getByTestId('claim-retry').click();await expect(page.getByTestId('claim-state')).toHaveText('ready')
+    await page.getByTestId('claim-retry').click();await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'ready')
     expect(reads).toBe(2);expect(posts).toEqual([]);expect(requests.some(request=>request.includes(secret))).toBe(false)
     await expect(page.getByTestId(platform==='android'?'claim-connect-mobile':'claim-connect')).toBeVisible()
    })
   }
   test('keeps genuinely unavailable links terminal and reveals no reason',async({page})=>{
    await page.route('**/api/claims/resolve*',route=>route.fulfill({json:{status:'unavailable',assetCode:null,assetIssuer:null,amount:null,senderName:null,expiresAt:null,network:null}}))
-   await page.goto('/claim#s='+Keypair.random().secret());await expect(page.getByTestId('claim-state')).toHaveText('invalid');await expect(page.getByTestId('claim-retry')).toHaveCount(0)
+   await page.goto('/claim#s='+Keypair.random().secret());await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'invalid');await expect(page.getByTestId('claim-retry')).toHaveCount(0)
   })
  })
 }

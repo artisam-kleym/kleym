@@ -1,0 +1,64 @@
+'use client'
+
+/**
+ * Gets the organizer's backup key: one passkey for every campaign, or their
+ * twelve words where the device cannot do that. The phrase goes to the caller
+ * and is not kept, stored or sent (lib/campaign/backup-key.ts).
+ */
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui'
+import { BackupKeyUnsupported, backupKeySupported, createBackupKey, hasSavedBackupKey, unlockBackupKey } from '@/lib/campaign/backup-key'
+import { PhrasePanel } from './phrase-panel'
+
+export function BackupPanel({ onPhrase, existingOnly = false }: {
+  onPhrase: (phrase: string) => void
+  /** Opening an existing campaign's links: a new key would never match. */
+  existingOnly?: boolean
+}) {
+  const [saved] = useState(hasSavedBackupKey)
+  const [supported, setSupported] = useState(true)
+  const [words, setWords] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { void backupKeySupported().then(setSupported) }, [])
+
+  async function run(get: () => Promise<string>) {
+    setBusy(true)
+    setError(null)
+    try {
+      onPhrase(await get())
+    } catch (caught) {
+      if (caught instanceof BackupKeyUnsupported) setError(`${caught.message} You can use 12 words instead.`)
+      else if (caught instanceof DOMException && caught.name === 'NotAllowedError') setError('The passkey was not confirmed. Try again, or use 12 words instead.')
+      else setError('The passkey could not be used here. Try again, or use 12 words instead.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (words || !supported) {
+    return (
+      <div className="flex flex-col gap-sm">
+        {!supported && <p className="text-label-md text-on-surface-variant">This browser cannot keep a backup key with a passkey, so Kleym uses 12 words instead.</p>}
+        <PhrasePanel onConfirmed={onPhrase} existingOnly={existingOnly} />
+        {supported && <button type="button" className="min-h-11 self-start text-label-md text-primary underline" onClick={() => setWords(false)}>Use a passkey instead</button>}
+      </div>
+    )
+  }
+
+  const known = saved || existingOnly
+  return (
+    <div className="flex flex-col items-start gap-sm" data-testid="backup-panel">
+      <div className="flex flex-wrap gap-sm">
+        <Button type="button" disabled={busy} aria-busy={busy} data-testid={known ? 'backup-unlock' : 'backup-create'}
+          onClick={() => void run(known ? () => unlockBackupKey() : createBackupKey)}>
+          {busy ? 'Waiting for your passkey…' : known ? 'Unlock with my passkey' : 'Set up backup key'}
+        </Button>
+        {!existingOnly && !saved && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(() => unlockBackupKey('any'))} data-testid="backup-existing">I already have one</Button>}
+        {saved && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(() => unlockBackupKey('any'))}>Use a different passkey</Button>}
+      </div>
+      {error && <p role="alert" className="text-label-md text-error">{error}</p>}
+      <button type="button" disabled={busy} className="min-h-11 text-label-md text-primary underline" onClick={() => setWords(true)} data-testid="backup-words">Use 12 words instead</button>
+    </div>
+  )
+}

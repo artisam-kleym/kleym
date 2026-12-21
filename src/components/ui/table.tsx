@@ -75,51 +75,6 @@ export function TableCell({
   )
 }
 
-/** §5.5 progress cell. `expired` swaps the fill to outline-variant. */
-export function ProgressCell({
-  claimed,
-  total,
-  expired = false,
-}: {
-  claimed: number
-  total: number
-  expired?: boolean
-}) {
-  const percent = total === 0 ? 0 : Math.round((claimed / total) * 100)
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between font-mono text-label-sm text-on-surface-variant">
-        <span>
-          {claimed} / {total} claimed
-        </span>
-        <span>{percent}%</span>
-      </div>
-      <div
-        role="progressbar"
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={`${claimed} of ${total} claimed`}
-        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-container-high"
-      >
-        <div
-          className={clsx(
-            'h-full rounded-full',
-            // Bucketed to 5%: a width is dynamic and cannot be a fixed class
-            // otherwise, and an inline style attribute is CSP-refused. The
-            // exact value stays in aria-valuenow and the label above.
-            // Clamped as well as bucketed: an out-of-range percent would name
-            // a class that does not exist, leaving the fill unstyled at 0 —
-            // where the inline style it replaced merely overflowed and clipped.
-            `progress-${Math.min(100, Math.max(0, Math.round(percent / 5) * 5))}`,
-            expired ? 'bg-outline-variant' : 'bg-action',
-          )}
-        />
-      </div>
-    </div>
-  )
-}
-
 /**
  * §3: every Stellar address, hash or balance ID is mono, truncated, copyable.
  * Never render a raw 56-character key inline — it destroys the layout and is

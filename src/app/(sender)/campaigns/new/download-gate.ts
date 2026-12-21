@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * The CSV hard gate. SPEC.md §5.3 step 3, §10.11.
+ * The export hard gate. SPEC.md §5.3 step 3, §10.11.
  *
  * Continue is unreachable until the download has FIRED — not until a button
  * was rendered, not until the user clicked something. The gate is a piece of
@@ -11,7 +11,7 @@
  * Kept out of the component so the rule is testable on its own and cannot be
  * loosened by a JSX edit.
  */
-import { buildCsv, claimUrl, csvFilename, type CsvRow } from '@/lib/campaign/csv'
+import { buildCsv, buildLinksWorkbook, claimUrl, csvFilename, exportFilename, type CsvRow } from '@/lib/campaign/csv'
 import type { EphemeralKey } from '@/lib/campaign/keygen'
 
 export interface DownloadResult {
@@ -21,7 +21,7 @@ export interface DownloadResult {
 }
 
 /**
- * Writes the CSV to the user's disk via a Blob and an object URL.
+ * Writes the links file to the user's disk via a Blob and an object URL.
  *
  * A Blob, not a server round trip: an endpoint that returned this file would
  * mean the server held the seeds (AGENT.md §1). The object URL is revoked
@@ -33,13 +33,16 @@ export function triggerDownload(
   campaignName: string,
   appUrl: string,
   withCodes = false,
+  /** Set for an Excel workbook; without it the file is the full CSV. */
+  excel: { amount: string; assetCode: string } | null = null,
 ): DownloadResult {
   if (keys.length === 0) throw new Error('refusing to download an empty secrets file')
 
   const rows: CsvRow[] = keys.map((key) => ({ key, url: claimUrl(appUrl, key.secret) }))
-  const filename = csvFilename(campaignName)
-
-  const blob = new Blob([buildCsv(rows, { requireCodes: withCodes })], { type: 'text/csv;charset=utf-8' })
+  const filename = excel ? exportFilename(campaignName, 'links.xlsx') : csvFilename(campaignName)
+  const blob = excel
+    ? new Blob([buildLinksWorkbook(rows, excel, { requireCodes: withCodes })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    : new Blob([buildCsv(rows, { requireCodes: withCodes })], { type: 'text/csv;charset=utf-8' })
   const href = URL.createObjectURL(blob)
 
   const anchor = document.createElement('a')

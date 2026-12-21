@@ -40,7 +40,7 @@ try {
   await frame.getByRole('button',{name:'Connect Lantern',exact:true}).click()
   await frame.getByRole('button',{name:'Claim 1 USDC',exact:true}).waitFor()
   assert.deepEqual(await page.evaluate(()=>window.requests),['lantern:getPublicKey'])
-  assert.equal(await frame.getByText('Destination: '+wallet,{exact:true}).count(),1)
+  assert.equal(await frame.getByText('Destination: '+wallet.slice(0,6)+'…'+wallet.slice(-6),{exact:true}).count(),1)
   assert.equal(new URL(page.frames()[1].url()).hash,'')
   await page.screenshot({path:out+'/embedded-lantern-claim.png'})
   checks.push('Trusted Android iframe hydrates, selects Lantern, validates connect response and does not submit/sign on connect')

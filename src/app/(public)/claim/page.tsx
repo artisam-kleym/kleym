@@ -1,6 +1,5 @@
 import { env } from '@/lib/config/env'
 import { ClaimFlow } from './claim-flow'
-import { Icon } from '@/components/ui/icon'
 
 /**
  * REQUIRED, not an optimisation choice.
@@ -41,7 +40,8 @@ export default function ClaimPage() {
 
       <div className="relative w-full max-w-[520px]">
         <div className="claim-brand">
-          <Icon name="toll" size={24} filled />
+          {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+          <img src="/brand/kleym-k.png" alt="" width={28} height={28} />
           Kleym
         </div>
         <h1 className="sr-only">Claim your funds</h1>

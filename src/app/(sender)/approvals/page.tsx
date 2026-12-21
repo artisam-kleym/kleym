@@ -1,9 +1,9 @@
-import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
-import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
+import { EmptyState } from '@/components/list/filters'
+import { PageTop } from '@/components/list/page-top'
+import { LocalTime, StateBadge } from '@/components/ui'
 import { approvalQueue } from '@/lib/api/approvals'
-import { Table, TableCell, TableHead, TableRow } from '@/components/ui'
-import { formatDate } from '@/components/list/filters'
+import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,39 +18,37 @@ export default async function ApprovalsPage() {
   const approver = roleAtLeast(org.role, 'APPROVER')
 
   return (
-    <>
-      <PageHeading icon="verified_user" tone="mint">Approvals</PageHeading>
-      <p className="mt-md max-w-2xl text-body-md text-on-surface-variant">
+    <div className="flex flex-col gap-lg">
+      <PageTop back={{ href: '/dashboard', label: 'campaigns' }} title="Approvals">
         {org.approvalThreshold === null
-          ? 'Dual control is off for this organisation: campaigns can be signed without a second approval. An owner can turn it on under Settings.'
-          : `Campaigns worth ${org.approvalThreshold} or more need ${org.approvalsRequired} ${org.approvalsRequired === 1 ? 'approval' : 'approvals'} from someone other than their creator before a batch can be signed.`}
-      </p>
+          ? <>Approvals are off, so campaigns can be paid without a second person checking them. {org.role === 'OWNER' ? <Link href="/settings" className="text-primary underline underline-offset-4">Turn them on in Settings</Link> : 'An owner can turn them on in Settings.'}</>
+          : `Campaigns worth ${org.approvalThreshold} or more need ${org.approvalsRequired === 1 ? 'a yes from someone else' : `a yes from ${org.approvalsRequired} other people`} before they can be paid.`}
+      </PageTop>
 
       {queue.length === 0 ? (
-        <p className="mt-lg rounded-xl border border-dashed border-outline-variant p-lg text-center text-body-md text-on-surface-variant">
-          Nothing is waiting on approval.
-        </p>
+        <EmptyState>Nothing is waiting for approval.</EmptyState>
       ) : (
-        <Table className="mt-lg">
-          <TableHead columns={['Campaign', 'Created by', 'Value', 'Approvals', 'Created', '']} />
-          <tbody>
-            {queue.map((row) => (
-              <TableRow key={row.id}>
-                <TableCell>
-                  <Link href={`/campaigns/${row.id}`} className="text-primary underline-offset-4 hover:underline">{row.name}</Link>
-                </TableCell>
-                <TableCell>{row.creator}</TableCell>
-                <TableCell>{row.value} {row.assetCode}</TableCell>
-                <TableCell>{row.status.granted} of {row.status.needed}{row.status.rejected.length > 0 && ' · rejected'}</TableCell>
-                <TableCell>{formatDate(row.createdAt)}</TableCell>
-                <TableCell className="text-on-surface-variant">
-                  {row.creatorId === user.id ? 'yours' : approver ? <Link href={`/campaigns/${row.id}`} className="text-primary underline-offset-4 hover:underline">Review</Link> : ''}
-                </TableCell>
-              </TableRow>
-            ))}
-          </tbody>
-        </Table>
+        <ul className="flex flex-col gap-md" data-testid="approval-list">
+          {queue.map((row) => (
+            <li key={row.id}>
+              <Link href={`/campaigns/${row.id}`} className="solid-card grid grid-cols-[minmax(0,1fr)_auto] items-center gap-md px-lg py-[20px] hover:border-primary">
+                <span className="min-w-0">
+                  <span className="block break-words text-body-lg font-semibold text-on-surface">{row.name}</span>
+                  <span className="mt-xs block text-label-md text-on-surface-variant">
+                    {row.value} {row.assetCode} in total, made by {row.creatorId === user.id ? 'you' : row.creator} on <LocalTime iso={row.createdAt.toISOString()} />
+                  </span>
+                  <span className="mt-xs block text-label-md text-on-surface-variant">
+                    {row.status.granted} of {row.status.needed} approved{row.status.rejected.length > 0 && ', and someone said no'}
+                  </span>
+                </span>
+                {row.creatorId === user.id || !approver
+                  ? <StateBadge label="Waiting for others" tone="quiet" />
+                  : <StateBadge label="Needs your check" tone="waiting" />}
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+    </div>
   )
 }

@@ -41,12 +41,12 @@ export function useStepUp(): { ensure: () => Promise<boolean>; panel: ReactNode 
   }
 
   const panel = open && status ? (
-    <div role="dialog" aria-label="Verify a second factor" className="mt-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
+    <div role="dialog" aria-label="Confirm it is you" className="mt-md rounded-xl border border-outline-variant bg-surface-container-lowest p-md">
       <FactorPrompt
         purpose="step-up"
         hasTotp={status.totp !== null}
         hasPasskey={status.passkeys.length > 0}
-        title="This moves money. Verify a second factor to continue — it stays fresh for five minutes."
+        title="Confirm it is you to continue. You will not be asked again for five minutes."
         onVerified={() => settle(true)}
       />
       <Button type="button" variant="tertiary" className="mt-sm" onClick={() => settle(false)}>Cancel</Button>

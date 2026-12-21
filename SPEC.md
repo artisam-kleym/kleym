@@ -608,19 +608,19 @@ The "New to Stellar?" panel is shown in `ready` and explains that Kleym sponsors
 
 ### 5.3 Campaign wizard
 
-**Step 1 — Asset & amount.** Network, asset (native or code+issuer, validated against the sender's balances), amount per link. Shows the sender's available balance.
+**Step 1 — What are you sending?** Amount per person, then a list of names or a head count. Custom prizes, currency and network are optional extras. Names are the sender's own notes, never addresses.
 
-**Step 2 — Recipients & expiry.** Link count, expiry datetime, optional label list (paste or CSV upload of labels only — never addresses). Displays total asset cost, total reserve cost, and batch count.
+**Step 2 — Who can claim?** Claim policy, the emails or wallets it needs, and the deadline. Vesting, receive-as, exchange claims and receipts sit under More options.
 
-**Step 3 — Review & batch.** This is where secrets are created.
+**Step 3 — Check and pay.** Wallet, balance and backup key are checked first. The backup key is the recovery phrase (#77), derived in the browser from the PRF output of one passkey per organizer, or twelve words where a passkey cannot do that. It is confirmed readable before any link is made.
 
-Order of operations in step 3 is mandatory and must not be reordered:
+One button then runs these in an order that is mandatory and must not be changed:
 
-1. Show the security checkpoint warning (see mock: red panel, "We cannot recover them for you if lost").
-2. Generate all keypairs in browser memory.
-3. **Force the CSV download.** The Continue button is disabled until the download fires.
-4. Build and sign batches, showing `Batch n / N signed`.
-5. On completion, offer the CSV again and warn that it will not be available after navigation.
+1. Generate all keypairs in browser memory.
+2. **Save the links file.** Nothing is signed unless the download has fired.
+3. Build and sign batches, showing which wallet approval is pending.
+
+**Step 4 — Your links.** Shown as ready only when every batch is confirmed. Offers the Excel file, the full CSV and copy buttons.
 
 If the user navigates away mid-batch, show a `beforeunload` warning naming the consequence: unsigned links will be lost.
 
@@ -914,7 +914,7 @@ The build is complete when all of the following hold.
 10. Seed script refuses to run without explicit credentials and refuses production without an explicit flag.
 
 **Product**
-11. The Continue button in wizard step 3 is unreachable until the CSV download has fired.
+11. In wizard step 3 no wallet approval is requested until the links file download has fired.
 12. Every `/claim` state in §5.1 has a designed screen — including `expired` and `already_claimed`.
 13. Reconciliation detects and reports a manually-introduced drift row.
 14. Sponsor balance below threshold produces a visible admin warning.

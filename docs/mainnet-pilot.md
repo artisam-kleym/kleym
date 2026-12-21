@@ -57,9 +57,37 @@ This script reads only the official provider root, latest ledger and public issu
 | Concurrent sponsor sources and reserve capacity | PostgreSQL admission plus durable envelope journals; independent-process, duplicate funding, expiry/lost-response, capacity and selling-liability fixture proof. Production throughput and whole-campaign treasury capital remain unqualified |
 | Operational treasury | Bound sponsor pool exists; capital, campaign/link/retry/fee caps, refill/incident owners, backup and restore proof must be agreed |
 | Public release | Exact candidate, migrations, real-wallet validation amount/accounts and rollout need concrete review and authorisation before deployment or transfers |
+| Final web address and backup keys | Open. Passkey backup keys work only on the address where they were made; see [Passkey backup keys and the final domain](#passkey-backup-keys-and-the-final-domain) |
 | Tenant outbound integrations | Canonical URL and execution-time redirect/literal-address guards have local proof. DNS resolution/rebinding and actual deployment egress remain unqualified; #107 stays open |
 
 Mainnet support does not mean Mainnet readiness. Source coordination is implemented and tested locally. Next agree pilot total/recipient/per-recipient caps, XLM capital, refill and incident ownership; prove backup/restore and the remaining actual-wallet flow before separately authorised real-USDC validation. Existing Testnet funds and private claim exports must remain usable. Claim preparation now needs the browser's local link-key signature; reopen saved claim URLs after the app update.
+
+## Passkey backup keys and the final domain
+
+Open; must be settled in the final stage, before real organizers create backup keys.
+
+An organizer's backup key comes from a passkey, and a passkey works only on the
+web address where it was made. If Kleym moves from its Railway address to its own
+domain, those passkeys stop producing the key there. A new passkey makes a
+different key, so it cannot bring back the links of older campaigns. Existing
+links and saved files keep working as long as the old address stays online.
+
+Kleym cannot recover the key. Without the passkey, an organizer needs the saved
+links file or the 12 words from "Show a paper copy" in Check and pay. Without
+those, unclaimed funds can only be reclaimed after the deadline.
+
+Before release:
+
+- [ ] Choose the final app domain and set `APP_URL` to it before real organizers start.
+- [ ] If the address must change later, tell organizers first: save the 12 words
+      and download the links of every open campaign from the old address.
+- [ ] Keep the old address online until its last campaign has ended and been reclaimed.
+- [ ] Check whether WebAuthn Related Origin Requests can let the new domain use the
+      old passkeys. Not built or tested; it would need the old address kept online.
+- [ ] Test on real devices: make a key, bring links back on the final domain, and
+      bring them back from the 12 words.
+
+The code is in `src/lib/campaign/backup-key.ts`.
 
 ## October 8 reliability and test readiness
 
