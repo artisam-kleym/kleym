@@ -110,6 +110,13 @@ function formatDate(iso: string): string {
   })
 }
 
+/** A deadline needs its time and zone: "until December 29" is wrong for most of that day. */
+function formatDeadline(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  })
+}
+
 function MobilePairing({ uri, network, phoneBrowser, onCancel }: { uri: string; network: string; phoneBrowser: boolean; onCancel?: () => void }) {
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState(false)
@@ -282,7 +289,7 @@ export function ClaimScreen({
             {lanternWallet ? 'Lantern' : 'Varial Wallet'} connected. Your funds have not been claimed yet. Review the destination below, then tap Claim. {lanternWallet ? 'If approval is needed, review it inside Lantern.' : 'If approval is needed, Varial Wallet will open again.'}
           </p>}
           {connectedRecipient && walletNotice && <p role="status" className="text-center text-body-md text-on-surface" data-testid="wallet-notice">{walletNotice}</p>}
-          {connectedRecipient && <p className="break-all text-center font-mono text-label-sm text-on-surface-variant" data-testid="claim-destination">Destination: {connectedRecipient}</p>}
+          {connectedRecipient && <p className="break-all text-center font-mono text-label-sm text-on-surface-variant" data-testid="claim-destination">Destination: <span title={connectedRecipient}>{connectedRecipient.slice(0, 6)}…{connectedRecipient.slice(-6)}</span></p>}
           {connectedRecipient && walletNetworkProblem && <p role="alert" className="text-center text-body-md text-error" data-testid="wallet-network-problem">{walletNetworkProblem}</p>}
           {(connectedRecipient || !usePhoneFreighter) && <Button
             variant="claim"
@@ -326,13 +333,15 @@ export function ClaimScreen({
             * needs to know that is the one holding it, on the screen where
             * they are deciding whether to claim now or forward it to someone.
             */}
-          <p className="text-center text-body-md text-on-surface-variant">
-            Anyone who has this link can claim it. Claim it now rather than passing it on.
-          </p>
+          {link?.policy === 'open' && (
+            <p className="text-center text-body-md text-on-surface-variant">
+              Anyone who has this link can claim it. Claim it now rather than passing it on.
+            </p>
+          )}
 
           {link && (
             <p className="text-center font-mono text-label-sm text-on-surface-variant">
-              Available until {formatDate(link.expiresAt)}
+              Available until {formatDeadline(link.expiresAt)}
             </p>
           )}
         </div>
@@ -352,7 +361,7 @@ export function ClaimScreen({
       return <div className="flex flex-col gap-md"><Waiting heading="Waiting for your wallet" detail="Choose an account to continue." />{onCancelPairing && <Button variant="secondary" onClick={onCancelPairing}>Cancel connection</Button>}</div>
 
     case 'materialising':
-      return <Waiting heading="Setting up your claim" detail="Approve the first step in your wallet." />
+      return <Waiting heading="Setting up your claim" detail="This takes a few seconds." />
 
     case 'awaiting_ledger':
       return (
@@ -451,8 +460,8 @@ export function ClaimScreen({
           <p className="text-headline-sm text-on-surface">This link has expired</p>
           <p className="text-body-md text-on-surface-variant">
             {link?.expiresAt
-              ? `It expired on ${formatDate(link.expiresAt)}, and the funds went back to the sender.`
-              : 'The funds have gone back to the sender.'}{' '}
+              ? `It expired on ${formatDeadline(link.expiresAt)}, and the sender can take the funds back.`
+              : 'The sender can take the funds back.'}{' '}
             Ask them for a new link.
           </p>
         </Centred>

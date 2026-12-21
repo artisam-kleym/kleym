@@ -14,11 +14,11 @@ export const metadata: Metadata = {
     'Create a Stellar asset campaign, set an amount for each recipient, and share individual claim links.',
 }
 
-export default async function Home() {
-  if (env.MARKETING_SITE_URL) {
-    const session = await resolveSession()
-    redirect(appEntryPath(session?.state ?? null))
-  }
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const session = await resolveSession()
+  if (env.MARKETING_SITE_URL) redirect(appEntryPath(session?.state ?? null))
+  // Someone signed in wants their campaigns, unless they followed How Kleym works.
+  if (session && (await searchParams).about === undefined) redirect(appEntryPath(session.state))
   // Expand-first rollout: retain the old homepage until the static site is verified.
   return (
     <MarketingHome

@@ -122,7 +122,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       <p className="flex flex-wrap items-center gap-x-lg text-label-md text-on-surface-variant">
-        <a href={`${env.MARKETING_SITE_URL}/#how-it-works`} className={LINK}>How Kleym works</a>
+        <a href={env.MARKETING_SITE_URL ? `${env.MARKETING_SITE_URL}/#how-it-works` : '/?about=1#how-it-works'} className={LINK}>How Kleym works</a>
         {!none && <Link href="/campaigns" className={LINK}>Search campaigns</Link>}
         {!none && <Link href="/history" className={LINK}>Claim history</Link>}
         <Link href="/templates" className={LINK}>Templates</Link>

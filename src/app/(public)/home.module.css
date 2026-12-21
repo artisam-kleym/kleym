@@ -58,8 +58,8 @@
   white-space: nowrap;
 }
 .header {
-  border-bottom: 1px solid #e4e7eb;
-  background: #faf9fc;
+  border-bottom: 1px solid #e7e1d6;
+  background: #fbf8f2;
 }
 .headerInner {
   min-height: 72px;
@@ -109,12 +109,12 @@
   font-weight: 600;
 }
 .signIn:hover {
-  background: #e9eff7;
+  background: #f1ebe0;
 }
 .heroBand {
   background:
-    radial-gradient(ellipse at 88% 15%, #bcebd7 0, transparent 52%),
-    radial-gradient(ellipse at 5% 100%, #fff0bb 0, transparent 46%), #f7faf8;
+    radial-gradient(ellipse at 88% 15%, #d4eadf 0, transparent 52%),
+    radial-gradient(ellipse at 5% 100%, #fcf1e2 0, transparent 46%), #faf7f1;
 }
 .hero {
   display: grid;
@@ -191,7 +191,7 @@
   list-style: none;
   margin: 30px 0 0;
   padding: 20px 0 0;
-  border-top: 1px solid #bbcdbf;
+  border-top: 1px solid #c3d3c9;
 }
 .occasions li {
   min-width: 0;
@@ -202,7 +202,7 @@
 .occasions li > span {
   display: inline-flex;
   padding: 9px;
-  border: 1px solid #354f6e20;
+  border: 1px solid #16433820;
   border-radius: 8px;
   flex-shrink: 0;
 }
@@ -234,9 +234,9 @@
 .campaignPreview {
   position: relative;
   background: white;
-  border: 1px solid #d9dfe6;
+  border: 1px solid #e0d9cc;
   border-radius: 8px;
-  box-shadow: 0 14px 44px #354f6e12;
+  box-shadow: 0 14px 44px #16433812;
 }
 .previewTop {
   display: flex;
@@ -245,8 +245,8 @@
   padding: 12px 22px;
   font-size: 12px;
   font-weight: 600;
-  border-bottom: 1px solid #b2d8c5;
-  background: #e3f7ec;
+  border-bottom: 1px solid #bcd9ca;
+  background: #e8f0ec;
   border-radius: 8px 8px 0 0;
 }
 .previewMark {
@@ -287,7 +287,7 @@
   align-items: center;
   gap: 6px;
   color: var(--color-secondary);
-  background: #eef9f3;
+  background: #eef4f0;
   padding: 8px;
   border-radius: 4px;
   font-size: 11px;
@@ -301,7 +301,7 @@
   text-align: left;
   font-weight: 500;
   color: var(--color-on-surface-variant);
-  background: #f4f6f8;
+  background: #f6f1e8;
   font-size: 10px;
 }
 .prizes th,
@@ -317,7 +317,7 @@
   font-weight: 500;
 }
 .prizes tbody tr {
-  border-bottom: 1px solid #edf0f3;
+  border-bottom: 1px solid #efe9de;
 }
 .prizes td {
   font-family: var(--font-mono);
@@ -342,16 +342,16 @@
   color: var(--color-navy-text);
 }
 .yellow {
-  background: #fff0bb;
+  background: #fcf1e2;
 }
 .pink {
-  background: #fbe0ed;
+  background: #fbe6d8;
 }
 .mint {
-  background: #d4f6e6;
+  background: #e1f0e8;
 }
 .slate {
-  background: #edf1f6;
+  background: #f1ebe0;
 }
 .previewBottom {
   display: flex;
@@ -372,21 +372,21 @@
   border-radius: 8px;
   width: 90%;
   margin: -6px 0 0 auto;
-  box-shadow: 0 12px 24px #354f6e22;
+  box-shadow: 0 12px 24px #16433822;
 }
 .claimIcon {
   display: inline-flex;
   padding: 10px;
   border-radius: 4px;
   color: #002116;
-  background: #a2f3d2;
+  background: #d4eadf;
 }
 .claimPreview > :last-child {
   margin-left: auto;
 }
 .claimPreview p:first-child {
   font-size: 11px;
-  color: #d8e5f6;
+  color: #e8efe6;
 }
 .claimAmount {
   font-family: var(--font-mono);
@@ -399,7 +399,7 @@
 }
 .claimCaption {
   font-size: 10px;
-  color: #d8e5f6;
+  color: #e8efe6;
 }
 .preview figcaption {
   position: relative;
@@ -409,8 +409,8 @@
   font-size: 10px;
 }
 .factStrip {
-  border-block: 1px solid #e1e5e9;
-  background: #e3eef7;
+  border-block: 1px solid #e7e1d6;
+  background: #eef1ea;
 }
 .factStrip > div {
   display: flex;
@@ -455,22 +455,22 @@
   gap: 16px;
 }
 .features article {
-  border: 1px solid #cbd8d0;
+  border: 1px solid #cddad2;
   border-radius: 8px;
   padding: 20px;
-  background: #eff8f2;
+  background: #eef4f0;
 }
 .features article:nth-child(2) {
-  background: #fff5d8;
-  border-color: #e4d5a4;
+  background: #fdf6ec;
+  border-color: #ecd3b0;
 }
 .features article:nth-child(3) {
-  background: #fcebf3;
-  border-color: #e4c7d4;
+  background: #fdf1e8;
+  border-color: #ecc9ae;
 }
 .features article:nth-child(4) {
-  background: #eaf1fa;
-  border-color: #c4d3e6;
+  background: #f1ebe0;
+  border-color: #d9d1c3;
 }
 .features article > span {
   display: inline-flex;
@@ -479,7 +479,7 @@
   color: var(--color-primary);
   padding: 10px;
   background: white;
-  border: 1px solid #354f6e20;
+  border: 1px solid #16433820;
   border-radius: 8px;
 }
 .features h3 {
@@ -491,8 +491,8 @@
   font-size: 14px;
 }
 .how {
-  background: #eaf3f8;
-  border-block: 1px solid #e1e5e9;
+  background: #eef4f0;
+  border-block: 1px solid #e7e1d6;
 }
 .howHeading {
   display: flex;
@@ -516,13 +516,13 @@
 .steps li {
   min-width: 0;
   background: #ffffff;
-  border: 1px solid #c4d3e6;
-  border-top: 4px solid #354f6e;
+  border: 1px solid #d9d1c3;
+  border-top: 4px solid #164338;
   border-radius: 8px;
   padding: 22px;
 }
 .steps li:nth-child(2) {
-  border-top-color: #ac8d00;
+  border-top-color: #ca7517;
 }
 .steps li:nth-child(3) {
   border-top-color: #126b51;
@@ -533,8 +533,8 @@
   height: 36px;
   align-items: center;
   justify-content: center;
-  background: #d8e5f6;
-  border: 1px solid #a7bcd4;
+  background: #e8efe6;
+  border: 1px solid #b9c9bf;
   border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 14px;
@@ -548,7 +548,7 @@
 }
 .recipient {
   background:
-    radial-gradient(ellipse at 5% 0, #4d6787, transparent 70%), #253e5b;
+    radial-gradient(ellipse at 5% 0, #1f5a4b, transparent 70%), #0f3028;
   color: white;
 }
 .recipientInner {
@@ -559,12 +559,12 @@
   align-items: center;
 }
 .recipient .sectionLabel {
-  color: #a2f3d2;
+  color: #d4eadf;
 }
 .recipientInner > div > p:not(.sectionLabel) {
   margin-top: 24px;
   max-width: 460px;
-  color: #d8e5f6;
+  color: #e8efe6;
   font-size: 16px;
 }
 .recipientInner > div > p.recipientNote {
@@ -580,7 +580,7 @@
   align-items: start;
   gap: 20px;
   padding-block: 24px;
-  border-bottom: 1px solid #8295ac;
+  border-bottom: 1px solid #8d9a92;
 }
 .recipientSteps li:first-child {
   padding-top: 0;
@@ -592,32 +592,32 @@
 .recipientSteps li > span {
   display: inline-flex;
   padding: 12px;
-  border: 1px solid #8295ac;
+  border: 1px solid #8d9a92;
   border-radius: 4px;
-  color: #a2f3d2;
+  color: #d4eadf;
   background: #ffffff12;
 }
 .recipientSteps li:first-child > span {
-  background: #fff0bb;
-  color: #7a5900;
-  border-color: #fff0bb;
+  background: #fcf1e2;
+  color: #7a4a17;
+  border-color: #fcf1e2;
 }
 .recipientSteps li:nth-child(2) > span {
-  background: #fbe0ed;
-  color: #8c315e;
-  border-color: #fbe0ed;
+  background: #fbe6d8;
+  color: #8a4a1c;
+  border-color: #fbe6d8;
 }
 .recipientSteps li:nth-child(3) > span {
-  background: #a2f3d2;
+  background: #d4eadf;
   color: #126b51;
-  border-color: #a2f3d2;
+  border-color: #d4eadf;
 }
 .recipientSteps h3 {
   font-size: 17px;
 }
 .recipientSteps p {
   font-size: 13px;
-  color: #d8e5f6;
+  color: #e8efe6;
   margin-top: 6px;
 }
 .faq {
@@ -626,10 +626,10 @@
   gap: 48px;
 }
 .questions {
-  border-top: 1px solid #ccd4de;
+  border-top: 1px solid #d9d1c3;
 }
 .questions details {
-  border-bottom: 1px solid #ccd4de;
+  border-bottom: 1px solid #d9d1c3;
 }
 .questions summary {
   list-style: none;
@@ -669,8 +669,8 @@
   gap: 32px;
   padding: 32px;
   border-radius: 8px;
-  border: 1px solid #cad8d3;
-  background: linear-gradient(110deg, #d4f6e6, #fff0bb);
+  border: 1px solid #cddad2;
+  background: linear-gradient(110deg, #e1f0e8, #fcf1e2);
 }
 .finalCta h2 {
   font-size: clamp(24px, 3vw, 32px);
@@ -684,8 +684,8 @@
   flex-shrink: 0;
 }
 .footer {
-  border-top: 1px solid #e1e5e9;
-  background: #f0f3f7;
+  border-top: 1px solid #e7e1d6;
+  background: #f3ede2;
 }
 .footerTop {
   display: flex;
@@ -707,7 +707,7 @@
   display: flex;
   justify-content: space-between;
   gap: 24px;
-  border-top: 1px solid #d9dfe6;
+  border-top: 1px solid #e0d9cc;
   padding-block: 20px;
   font-size: 11px;
   color: var(--color-on-surface-variant);
@@ -824,7 +824,7 @@
     .primary:hover,
     .signIn:hover {
       transform: translateY(-2px);
-      box-shadow: 0 5px 14px #354f6e18;
+      box-shadow: 0 5px 14px #16433818;
     }
     .primary:hover > span,
     .signIn:hover > span {
@@ -832,7 +832,7 @@
     }
     .features article:hover {
       transform: translateY(-3px);
-      box-shadow: 0 8px 20px #354f6e12;
+      box-shadow: 0 8px 20px #16433812;
     }
     .occasions li:hover > span {
       transform: rotate(-4deg);

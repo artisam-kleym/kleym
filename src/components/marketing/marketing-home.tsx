@@ -72,7 +72,8 @@ export function MarketingHome({
       <header className={s.header}>
         <div className={`${s.wrap} ${s.headerInner}`}>
           <a href="#top" className={s.brand} aria-label="Kleym home">
-            <Icon name="toll" size={32} filled />
+            {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+            <img src="/brand/kleym-k.png" alt="" width={32} height={32} />
             <span>Kleym</span>
           </a>
           <nav className={s.nav} aria-label="Homepage">
@@ -449,7 +450,8 @@ export function MarketingHome({
         <div className={`${s.wrap} ${s.footerTop}`}>
           <div>
             <a href="#top" className={s.brand}>
-              <Icon name="toll" size={24} filled />
+              {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+              <img src="/brand/kleym-k.png" alt="" width={24} height={24} />
               <span>Kleym</span>
             </a>
             <p>Stellar assets. Personal claim links.</p>

@@ -19,6 +19,8 @@ test.use({ trace: 'off', screenshot: 'off', video: 'off' })
 const SEED = Keypair.random().secret()
 const PUBLIC_KEY = Keypair.fromSecret(SEED).publicKey()
 
+const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-6)}`
+
 /** Everything the page asked the network for. */
 function record(page: Page): Request[] {
   const requests: Request[] = []
@@ -160,7 +162,7 @@ test.describe('deliberate claim commitment', () => {
     await page.goto(`/claim#s=${SEED}`)
     await page.getByTestId('claim-connect').click()
     await expect(page.getByTestId('claim-connect')).toHaveText('Claim 500 USDC')
-    await expect(page.getByText(`Destination: ${address}`)).toBeVisible()
+    await expect(page.getByText(`Destination: ${short(address)}`)).toBeVisible()
     await expect(page.getByTestId('claim-connect-mobile')).toHaveCount(0)
     expect(posts).toEqual([])
     await page.getByTestId('claim-connect').click()
@@ -181,10 +183,10 @@ test.describe('deliberate claim commitment', () => {
     })
     await page.goto(`/claim#s=${SEED}`)
     await page.getByTestId('claim-connect').click()
-    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${first}`)
+    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${short(first)}`)
     expect(bodies).toEqual([])
     await page.evaluate((address) => { (window as unknown as { walletFixtureAddress: string }).walletFixtureAddress = address }, second)
-    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${second}`)
+    await expect(page.getByTestId('claim-destination')).toHaveText(`Destination: ${short(second)}`)
     await expect(page.getByTestId('wallet-notice')).toContainText('switched accounts')
     expect(bodies).toEqual([])
     await page.getByTestId('claim-connect').click()
@@ -352,7 +354,7 @@ test.describe('states', () => {
     await stubResolve(page, CLAIMABLE)
     await page.goto(`/claim#s=${SEED}`)
 
-    await expect(page.getByTestId('claim-state')).toHaveText('ready')
+    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'ready')
     await expect(page.getByText('500')).toBeVisible()
     await expect(page.getByText('USDC')).toBeVisible()
     await expect(page.getByText(/Acme sent you/)).toBeVisible()
@@ -362,21 +364,42 @@ test.describe('states', () => {
   test('an unavailable link reaches invalid', async ({ page }) => {
     await stubResolve(page, UNAVAILABLE)
     await page.goto(`/claim#s=${SEED}`)
-    await expect(page.getByTestId('claim-state')).toHaveText('invalid')
-    await expect(page.getByText(/not valid/i)).toBeVisible()
+    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'invalid')
+    await expect(page.getByRole('paragraph').filter({ hasText: /not valid/i })).toBeVisible()
   })
 
   test('a malformed fragment reaches invalid without calling the API', async ({ page }) => {
     const requests = record(page)
     await page.goto('/claim#s=not-a-seed')
 
-    await expect(page.getByTestId('claim-state')).toHaveText('invalid')
+    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'invalid')
     expect(requests.filter((r) => r.url().includes('/api/claims/'))).toEqual([])
   })
 
   test('no fragment at all reaches invalid', async ({ page }) => {
     await page.goto('/claim')
-    await expect(page.getByTestId('claim-state')).toHaveText('invalid')
+    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'invalid')
+  })
+})
+
+test.describe('a second link in the same tab', () => {
+  test('shows the new prize, not the first one', async ({ page }) => {
+    const second = Keypair.random()
+    await page.route('**/api/claims/resolve*', (route) => route.fulfill({ contentType: 'application/json',
+      headers: { 'x-kleym-server-time': String(Math.floor(Date.now() / 1000)) },
+      body: JSON.stringify({ ...CLAIMABLE, amount: route.request().url().includes(second.publicKey()) ? '25' : '500' }) }))
+    await page.goto(`/claim#s=${SEED}`)
+    await expect(page.locator('.claim-amount')).toContainText('500')
+    // Only the part after # differs, so the browser loads nothing by itself.
+    await page.evaluate((hash) => { window.location.hash = hash }, `s=${second.secret()}`)
+    await expect(page.locator('.claim-amount')).toContainText('25')
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('')
+  })
+
+  test('the deadline names its time and zone', async ({ page }) => {
+    await stubResolve(page, CLAIMABLE)
+    await page.goto(`/claim#s=${SEED}`)
+    await expect(page.getByText(/^Available until .*\d{1,2}:\d{2}.*(UTC|GMT)/)).toBeVisible()
   })
 })
 
@@ -387,7 +410,7 @@ test.describe('accessibility', () => {
 
     const live = page.getByTestId('claim-state')
     await expect(live).toHaveAttribute('aria-live', 'polite')
-    await expect(live).toHaveText('ready')
+    await expect(live).toHaveText('Ready to claim')
   })
 
   test('the claim button is reachable and operable by keyboard', async ({ page }) => {
@@ -491,7 +514,7 @@ test.describe('wallet-bound recipient flow with simulated Varial Wallet bridge',
       await expect(page.getByTestId('claim-connect')).toHaveText('Claim 500 USDC')
       expect(approvals).toBe(0); expect(submitted).toBe(0)
       await page.getByTestId('claim-connect').click()
-      await expect(page.getByText('Claimed', { exact: true })).toBeVisible()
+      await expect(page.getByRole('paragraph').filter({ hasText: /^Claimed$/ })).toBeVisible()
       expect(approvals).toBe(1); expect(submitted).toBe(1)
     })
   }

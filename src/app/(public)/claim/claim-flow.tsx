@@ -14,7 +14,7 @@ import { clearFragment, readFragment } from '@/lib/claim/fragment'
 import { claimTraceHeaders } from '@/lib/claim/trace'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
 import { claimProofClock } from '@/lib/claim/proof-clock'
-import { isConversionRefused, isDepositRefused, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
+import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
 import { ClaimScreen, type Deposit, type DepositDraft, type LinkDetails, type ReceiveAsOption, type ReceiveAsQuote } from './screens'
 import type { DepositMemo } from '@/lib/stellar/memo'
 import type { MobileWalletConfig } from '@/lib/wallet/mobile'
@@ -205,6 +205,22 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       cancelled = true
     }
   }, [resolveAttempt])
+
+  /*
+   * Another link opened in this tab changes only the fragment, which loads
+   * nothing: the page would keep showing the first prize. Start again from a
+   * clean page, so no key, code or wallet of the first link carries over. A
+   * claim already on its way finishes first.
+   */
+  const [newLink, setNewLink] = useState(false)
+  useEffect(() => {
+    const changed = () => { if (window.location.hash.length > 1) setNewLink(true) }
+    window.addEventListener('hashchange', changed)
+    return () => window.removeEventListener('hashchange', changed)
+  }, [])
+  useEffect(() => {
+    if (newLink && !IN_FLIGHT_STATES.includes(state)) window.location.reload()
+  }, [newLink, state])
 
   /** Reads problem+json without ever echoing what was sent. */
   const problem = useCallback(async (response: Response) => {
@@ -747,8 +763,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         Announces state changes to a screen reader. The visual transitions are
         the whole interface here, and several take seconds.
       */}
-      <div aria-live="polite" aria-atomic="true" className="sr-only" data-testid="claim-state">
-        {state}
+      <div aria-live="polite" aria-atomic="true" className="sr-only" data-testid="claim-state" data-state={state}>
+        {STATE_ANNOUNCEMENT[state]}
       </div>
       <ClaimScreen
         state={state}

@@ -41,7 +41,7 @@ try {
     assert.equal(asset.headers.get('content-type'), manifest.files[path].contentType)
     if (path.startsWith('/assets/')) assert.match(asset.headers.get('cache-control'), /immutable/)
   }
-  checks.push('All eight allowlisted files have exact content types; hashed assets cache immutably')
+  checks.push('All allowlisted files have exact content types; hashed assets cache immutably')
   for (const path of ['/api/auth/login', '/login', '/claim', '/.env', '/manifest.json', '/%2e%2e/package.json']) {
     assert.equal((await fetch(base + path)).status, 404, path)
   }

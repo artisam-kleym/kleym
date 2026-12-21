@@ -57,6 +57,32 @@ export const CLAIM_STATES: readonly ClaimState[] = [
   'failed',
 ] as const
 
+/** What a screen reader hears when the state changes. The state names are for code and tests. */
+export const STATE_ANNOUNCEMENT: Record<ClaimState, string> = {
+  loading: 'Checking your link',
+  invalid: 'This link is not valid',
+  ready: 'Ready to claim',
+  otp_required: 'Enter the code from your email',
+  code_required: 'Enter your claim code',
+  passkey_required: 'Confirm with your passkey',
+  email_only: 'Recipient email setup is incomplete',
+  wallet_connecting: 'Waiting for your wallet',
+  preparing: 'Building your claim',
+  materialising: 'Setting up your claim',
+  awaiting_ledger: 'Almost there',
+  awaiting_signature: 'Approve the claim in your wallet',
+  submitting: 'Sending to Stellar',
+  claimed_success: 'Claimed',
+  already_claimed: 'Already claimed',
+  expired: 'This link has expired',
+  failed: 'That did not go through',
+}
+
+/** A claim is on its way: interrupting it could strand the first step's reserves. */
+export const IN_FLIGHT_STATES: readonly ClaimState[] = [
+  'materialising', 'awaiting_ledger', 'preparing', 'awaiting_signature', 'submitting',
+]
+
 /** States from which nothing further happens without a new page load. */
 export const TERMINAL_STATES: readonly ClaimState[] = [
   'invalid',

@@ -19,7 +19,8 @@ export function AuthShell({
     <div className={`product-ui auth-shell ${wide ? 'auth-shell-wide' : ''}`}>
       <header className="auth-header">
         <a href={homeHref} className="auth-brand">
-          <Icon name="toll" size={32} filled />
+          {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+          <img src="/brand/kleym-k.png" alt="" width={32} height={32} />
           Kleym
         </a>
         {authenticated ? (
