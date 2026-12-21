@@ -27,6 +27,9 @@ landing/dist/
 !pnpm-workspace.yaml
 !patches/
 !patches/*.patch
+# Logos and other static files the app and the landing build serve.
+!public/
+!public/**
 !next.config.ts
 !tsconfig.json
 !postcss.config.mjs
