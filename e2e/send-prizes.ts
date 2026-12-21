@@ -112,16 +112,17 @@ export async function markPaid(campaignId: string) {
   }
 }
 
-/** A campaign whose deadline has passed with one prize claimed and two not. */
-export async function endedCampaign(senderPublicKey: string): Promise<string> {
+/** A campaign written straight to the database, for pages that start from one. */
+export async function storedCampaign(senderPublicKey: string, name: string, links: ('PENDING' | 'FAILED' | 'ACTIVE' | 'CLAIMED' | 'EXPIRED')[], data: { status: 'CREATING' | 'PARTIAL' | 'EXPIRED'; ended?: boolean }): Promise<string> {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
   try {
     const member = await prisma.membership.findFirstOrThrow({ where: { user: { username: process.env.E2E_USERNAME ?? 'e2e' } } })
     const { id } = await prisma.campaign.create({
       data: {
-        userId: member.userId, organizationId: member.organizationId, name: 'Ended raffle', network: 'testnet', senderPublicKey,
-        ...USDC, amountPerLink: '10', linkCount: 3, status: 'EXPIRED', expiresAt: new Date(Date.now() - 60_000),
-        links: { create: (['CLAIMED', 'EXPIRED', 'EXPIRED'] as const).map((status, i) => ({ status, amount: '10', label: ['Ana', 'Ben', 'Carla'][i]!, ephemeralPublicKey: Keypair.random().publicKey() })) },
+        userId: member.userId, organizationId: member.organizationId, name, network: 'testnet', senderPublicKey,
+        ...USDC, amountPerLink: '10', linkCount: links.length, status: data.status, csvExportedAt: new Date(),
+        expiresAt: new Date(Date.now() + (data.ended ? -60_000 : 86_400_000)),
+        links: { create: links.map((status, i) => ({ status, amount: '10', label: ['Ana', 'Ben', 'Carla'][i]!, ephemeralPublicKey: Keypair.random().publicKey() })) },
       },
       select: { id: true },
     })

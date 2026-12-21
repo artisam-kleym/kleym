@@ -8,6 +8,7 @@ import { claimRule, linkState, prizeSummary } from '@/lib/campaign/plain-words'
 import { env } from '@/lib/config/env'
 import { ApprovalPanel } from './approval-panel'
 import { Deadline } from './deadline'
+import { FinishPayment } from './finish-payment'
 import { FundingTransactions } from './funding-transactions'
 import { CopyLink, DownloadLinks, LinksAccess, MoreButton } from './links-access'
 import { OutstandingPanel } from './outstanding-panel'
@@ -40,10 +41,15 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   const [loaded, approval] = await Promise.all([loadCampaignDetail(id, org.id), approvalStatus(id, org.id)])
   if (!loaded || !approval) notFound()
-  const { campaign, counts, outstanding, outstandingAmount, suspendedLinks, inFlight, expired } = loaded
+  const { campaign, counts, outstanding, outstandingAmount, unpaidAmount, suspendedLinks, inFlight, expired } = loaded
   const operator = roleAtLeast(org.role, 'OPERATOR')
   const expiresAt = campaign.expiresAt.toISOString()
   const unpaid = counts.PENDING + counts.FAILED
+  const registered = Object.values(counts).reduce((sum, n) => sum + n, 0)
+  const unpaidOpen = operator && !expired && !campaign.suspendedAt && ['DRAFT', 'CREATING', 'PARTIAL'].includes(campaign.status)
+  // Links are made in the browser, so a campaign without its links can only go on where they are made.
+  const setupHref = campaign.renewalOfId ? `/campaigns/new?renew=${campaign.renewalOfId}`
+    : campaign.templateRun?.status === 'PREPARED' ? `/campaigns/new?draft=${campaign.id}` : '/campaigns/new'
   const live = ['ACTIVE', 'PARTIAL', 'CREATING'].includes(campaign.status)
   const canTurnOff = operator && live && !campaign.suspendedAt && !expired && outstanding > 0
   const canSaveTemplate = operator && campaign.status !== 'DRAFT' && campaign.claimPolicy !== 'EMAIL'
@@ -96,6 +102,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           amountPerLink: campaign.amountPerLink.toFixed(),
           assetCode: campaign.assetCode,
           appUrl: env.APP_URL,
+          needsExport: campaign.csvExportedAt === null,
         } : null}
         header={
           <div className="flex flex-wrap items-start justify-between gap-md">
@@ -141,10 +148,29 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
         {!approval.satisfied && approvalPanel}
 
-        {unpaid > 0 && (
-          <p role="status" className="rounded-xl bg-[#fcf1e2] px-lg py-md text-on-surface">
-            <strong>{unpaid} of {campaign.linkCount} {campaign.linkCount === 1 ? 'link has' : 'links have'} no money in {unpaid === 1 ? 'it' : 'them'}.</strong> Do not send {unpaid === 1 ? 'it' : 'them'}. The list below shows which.
-          </p>
+        {unpaidOpen && registered < campaign.linkCount && (
+          <section aria-label="Set up not finished" className="flex flex-wrap items-center justify-between gap-md rounded-xl bg-[#fcf1e2] px-lg py-md">
+            <p className="text-on-surface"><strong>This campaign was not finished.</strong> Its links were never made and no money moved.</p>
+            <Link href={setupHref} className="product-create-link">{setupHref === '/campaigns/new' ? 'Start again' : 'Finish it'}</Link>
+          </section>
+        )}
+        {unpaid > 0 && registered === campaign.linkCount && (
+          unpaidOpen && approval.satisfied ? (
+            <FinishPayment
+              campaignId={campaign.id}
+              network={campaign.network === 'public' ? 'public' : 'testnet'}
+              senderPublicKey={campaign.senderPublicKey}
+              unpaid={unpaid}
+              linkCount={campaign.linkCount}
+              amount={`${unpaidAmount} ${campaign.assetCode}`}
+              saved={campaign.csvExportedAt !== null}
+              canUnlock={canUnlock}
+            />
+          ) : (
+            <p role="status" className="rounded-xl bg-[#fcf1e2] px-lg py-md text-on-surface">
+              <strong>{unpaid} of {campaign.linkCount} {campaign.linkCount === 1 ? 'link has' : 'links have'} no money in {unpaid === 1 ? 'it' : 'them'}.</strong> Do not send {unpaid === 1 ? 'it' : 'them'}.
+            </p>
+          )
         )}
 
         <ReclaimPanel

@@ -14,6 +14,7 @@ import { z } from 'zod'
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
 import { owned } from './session-guard'
+import { serialiseAmount } from './campaigns'
 import { LINK_ORDER } from './link-order'
 import { outstandingLinks } from './suspend'
 
@@ -89,6 +90,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
     where: owned(id, organizationId),
     select: {
       id: true, userId: true, signedById: true, name: true, status: true, assetCode: true, amountPerLink: true, receiveAsAssets: true, variableAmounts: true, derivationIndex: true, keyFingerprint: true, claimPolicy: true, allowExchangeDeposit: true, emailReceipts: true,
+      csvExportedAt: true, templateRun: { select: { status: true } },
       linkCount: true, expiresAt: true, senderPublicKey: true, network: true, fundingMode: true,
       renewalOfId: true, renewalBudget: true, renewal: { select: { id: true, status: true } },
       screeningDecision: true, screeningReason: true, screenedAt: true,
@@ -102,7 +104,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
   })
   if (!campaign) return null
 
-  const [counts, outstandingLinksRow, suspendedLinks, inFlight] = await Promise.all([
+  const [counts, outstandingLinksRow, suspendedLinks, inFlight, unpaid] = await Promise.all([
     statusCounts(campaign.id),
     /*
      * What the outstanding links are worth, in the campaign's asset — the SUM
@@ -119,12 +121,15 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
      * should see that number before and after they act.
      */
     prisma.strandedAccount.count({ where: { campaignId: campaign.id, link: { status: 'ACTIVE' } } }),
+    // What Finish paying will ask the wallet for: links whose payment never confirmed.
+    prisma.claimLink.aggregate({ where: { campaignId: campaign.id, status: { in: ['PENDING', 'FAILED'] } }, _sum: { amount: true } }),
   ])
   return {
     campaign,
     counts,
     outstanding: outstandingLinksRow.count,
     outstandingAmount: outstandingLinksRow.amount,
+    unpaidAmount: serialiseAmount(unpaid._sum.amount ?? 0),
     suspendedLinks,
     inFlight,
     // Answered once, here, rather than by reading the clock during render.

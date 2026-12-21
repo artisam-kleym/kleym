@@ -10,6 +10,7 @@
  * (AGENT.md §1).
  */
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui'
 import { claimUrl } from '@/lib/campaign/csv'
 import { isValidPhrase, phraseFingerprint } from '@/lib/campaign/derive'
@@ -40,6 +41,8 @@ export interface LinksAccessCampaign {
   amountPerLink: string
   assetCode: string
   appUrl: string
+  /** Payment waits until the server knows this file was saved (SPEC.md §10.11). */
+  needsExport?: boolean
 }
 
 type Want = 'xlsx' | 'csv' | 'copy'
@@ -72,6 +75,7 @@ export function LinksAccess({ campaign, header, more, children }: {
   more?: ReactNode
   children: ReactNode
 }) {
+  const router = useRouter()
   const [panel, setPanel] = useState<Panel>('none')
   const [want, setWant] = useState<Want>('xlsx')
   const [working, setWorking] = useState(false)
@@ -91,11 +95,16 @@ export function LinksAccess({ campaign, header, more, children }: {
     unlockPanel.current?.focus()
   }
 
-  function save(from: Map<string, EphemeralKey>, format: 'xlsx' | 'csv') {
+  async function save(from: Map<string, EphemeralKey>, format: 'xlsx' | 'csv') {
     if (!campaign) return
     const { filename } = triggerDownload([...from.values()], campaign.name, campaign.appUrl, campaign.withCodes,
       format === 'xlsx' ? { amount: campaign.amountPerLink, assetCode: campaign.assetCode } : null)
     setNotice(`Saved as ${filename}. Every link matches this campaign.`)
+    if (campaign.needsExport) {
+      const recorded = await fetch(`/api/campaigns/${campaign.id}/export`, { method: 'POST' }).catch(() => null)
+      if (recorded?.ok) router.refresh()
+      else setNotice(`Saved as ${filename}, but Kleym could not record it. Press Download links again before you pay.`)
+    }
   }
 
   async function unlock(phrase: string) {
@@ -110,7 +119,7 @@ export function LinksAccess({ campaign, header, more, children }: {
       const made = await makeLinks(phrase, campaign)
       setKeys(made)
       if (want === 'copy') setNotice('Your links are unlocked. Press Copy link next to a person.')
-      else save(made, want)
+      else await save(made, want)
       setPanel('none')
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Your links could not be made again.')
@@ -138,7 +147,7 @@ export function LinksAccess({ campaign, header, more, children }: {
   const value: Access = {
     panel,
     toggleMore: () => setPanel(panel === 'more' ? 'none' : 'more'),
-    links: campaign && { withCodes: campaign.withCodes, copied, download: (format) => (keys ? save(keys, format) : ask(format)), copy: (publicKey, what) => void copy(publicKey, what) },
+    links: campaign && { withCodes: campaign.withCodes, copied, download: (format) => (keys ? void save(keys, format) : ask(format)), copy: (publicKey, what) => void copy(publicKey, what) },
   }
 
   return (

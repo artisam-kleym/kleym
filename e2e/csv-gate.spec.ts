@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type BrowserContext, type Download, type Page, type Request } from '@playwright/test'
 import { Keypair } from '@stellar/stellar-sdk'
 import { splitCsvLine } from '../src/lib/campaign/csv'
-import { BALANCES, USDC, endedCampaign, fakeWallet, fillWhat, fitsScreen, markPaid, next, shoot, stubCampaignApi, stubLookups, typeWallet, useWords } from './send-prizes'
+import { BALANCES, USDC, fakeWallet, fillWhat, fitsScreen, markPaid, next, shoot, storedCampaign, stubCampaignApi, stubLookups, typeWallet, useWords } from './send-prizes'
 
 /**
  * Send prizes, in a real browser. SPEC.md §5.3, §10.11.
@@ -286,7 +286,7 @@ test.describe('backup key', () => {
     await shoot(page, 'campaign-links-file')
 
     // Nothing to copy while the links hold no money; then one link at a time, and it is that person's.
-    await expect(page.getByText('3 of 3 links have no money in them.')).toBeVisible()
+    await expect(page.getByText('3 of 3 links have no money in them')).toBeVisible()
     await expect(page.getByRole('button', { name: /^Copy link for/ })).toHaveCount(0)
     await markPaid(id)
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
@@ -316,10 +316,61 @@ test.describe('backup key', () => {
   })
 })
 
+test.describe('a payment that stopped halfway', () => {
+  /** The batch endpoints as the server answers them, with one batch in `first` state. */
+  async function stubBatches(page: Page, id: string, first: 'PENDING' | 'FAILED' | 'SUBMITTED') {
+    const calls: string[] = []
+    let status: string = first
+    await page.route('**/api/campaigns/*/batches', async (route) => {
+      const now = status
+      if (status === 'SUBMITTED') { status = 'CONFIRMED'; await markPaid(id) }
+      await route.fulfill({ json: { batches: [{ sequence: 1, status: now, errorCode: null, transactionHash: null }] } })
+    })
+    await page.route('**/api/campaigns/*/batches/retry', (route) => { calls.push('retry'); status = 'PENDING'; return route.fulfill({ json: { retried: [1] } }) })
+    await page.route('**/api/campaigns/*/batches/prepare', (route) => { calls.push('prepare'); return route.fulfill({ json: { sequence: 1, xdr: 'fixture' } }) })
+    await page.route('**/api/campaigns/*/batches/submit', (route) => { calls.push('submit'); status = 'SUBMITTED'; return route.fulfill({ json: {} }) })
+    return calls
+  }
+
+  for (const [first, expected] of [
+    ['PENDING', ['prepare', 'submit']],
+    ['FAILED', ['retry', 'prepare', 'submit']],
+    // Already sent: only wait for it. Asking the wallet again would be a second payment.
+    ['SUBMITTED', []],
+  ] as const) {
+    test(`finishes from the campaign page when the last batch is ${first}`, async ({ page }) => {
+      await fakeWallet(page, SENDER)
+      const id = await storedCampaign(SENDER, `Stopped ${first}`, ['ACTIVE', first === 'FAILED' ? 'FAILED' : 'PENDING', first === 'FAILED' ? 'FAILED' : 'PENDING'], { status: 'CREATING' })
+      const calls = await stubBatches(page, id, first)
+      await page.goto(`/campaigns/${id}`)
+      await expect(page.getByRole('heading', { name: '2 of 3 links have no money in them' })).toBeVisible()
+      await expect(page.getByText('Pay 20 USDC to finish.', { exact: false })).toBeVisible()
+      await page.getByTestId('finish-paying').click()
+      await expect(page.getByTestId('finish-payment')).toHaveCount(0, { timeout: 20_000 })
+      expect(calls).toEqual(expected)
+    })
+  }
+
+  test('a different or unwilling wallet pays nothing, and can try again', async ({ page }) => {
+    await fakeWallet(page, Keypair.random().publicKey())
+    const id = await storedCampaign(SENDER, 'Wrong wallet', ['PENDING'], { status: 'CREATING' })
+    const calls = await stubBatches(page, id, 'PENDING')
+    await page.goto(`/campaigns/${id}`)
+    await page.getByTestId('finish-paying').click()
+    await expect(page.getByText('That is a different wallet.', { exact: false })).toBeVisible()
+    expect(calls).toEqual([])
+    await page.evaluate((address) => Object.assign(window, { walletAddress: address, walletDeclines: 'sign' }), SENDER)
+    await page.getByTestId('finish-paying').click()
+    await expect(page.getByTestId('finish-payment').getByRole('alert')).not.toContainText('different wallet')
+    expect(calls).toEqual(['prepare'])
+    await expect(page.getByTestId('finish-paying')).toBeEnabled()
+  })
+})
+
 test.describe('after the deadline', () => {
   test('gets unclaimed money back, after saying what stops working', async ({ page }) => {
     await fakeWallet(page, SENDER)
-    const id = await endedCampaign(SENDER)
+    const id = await storedCampaign(SENDER, 'Ended raffle', ['CLAIMED', 'EXPIRED', 'EXPIRED'], { status: 'EXPIRED', ended: true })
     const calls: string[] = []
     await page.route('**/api/campaigns/*/reclaim/prepare', (route) => {
       calls.push('prepare')

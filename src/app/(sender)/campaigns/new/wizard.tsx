@@ -32,6 +32,7 @@ import { useStepUp } from '@/components/mfa/use-step-up'
 import { connectWallet, signEnvelope, walletErrorMessage, watchWallet } from '@/lib/wallet/signing'
 import { localExpiry, expiryError, presetExpiry, type ExpiryChoice } from '@/lib/campaign/expiry'
 import { submitFundingBatch } from '@/lib/campaign/funding-submit'
+import { PrepareRefused, prepareBatch, problemDetail, waitForBatchConfirmation } from '@/lib/campaign/funding-batches'
 import { holdWalletHandoff } from '@/lib/wallet/handoff'
 
 const STEPS = ['What are you sending?', 'Who can claim?', 'Check and pay', 'Your prize links']
@@ -772,45 +773,6 @@ async function registerLinks(campaignId: string, keys: Parameters<typeof publicH
     body: JSON.stringify({ ...publicHalves(keys), ...(tranches ? { tranches } : {}) }),
   })
   if (!response.ok) throw new Error((await problemDetail(response)) ?? 'The links could not be registered.')
-}
-
-/**
- * The server refused to hand over an envelope — a screening hold or block,
- * a missing approval, an unfunded sender. Its `detail` is written for the
- * sender and is shown as-is; nothing about it is a wallet error.
- */
-class PrepareRefused extends Error {}
-
-async function prepareBatch(campaignId: string): Promise<{ sequence: number; xdr: string } | null> {
-  const response = await fetch(`/api/campaigns/${campaignId}/batches/prepare`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({}),
-  })
-  if (response.status === 409) throw new PrepareRefused((await problemDetail(response)) ?? 'This campaign cannot be signed right now.')
-  if (!response.ok) throw new PrepareRefused((await problemDetail(response)) ?? 'The batch could not be prepared. No new signing request was made.')
-  const body = await response.json()
-  return { sequence: body.sequence, xdr: body.xdr }
-}
-
-/** Do not request another sequence while the preceding payment is uncertain. */
-async function waitForBatchConfirmation(campaignId: string, sequence: number): Promise<void> {
-  const deadline = Date.now() + 45_000
-  while (Date.now() < deadline) {
-    const response = await fetch(`/api/campaigns/${campaignId}/batches`, { cache: 'no-store' })
-    if (!response.ok) throw new Error('The batch was submitted, but its status could not be checked. Keep your CSV and check the campaign before retrying.')
-    const body = await response.json() as { batches: { sequence: number; status: string; errorCode: string | null }[] }
-    const batch = body.batches.find((b) => b.sequence === sequence)
-    if (batch?.status === 'CONFIRMED') return
-    if (batch?.status === 'FAILED') throw new Error(`The network rejected batch ${sequence}: ${batch.errorCode ?? 'transaction failed'}. Earlier funded links are preserved.`)
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-  }
-  throw new Error('The batch is still awaiting ledger confirmation. Keep your CSV and check the campaign before retrying or sharing links.')
-}
-
-async function problemDetail(response: Response): Promise<string | null> {
-  const body = await response.json().catch(() => null)
-  return body?.detail ?? body?.errors?.[0]?.message ?? null
 }
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
