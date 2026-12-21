@@ -41,7 +41,7 @@ export function AuthShell({
             >
               <path
                 d="M70 113H307M183 61V177"
-                stroke="#354f6e"
+                stroke="#164338"
                 strokeWidth="2"
                 strokeDasharray="5 7"
               />
@@ -51,17 +51,17 @@ export function AuthShell({
                 width="156"
                 height="100"
                 rx="12"
-                fill="#fff0bb"
-                stroke="#354f6e"
+                fill="#fcf1e2"
+                stroke="#164338"
                 strokeWidth="2"
               />
               <path
                 d="M93 66H151M93 80H134"
-                stroke="#354f6e"
+                stroke="#164338"
                 strokeWidth="5"
                 strokeLinecap="round"
               />
-              <circle cx="72" cy="75" r="11" fill="#354f6e" />
+              <circle cx="72" cy="75" r="11" fill="#164338" />
               <rect
                 x="63"
                 y="103"
@@ -76,13 +76,13 @@ export function AuthShell({
                 width="118"
                 height="78"
                 rx="10"
-                fill="#fbe0ed"
-                stroke="#354f6e"
+                fill="#fbe6d8"
+                stroke="#164338"
                 strokeWidth="2"
               />
               <path
                 d="M247 86H308M247 101H287"
-                stroke="#354f6e"
+                stroke="#164338"
                 strokeWidth="4"
                 strokeLinecap="round"
               />
@@ -92,8 +92,8 @@ export function AuthShell({
                 width="152"
                 height="52"
                 rx="10"
-                fill="#bcebd7"
-                stroke="#354f6e"
+                fill="#e8f0ec"
+                stroke="#164338"
                 strokeWidth="2"
               />
               <circle cx="147" cy="172" r="13" fill="#126b51" />
@@ -106,13 +106,13 @@ export function AuthShell({
               />
               <path
                 d="M173 167H249M173 178H229"
-                stroke="#354f6e"
+                stroke="#164338"
                 strokeWidth="4"
                 strokeLinecap="round"
               />
               <path
                 d="M310 160v20m-10-10h20M25 161v14m-7-7h14"
-                stroke="#354f6e"
+                stroke="#164338"
                 strokeWidth="2"
                 strokeLinecap="round"
               />

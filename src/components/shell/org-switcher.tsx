@@ -28,7 +28,7 @@ export function OrgSwitcher({
 
   if (organizations.length === 1) {
     return (
-      <p className="font-mono text-label-sm text-primary-fixed-dim" data-testid="org-name">
+      <p className="text-label-md text-on-surface-variant" data-testid="org-name">
         {active.name} · {active.role.toLowerCase()}
       </p>
     )
@@ -49,13 +49,13 @@ export function OrgSwitcher({
   }
 
   return (
-    <label className="flex flex-col gap-xs font-mono text-label-sm text-primary-fixed-dim">
+    <label className="flex items-center gap-sm text-label-md text-on-surface-variant">
       Organisation
       <select
         value={active.id}
         disabled={busy}
         onChange={(e) => void onChange(e.target.value)}
-        className="min-h-11 rounded-lg border border-on-primary-container/30 bg-primary-container px-3 py-2 font-mono text-label-md text-on-primary"
+        className="min-h-11 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 text-label-md text-on-surface"
         data-testid="org-switcher"
       >
         {organizations.map((o) => (

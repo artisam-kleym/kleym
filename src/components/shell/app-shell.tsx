@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Sidebar, type OrgOption } from './sidebar'
 
-/** BRAND.md §4 layout: content offset by the sidebar, capped at 1440px. */
+/** Top bar above a centred content column, capped at 1200px. */
 export function AppShell({
   children,
   organizations = [],
@@ -26,7 +26,7 @@ export function AppShell({
       <main
         id="app-content"
         tabIndex={-1}
-        className="product-main mx-auto min-w-0 max-w-[1440px] px-margin-mobile py-lg md:px-lg md:py-xl lg:ml-64"
+        className="product-main mx-auto min-w-0 max-w-[1200px] px-margin-mobile py-lg md:px-lg md:py-xl"
       >
         {children}
       </main>
