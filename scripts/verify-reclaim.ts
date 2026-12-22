@@ -504,7 +504,9 @@ async function doesNotClaimAFullyClaimedCampaign(): Promise<void> {
  */
 async function returnsOnlyUnclaimedTranches(): Promise<void> {
   console.log('\n11. Vesting links return only their unclaimed tranches')
-  const f = await fixture(1, { amount: '10.0000000' })
+  // Two links: the first becomes a vesting link; the second stays a single payout in the same envelope.
+  const f = await fixture(2, { amount: '10.0000000' })
+  const single = f.links[1]!
   const bid = () => `00000000${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`.slice(0, 72)
   const expired = new Date(Date.now() - 86_400_000)
   const partial = f.links[0]!
@@ -520,14 +522,17 @@ async function returnsOnlyUnclaimedTranches(): Promise<void> {
   const others = [bid(), bid()]
   await prisma.claimTranche.createMany({ data: others.map((balanceId, i) => ({ linkId: untouched.id, index: i + 1, amount: '2.5000000', expiresAt: expired, balanceId, status: 'ACTIVE' as const })) })
 
-  // The ledger holds the four unclaimed balances; the two claimed tranches are gone from it.
-  const d = deps(f, [parts[2]!, parts[3]!, ...others])
+  // The expiry sweep has run, as it will have in production before anyone can reclaim.
+  await prisma.claimLink.updateMany({ where: { campaignId: f.campaignId, status: 'ACTIVE' }, data: { status: 'EXPIRED' } })
+  // The ledger holds the four unclaimed tranches and the single payout; the two claimed tranches are gone from it.
+  const d = deps(f, [parts[2]!, parts[3]!, ...others, single.balanceId])
+  d.readBalances = async () => new Map([...[parts[2]!, parts[3]!, ...others].map((id) => [id, '2.5000000'] as const), [single.balanceId, '10.0000000']])
   const prepared = await prepareReclaim(f.campaignId, f.organizationId, d)
   if (prepared.kind !== 'ok') return check('prepared', false, JSON.stringify(prepared))
   const ids = (TransactionBuilder.fromXDR(prepared.value.xdr, env.NETWORK_PASSPHRASE) as Transaction).operations
     .map((op) => (op.type === 'claimClaimableBalance' ? op.balanceId : op.type))
-  check('the envelope claims exactly the four unclaimed tranche balances', JSON.stringify([...ids].sort()) === JSON.stringify([parts[2], parts[3], ...others].sort()), JSON.stringify(ids))
-  check('and quotes their ledger total', prepared.value.amount === '10', prepared.value.amount)
+  check('the envelope claims exactly the four unclaimed tranche balances and the single payout', JSON.stringify([...ids].sort()) === JSON.stringify([parts[2], parts[3], ...others, single.balanceId].sort()), JSON.stringify(ids))
+  check('and quotes their ledger total', prepared.value.amount === '20', prepared.value.amount)
 
   const outcome = await submitReclaim(f.campaignId, f.organizationId, { signedXdr: sign(prepared.value.xdr, f.sender) }, d)
   if (outcome.kind !== 'ok') return check('submitted', false, JSON.stringify(outcome))
@@ -538,10 +543,18 @@ async function returnsOnlyUnclaimedTranches(): Promise<void> {
   const [partRow, noneRow] = await Promise.all([partial.id, untouched.id].map((id) => prisma.claimLink.findUniqueOrThrow({ where: { id }, select: { status: true, deliveredAmount: true, claimTxHash: true } })))
   check('the partly claimed link reads CLAIMED for the 5 the recipient received', partRow!.status === 'CLAIMED' && partRow!.deliveredAmount?.toString() === '5' && partRow!.claimTxHash === claimHash, JSON.stringify(partRow))
   check('the unclaimed link reads RECLAIMED under the reclaim hash', noneRow!.status === 'RECLAIMED' && noneRow!.claimTxHash === hash, JSON.stringify(noneRow))
+  const singleRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: single.id }, select: { status: true, claimTxHash: true } })
+  check('the single payout in the same envelope is RECLAIMED as before', singleRow.status === 'RECLAIMED' && singleRow.claimTxHash === hash, JSON.stringify(singleRow))
   check('the campaign is RECLAIMED with nothing left', outcome.value.campaignStatus === 'RECLAIMED' && outcome.value.remaining === 0, JSON.stringify(outcome.value))
 
+  // A stop after the record but before the links settled: the replay settles them.
+  await prisma.claimLink.updateMany({ where: { id: { in: [partial.id, untouched.id] } }, data: { status: 'EXPIRED' } })
+  await prisma.campaign.update({ where: { id: f.campaignId }, data: { status: 'EXPIRED' } })
   const replay = await submitReclaim(f.campaignId, f.organizationId, { signedXdr: sign(prepared.value.xdr, f.sender) }, deps(f, []))
   check('a replay answers from the record and sends nothing', replay.kind === 'ok' && replay.value.replay, JSON.stringify(replay))
+  const resettled = await prisma.claimLink.findMany({ where: { id: { in: [partial.id, untouched.id] } }, select: { status: true } })
+  check('and settles links left unsettled by a stop after the record', replay.kind === 'ok' && replay.value.campaignStatus === 'RECLAIMED' &&
+    resettled.map((r) => r.status).sort().join() === 'CLAIMED,RECLAIMED', JSON.stringify(resettled))
   const nothing = await prepareReclaim(f.campaignId, f.organizationId, deps(f, []))
   check('and a new prepare finds nothing left', nothing.kind === 'conflict' && nothing.reason === 'nothing-left', JSON.stringify(nothing))
 }
