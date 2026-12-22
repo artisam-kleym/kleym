@@ -15,6 +15,7 @@ This run re-checks #148 (tranche funding) and #149 (reserve preview) on the `dev
 | Wallet-assigned (4-tranche link + single payout) | PASS | [d27274ba…](https://stellar.expert/explorer/testnet/tx/d27274babdeb1b75b72a14058d610219bc1dcffe8439ec3b3d6cb6fc09fe7908), 7 operations | The ledger enforces the schedule (below) |
 
 **Wallet-assigned shape: the ledger enforces the schedule**
+- Sponsor reserve: prepared 5 XLM = ledger 10 sponsored reserve units × 0.5 XLM (4 tranches + 1 single payout, 2 claimants each). The `wizardPreview` block in `wallet-assigned.json` is the script's fixed wizard comparison (one link, 4 tranches), not this shape's reserve.
 - Tranche 1 claimed at funding: [5eda0d84…](https://stellar.expert/explorer/testnet/tx/5eda0d84be631fbd3ce3522e9786abe399ca022ed1e762ed71ce9fb899c215e6).
 - Tranches 2 and 3 refused before unlock with `op_cannot_claim`: [05a8a26d…](https://stellar.expert/explorer/testnet/tx/05a8a26dd45702fc580f2b749d9bc585d5b6157dc368b1ef2ee75fce41e1046b) and [13b922a5…](https://stellar.expert/explorer/testnet/tx/13b922a5f3adc750aefc75c7bf78682ce32d81d8619a149d786e74c01e649317).
 - Tranche 2 claimed after unlock: [1673b302…](https://stellar.expert/explorer/testnet/tx/1673b302f56cb3276cefed2d422c50e3ac1113a535c0d1a8a399da9937a44da9).
