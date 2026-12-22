@@ -530,6 +530,47 @@ async function vestingClaims(): Promise<void> {
     done.claimTxHash === last.value.hash && done.deliveredAmount?.toString() === '2.5' && done.claimedBy === recipient, JSON.stringify(done))
   check('and resolve now answers like any claimed link', JSON.stringify(await resolveLink(link.key)) === JSON.stringify(unavailableLink()))
 
+  // Another link's tranche envelope, posted under this link's key, is not this link's.
+  const other = await vestingLink()
+  const foreignPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+    ephemeralPublicKey: link.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '1.2500000', balanceId: other.balances[0]!,
+    balanceIds: [other.balances[0]!], networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+  { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+  const foreignTx = TransactionBuilder.fromXDR(foreignPlan.xdr, Networks.TESTNET)
+  foreignTx.sign(sponsor, link.pair)
+  const crossed = await submitClaim(other.key, foreignTx.toXDR(), 'claim', accept)
+  check("an envelope naming another link's tranche is refused under that link's key", crossed.kind === 'conflict', JSON.stringify(crossed).slice(0, 160))
+
+  // A round whose transaction reached the network but was not recorded holds the next prepare back.
+  const pending = await vestingLink()
+  await prisma.ledgerAttempt.create({ data: { scope: `claim:${pending.id}:r0`, campaignId: pending.campaignId, kind: 'CLAIM', preparedXdr: round1,
+    transactionHash: randomUUID().replace(/-/g, '').padEnd(64, '0'), metadata: {}, status: 'CONFIRMED', submittedXdr: round1 } })
+  const heldBack = await loadClaimable(pending.key, present(), at(unlockAt))
+  check('an unrecorded confirmed round holds the next prepare back instead of replacing it', heldBack.kind === 'unavailable', JSON.stringify(heldBack).slice(0, 160))
+
+  // A tranche that expires inside the signing window is left out of the round.
+  const closing = await vestingLink()
+  await prisma.claimTranche.update({ where: { linkId_index: { linkId: closing.id, index: 1 } }, data: { expiresAt: new Date(Date.now() + 60_000) } })
+  const closingLoad = await loadClaimable(closing.key, present(), at(unlockAt))
+  check('a tranche expiring within the signing window is not put in the round', closingLoad.kind === 'ok' &&
+    JSON.stringify(closingLoad.value.balanceIds) === JSON.stringify([closing.balances[1]]), JSON.stringify(closingLoad).slice(0, 200))
+
+  // A tranche that lapsed unclaimed does not stop the link completing; it completes for what was delivered.
+  const lapsed = await vestingLink()
+  await prisma.claimTranche.update({ where: { linkId_index: { linkId: lapsed.id, index: 1 } }, data: { expiresAt: new Date(Date.now() - 1000) } })
+  const lapsedPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+    ephemeralPublicKey: lapsed.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '1.2500000', balanceId: lapsed.balances[1]!,
+    balanceIds: [lapsed.balances[1]!], networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+  { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+  const lapsedAttempt = await prepareAttempt(`claim:${lapsed.id}:r0`, lapsed.campaignId, 'CLAIM', lapsedPlan.xdr, { requiredSigners: [sponsor.publicKey(), lapsed.key] })
+  const lapsedTx = TransactionBuilder.fromXDR(lapsedAttempt.preparedXdr, Networks.TESTNET)
+  lapsedTx.sign(sponsor, lapsed.pair)
+  const lapsedSubmit = await submitClaim(lapsed.key, lapsedTx.toXDR(), 'claim', accept)
+  const lapsedRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: lapsed.id }, select: { status: true, deliveredAmount: true, tranches: { select: { index: true, status: true, claimedAt: true }, orderBy: { index: 'asc' } } } })
+  check('with the other tranche lapsed, the last claimable tranche completes the link for the amount delivered', lapsedSubmit.kind === 'ok' &&
+    lapsedRow.status === 'CLAIMED' && lapsedRow.deliveredAmount?.toString() === '1.25' && lapsedRow.tranches[0]?.status === 'ACTIVE', JSON.stringify(lapsedRow))
+  check('a tranche claimed without a ledger time keeps claimedAt empty rather than app time', lapsedRow.tranches[1]?.claimedAt === null, JSON.stringify(lapsedRow.tranches))
+
   // Assigned wallet: each tranche's on-chain claimants must be the wallet from unlock to expiry, and the sender after.
   const wallet = Keypair.random().publicKey()
   const bound = await vestingLink({ firstUnlock: unlockAt, wallet })

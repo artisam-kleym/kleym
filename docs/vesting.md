@@ -31,14 +31,23 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   claimed. An earlier round's record is never overwritten, so replays answer
   from it.
 - Submit records the claim on the tranche rows (`status`, `claimTxHash`,
-  `claimedAt`). The link stays `ACTIVE` until its last tranche is claimed; that
-  round marks the link `CLAIMED` for the whole amount and issues the receipt,
-  valuation and `link.claimed` webhook. Earlier rounds are audited as
-  `link.tranche_claim`.
+  `claimedAt` from the ledger). The link stays `ACTIVE` while any tranche can
+  still reach the recipient. The round that leaves none marks the link
+  `CLAIMED` in the same database transaction, with `deliveredAmount` the sum of
+  the claimed tranches (a tranche that lapsed unclaimed returns to the sender
+  through reclaim), and issues the receipt, valuation and `link.claimed`
+  webhook. Earlier rounds are audited as `link.tranche_claim`.
+- Prepare holds a new round back while the previous round's transaction is
+  submitted or confirmed but not yet recorded, and leaves out a tranche that
+  expires within the 180-second signing window.
 - A vesting prize arrives as the campaign asset: receive-as and exchange
   deposit are not offered for it.
 
 ## Still to come in Month 1
 
 - Per-tranche reclaim after expiry (#161).
-- Reconciliation and the stranded-account monitor for tranches (#162).
+- Reconciliation and the stranded-account monitor for tranches (#162),
+  including tranches claimed outside Kleym (prepare skips a due tranche whose
+  balance is gone; until it is recorded the link does not complete).
+- The receipt and valuation of a vesting link cite the final round's
+  transaction; per-round receipts are not built yet.
