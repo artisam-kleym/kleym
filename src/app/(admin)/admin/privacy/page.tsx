@@ -1,3 +1,4 @@
+import { requireAdminPage } from '@/lib/api/admin'
 import { PageHeading } from '@/components/ui/page-heading'
 import { DELIVERY_RETENTION_DAYS } from '@/lib/api/privacy'
 import { EraseForm } from './erase-form'
@@ -8,7 +9,8 @@ export const dynamic = 'force-dynamic'
  * `/admin/privacy` — the one place recipient PII is handled by hand.
  * Retention is automatic; this is for a request that cannot wait for it.
  */
-export default function AdminPrivacyPage() {
+export default async function AdminPrivacyPage() {
+  await requireAdminPage()
   return (
     <>
       <PageHeading icon="verified_user" tone="pink">Privacy</PageHeading>

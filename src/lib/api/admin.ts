@@ -6,6 +6,7 @@
  * this module is protected by being hard to reach from the UI (criterion 2:
  * hiding a nav item is not access control).
  */
+import { notFound, redirect } from 'next/navigation'
 import { prisma } from '@/lib/db/client'
 import { logger } from '@/lib/config/logger'
 import { getSessionUser } from '@/lib/auth/session'
@@ -201,4 +202,16 @@ export async function requireAdmin(): Promise<
     return { response: new Response(null, { status: 404 }) }
   }
   return { user: { id: user.id, username: user.username } }
+}
+
+/**
+ * The admin check, for pages. EVERY page under (admin) awaits this before it
+ * reads anything: a layout and its page render at the same time, so a check in
+ * the layout alone still sends the page's data to the browser.
+ */
+export async function requireAdminPage(): Promise<void> {
+  const user = await getSessionUser()
+  if (!user) redirect('/login')
+  // 404, not 403: a signed-in SENDER should not learn that /admin exists.
+  if (user.role !== 'ADMIN') notFound()
 }

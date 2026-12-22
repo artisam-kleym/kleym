@@ -1,3 +1,4 @@
+import { requireAdminPage } from '@/lib/api/admin'
 import { PageHeading } from '@/components/ui/page-heading'
 import Decimal from 'decimal.js'
 import { env } from '@/lib/config/env'
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic'
  * The fuller admin area is #15. This is the part §7.3 requires.
  */
 export default async function AdminPage() {
+  await requireAdminPage()
   const [stranded, sponsors] = await Promise.all([strandedSummary(), sponsorStatuses()])
   // The headline card is the primary — row 0 of the pool — read once, not twice.
   const primary = sponsors[0]

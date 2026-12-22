@@ -1,3 +1,4 @@
+import { requireAdminPage } from '@/lib/api/admin'
 import { PageHeading } from '@/components/ui/page-heading'
 import { openFindings, findingsValue } from '@/lib/api/reconcile'
 import { lastPassReports, type PassJob, type PassReport } from '@/lib/queue/pass-report'
@@ -81,6 +82,7 @@ async function loadQueues() {
 }
 
 export default async function ReconciliationPage() {
+  await requireAdminPage()
   const [findings, { passes, now }, queues] = await Promise.all([openFindings(), loadPasses(), loadQueues()])
   const critical = findings.filter((finding) => finding.severity === 'error')
   const behind = Object.values(passes).filter((p) => p && p.remaining > 0)

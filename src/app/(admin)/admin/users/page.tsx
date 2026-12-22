@@ -1,6 +1,6 @@
 import { PageHeading } from '@/components/ui/page-heading'
 import { getSessionUser } from '@/lib/auth/session'
-import { listUsers } from '@/lib/api/admin'
+import { listUsers, requireAdminPage } from '@/lib/api/admin'
 import { pendingInvitations } from '@/lib/api/invitations'
 import { listOrganizations } from '@/lib/api/organizations'
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui'
@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic'
  * next request rather than whenever the session would have expired.
  */
 export default async function AdminUsersPage() {
+  await requireAdminPage()
   const [me, users, invited, organizations] = await Promise.all([getSessionUser(), listUsers(), pendingInvitations(), listOrganizations()])
   // An invited account is inactive until redeemed; it is not "deactivated".
   const inactive = users.filter((user) => !user.isActive && !invited.has(user.id)).length
