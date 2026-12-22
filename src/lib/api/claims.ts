@@ -1273,7 +1273,8 @@ async function recordTrancheClaim(
     const total = rows.filter((t) => t.status === 'CLAIMED').reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0)).toFixed()
     if (open.length === 0) {
       await tx.claimLink.updateMany({
-        where: { id: link.id, status: 'ACTIVE' },
+        // EXPIRED too: the expiry sweep may have run between the ledger and this record.
+        where: { id: link.id, status: { in: ['ACTIVE', 'EXPIRED'] } },
         data: {
           status: 'CLAIMED', claimedAt, ledgerSettledAt: claimedAt, observedAt: now, claimTxHash: hash, claimedBy: recipient,
           deliveredAsset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`,
