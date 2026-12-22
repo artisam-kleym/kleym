@@ -189,8 +189,11 @@ assert.equal(done.deliveredAmount?.toString(), '2')
 assert.equal(usdcOf(await server.loadAccount(recipient.publicKey())), '2.0000000')
 assert.equal(await server.loadAccount(linkKey.publicKey()).then(() => 'exists', () => 'merged'), 'merged')
 const sponsorAfter = await server.loadAccount(sponsorPublicKey)
-// Both tranche balances (2 claimants each) released; each round's temporary account and trustline came back on merge.
-assert.equal(sponsorFunded.num_sponsoring - sponsorAfter.num_sponsoring, 4, 'sponsored reserve fully released')
+// Both tranche balances (2 claimants each) released, and each round's temporary account and trustline came back on
+// merge. The one entry still sponsored is the recipient's new USDC trustline, which round 1 opened for them by design.
+const recipientTrustline = (await server.loadAccount(recipient.publicKey())).balances.find((b) => 'asset_issuer' in b && b.asset_issuer === usdc.getIssuer()) as { sponsor?: string } | undefined
+const recipientSponsored = recipientTrustline?.sponsor === sponsorPublicKey ? 1 : 0
+assert.equal(sponsorFunded.num_sponsoring - sponsorAfter.num_sponsoring, 4 - recipientSponsored, 'sponsored reserve released except the recipient trustline')
 assert.equal(JSON.stringify(await resolveLink(linkKey.publicKey())), JSON.stringify(unavailableLink()))
 
 const output = {
@@ -201,7 +204,7 @@ const output = {
   sender: sender.publicKey(), sponsor: sponsorPublicKey, recipient: recipient.publicKey(), linkPublicKey: linkKey.publicKey(),
   tranches: tranches.map((t) => ({ tranche: t.index, balanceId: t.balanceId, amount: t.amount.toString(), unlockAt: t.unlockAt?.toISOString() ?? null })),
   refusals, rounds: [{ round: 1, ...round1 }, { round: 2, ...round2 }],
-  sponsorReserve: { numSponsoringAfterFunding: sponsorFunded.num_sponsoring, numSponsoringAfterClaims: sponsorAfter.num_sponsoring },
+  sponsorReserve: { numSponsoringAfterFunding: sponsorFunded.num_sponsoring, numSponsoringAfterClaims: sponsorAfter.num_sponsoring, stillSponsored: recipientSponsored ? 'recipient USDC trustline (opened by round 1)' : 'none' },
   transactions,
 }
 if (process.env.TESTNET_RESULT_FILE) writeFileSync(process.env.TESTNET_RESULT_FILE, JSON.stringify(output, null, 2) + '\n')
