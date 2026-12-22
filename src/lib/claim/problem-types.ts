@@ -15,7 +15,7 @@
 export const CLAIM_PROBLEM_BASE = 'https://kleym.app/problems'
 
 /** A conflict the page can name. Anything else is a generic `failed`. */
-export type ClaimConflictReason = 'expired' | 'already-claimed' | 'not-ready' | 'otp-required' | 'no-path' | 'quote-missed' | 'code-required' | 'passkey-required' | 'email-only' | 'memo' | 'deposit-unready'
+export type ClaimConflictReason = 'expired' | 'already-claimed' | 'not-ready' | 'otp-required' | 'no-path' | 'quote-missed' | 'code-required' | 'passkey-required' | 'email-only' | 'memo' | 'deposit-unready' | 'locked'
 export const CLAIM_CONFLICT_TYPE: Record<ClaimConflictReason, string> = {
   expired: `${CLAIM_PROBLEM_BASE}/conflict/expired`,
   'already-claimed': `${CLAIM_PROBLEM_BASE}/conflict/already-claimed`,
@@ -37,6 +37,8 @@ export const CLAIM_CONFLICT_TYPE: Record<ClaimConflictReason, string> = {
   memo: `${CLAIM_PROBLEM_BASE}/conflict/memo`,
   /** Exchange deposit (#75): the address does not exist or does not accept the asset — a deposit there cannot arrive. */
   'deposit-unready': `${CLAIM_PROBLEM_BASE}/conflict/deposit-unready`,
+  /** Vesting (D1): no tranche of this link has unlocked yet. Nothing was built; the same link works after the unlock time. */
+  locked: `${CLAIM_PROBLEM_BASE}/conflict/locked`,
 }
 
 /** The undiscriminated 409, for conflicts no screen distinguishes. */

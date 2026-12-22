@@ -141,3 +141,44 @@ export function vestingPlanProblem(plan: VestingStep[], expiresAt: string): stri
   if (!sum.equals(100)) return `The percentages add up to ${sum.toFixed()}%, not 100%.`
   return null
 }
+
+/** Where one tranche stands for its recipient. */
+export type TrancheState = 'claimed' | 'locked' | 'unlocked' | 'expired'
+
+/** One tranche as the claim page shows it. Times are ISO strings, amounts strings. */
+export interface ScheduleEntry {
+  index: number
+  amount: string
+  unlockAt: string | null
+  state: TrancheState
+}
+
+/**
+ * Where a tranche stands at `now`. Expired tranches (past their own expiry,
+ * or already returned) belong to the sender; a funded tranche is unlocked
+ * from `unlockAt` on, exactly as its ledger predicate allows.
+ */
+export function trancheState(
+  tranche: { unlockAt: Date | null; expiresAt: Date; status: string },
+  now: Date,
+): TrancheState {
+  if (tranche.status === 'CLAIMED') return 'claimed'
+  if (tranche.status === 'RECLAIMED' || tranche.status === 'EXPIRED' || tranche.expiresAt <= now) return 'expired'
+  if (tranche.unlockAt && tranche.unlockAt > now) return 'locked'
+  return 'unlocked'
+}
+
+/** A vesting link's schedule for the claim page, in tranche order. */
+export function scheduleView(
+  tranches: { index: number; amount: { toString(): string } | string; unlockAt: Date | null; expiresAt: Date; status: string }[],
+  now: Date,
+): ScheduleEntry[] {
+  return [...tranches]
+    .sort((a, b) => a.index - b.index)
+    .map((t) => ({
+      index: t.index,
+      amount: new Decimal(t.amount.toString()).toFixed(),
+      unlockAt: t.unlockAt?.toISOString() ?? null,
+      state: trancheState(t, now),
+    }))
+}

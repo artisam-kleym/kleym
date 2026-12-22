@@ -426,12 +426,131 @@ async function submitBindsToItsLink(): Promise<void> {
   check('an envelope not sourced from the sponsor is refused', notOurs.kind === 'conflict')
 }
 
+/**
+ * Vesting links (D1, #160). The holder sees the schedule, a claim before the
+ * first unlock builds nothing, each round claims what is unlocked and records
+ * it per tranche, and the link completes only with its last tranche.
+ */
+async function vestingClaims(): Promise<void> {
+  console.log('\n5. vesting links claim tranche by tranche')
+
+  const { loadClaimable, submitClaim } = await import('../src/lib/api/claims')
+  const { buildClaim } = await import('../src/lib/stellar/claim')
+  const { prepareAttempt } = await import('../src/lib/stellar/attempts')
+  const { Account, Asset, Networks, TransactionBuilder } = await import('@stellar/stellar-sdk')
+  const sponsor = Keypair.fromSecret(process.env.SPONSOR_SECRET_KEY!)
+  const recipient = Keypair.random().publicKey()
+  const accept = async (t: { hash: () => Buffer; sequence: string }) => {
+    sourceAccount.sequence = t.sequence
+    return { hash: t.hash().toString('hex'), successful: true }
+  }
+  const balance = () => `00000000${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`.slice(0, 72)
+  const expiresAt = new Date(Date.now() + 30 * 86_400_000)
+  const unlockAt = new Date(Date.now() + 86_400_000)
+
+  async function vestingLink(opts: { firstUnlock?: Date | null; wallet?: string } = {}) {
+    const userId = await makeUser('vesting')
+    const campaign = await prisma.campaign.create({
+      data: { userId, organizationId: `org_${userId}`, name: 'verify-vesting', network: 'testnet', senderPublicKey: Keypair.random().publicKey(),
+        assetCode: 'XLM', amountPerLink: '2.5000000', linkCount: 1, expiresAt, status: 'ACTIVE', ...(opts.wallet ? { claimPolicy: 'WALLET' as const } : {}) },
+      select: { id: true, senderPublicKey: true },
+    })
+    const pair = Keypair.random()
+    const link = await prisma.claimLink.create({
+      data: { campaignId: campaign.id, ephemeralPublicKey: pair.publicKey(), amount: '2.5000000', status: 'ACTIVE', balanceId: null,
+        ...(opts.wallet ? { recipientPublicKey: opts.wallet } : {}),
+        tranches: { create: [
+          { index: 1, amount: '1.2500000', unlockAt: opts.firstUnlock === undefined ? null : opts.firstUnlock, expiresAt, balanceId: balance(), status: 'ACTIVE' },
+          { index: 2, amount: '1.2500000', unlockAt, expiresAt, balanceId: balance(), status: 'ACTIVE' },
+        ] } },
+      select: { id: true, campaignId: true, tranches: { select: { index: true, balanceId: true }, orderBy: { index: 'asc' } } },
+    })
+    return { pair, key: pair.publicKey(), id: link.id, campaignId: link.campaignId, sender: campaign.senderPublicKey, balances: link.tranches.map((t) => t.balanceId!) }
+  }
+  const present = (amount = '1.2500000', claimants: { destination: string; predicate: unknown }[] = []): Parameters<typeof loadClaimable>[1] =>
+    async (balanceId) => ({ id: balanceId, asset: 'native', amount, claimants })
+  const at = (date: Date) => async () => date
+
+  const link = await vestingLink()
+  const resolved = await resolveLink(link.key)
+  check('resolve gives the holder the schedule, in order', resolved.status === 'claimable' &&
+    JSON.stringify(resolved.schedule.map((t) => [t.index, t.amount, t.state])) === JSON.stringify([[1, '1.25', 'unlocked'], [2, '1.25', 'locked']]), JSON.stringify(resolved.schedule))
+  check('and the shape still has exactly the unavailable keys', JSON.stringify(Object.keys(resolved).sort()) === JSON.stringify(Object.keys(unavailableLink()).sort()))
+  check('a link paid in parts offers no conversion or exchange deposit', resolved.receiveAs.length === 0 && resolved.exchangeDeposit === false)
+
+  const early = await vestingLink({ firstUnlock: unlockAt })
+  const refused = await loadClaimable(early.key, present(), at(new Date()))
+  check('before the first unlock, prepare refuses as locked and names the time', refused.kind === 'conflict' && refused.reason === 'locked' &&
+    refused.detail.includes(unlockAt.toISOString().slice(0, 16).replace('T', ' ')), JSON.stringify(refused).slice(0, 200))
+  const justBefore = await loadClaimable(early.key, present(), at(new Date(unlockAt.getTime() - 1000)))
+  check('the ledger clock one second before unlock is still locked', justBefore.kind === 'conflict' && justBefore.reason === 'locked')
+
+  const first = await loadClaimable(link.key, present(), at(new Date()))
+  check('with one tranche unlocked, prepare takes exactly that tranche', first.kind === 'ok' &&
+    JSON.stringify(first.value.balanceIds) === JSON.stringify([link.balances[0]]) && first.value.amount === '1.2500000' && first.value.vesting?.round === 0,
+  JSON.stringify(first).slice(0, 200))
+  const both = await loadClaimable(link.key, present(), at(unlockAt))
+  check('at the unlock instant both tranches are taken in one claim, summed', both.kind === 'ok' && both.value.balanceIds.length === 2 && both.value.amount === '2.5000000')
+  const mismatch = await loadClaimable(link.key, present('9.0000000'), at(new Date()))
+  check('a tranche whose ledger amount differs is refused', mismatch.kind === 'conflict', JSON.stringify(mismatch).slice(0, 160))
+
+  const tx2 = async (balanceIds: string[], amount: string, round: number) => {
+    const plan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: link.key, recipientPublicKey: recipient, asset: Asset.native(), amount, balanceId: balanceIds[0]!, balanceIds,
+      networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const attempt = await prepareAttempt(`claim:${link.id}:r${round}`, link.campaignId, 'CLAIM', plan.xdr, { requiredSigners: [sponsor.publicKey(), link.key] })
+    const tx = TransactionBuilder.fromXDR(attempt.preparedXdr, Networks.TESTNET)
+    tx.sign(sponsor, link.pair)
+    return tx.toXDR()
+  }
+
+  const round1 = await tx2([link.balances[0]!], '1.2500000', 0)
+  const firstSubmit = await submitClaim(link.key, round1, 'claim', accept)
+  check('the first round submits', firstSubmit.kind === 'ok', JSON.stringify(firstSubmit).slice(0, 160))
+  const afterFirst = await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id },
+    select: { status: true, claimTxHash: true, tranches: { select: { index: true, status: true, claimTxHash: true }, orderBy: { index: 'asc' } } } })
+  check('tranche 1 is CLAIMED with its own hash; tranche 2 is untouched', afterFirst.tranches[0]?.status === 'CLAIMED' &&
+    firstSubmit.kind === 'ok' && afterFirst.tranches[0]?.claimTxHash === firstSubmit.value.hash && afterFirst.tranches[1]?.status === 'ACTIVE', JSON.stringify(afterFirst))
+  check('the link stays ACTIVE with no link-level claim yet', afterFirst.status === 'ACTIVE' && afterFirst.claimTxHash === null)
+  const replay = await submitClaim(link.key, round1, 'claim', accept)
+  check('resubmitting round 1 answers as a replay', replay.kind === 'ok' && replay.value.replay, JSON.stringify(replay).slice(0, 160))
+  const again = await tx2([link.balances[0]!], '1.2500000', 1)
+  const twice = await submitClaim(link.key, again, 'claim', accept)
+  check('an envelope that claims an already-claimed tranche is refused', twice.kind === 'conflict', JSON.stringify(twice).slice(0, 160))
+  await prisma.ledgerAttempt.updateMany({ where: { scope: `claim:${link.id}:r1`, status: 'PREPARED' }, data: { status: 'FAILED' } })
+  const resolvedMid = await resolveLink(link.key)
+  check('resolve shows tranche 1 claimed', resolvedMid.schedule[0]?.state === 'claimed', JSON.stringify(resolvedMid.schedule))
+
+  const round2 = await tx2([link.balances[1]!], '1.2500000', 1)
+  const last = await submitClaim(link.key, round2, 'claim', accept)
+  check('the last round submits', last.kind === 'ok', JSON.stringify(last).slice(0, 160))
+  const done = await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: { status: true, claimTxHash: true, deliveredAmount: true, claimedBy: true } })
+  check('the link is CLAIMED after its last tranche, for the whole amount', done.status === 'CLAIMED' && last.kind === 'ok' &&
+    done.claimTxHash === last.value.hash && done.deliveredAmount?.toString() === '2.5' && done.claimedBy === recipient, JSON.stringify(done))
+  check('and resolve now answers like any claimed link', JSON.stringify(await resolveLink(link.key)) === JSON.stringify(unavailableLink()))
+
+  // Assigned wallet: each tranche's on-chain claimants must be the wallet from unlock to expiry, and the sender after.
+  const wallet = Keypair.random().publicKey()
+  const bound = await vestingLink({ firstUnlock: unlockAt, wallet })
+  const epoch = (d: Date) => String(Math.floor(d.getTime() / 1000))
+  const claimants = (unlock: Date) => [
+    { destination: wallet, predicate: { and: [{ not: { abs_before_epoch: epoch(unlock) } }, { abs_before_epoch: epoch(expiresAt) }] } },
+    { destination: bound.sender, predicate: { not: { abs_before_epoch: epoch(expiresAt) } } },
+  ]
+  const walletOk = await loadClaimable(bound.key, present('1.2500000', claimants(unlockAt)), at(unlockAt))
+  check('an assigned-wallet tranche with matching unlock and expiry predicates loads', walletOk.kind === 'ok', JSON.stringify(walletOk).slice(0, 160))
+  const walletBad = await loadClaimable(bound.key, present('1.2500000', claimants(new Date(unlockAt.getTime() - 60_000))), at(unlockAt))
+  check('one whose on-chain unlock differs from the row is refused', walletBad.kind === 'conflict', JSON.stringify(walletBad).slice(0, 160))
+}
+
 async function main(): Promise<void> {
   try {
     await resolveIsIdentical()
     await limitsAreSeparate()
     await staleRowsAreRefused()
     await submitBindsToItsLink()
+    await vestingClaims()
   } finally {
     await prisma.$disconnect()
     await stopNetworkFixture()

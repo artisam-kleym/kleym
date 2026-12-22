@@ -35,7 +35,7 @@ function claimEnvelope(phase: 'claim' | 'materialise') {
 function rows(network: string, sponsorPublicKey: string | null = null) {
   const campaign = { id: 'campaign', network, sponsorPublicKey, status: 'ACTIVE', expiresAt: new Date(Date.now() + 86_400_000) }
   db.campaign.findFirst.mockResolvedValue(campaign)
-  db.claimLink.findUnique.mockResolvedValue({ id: 'link', campaignId: 'campaign', status: 'ACTIVE', balanceId, claimTxHash: null, campaign })
+  db.claimLink.findUnique.mockResolvedValue({ id: 'link', campaignId: 'campaign', status: 'ACTIVE', balanceId, claimTxHash: null, tranches: [], campaign })
   return campaign
 }
 
@@ -103,7 +103,7 @@ describe('every monetary API entry point', () => {
     const tx = claimEnvelope('claim')
     const hash = tx.hash().toString('hex')
     db.ledgerAttempt.findUnique.mockResolvedValue({ scope: 'claim:link', transactionHash: hash, status: 'CONFIRMED', metadata: { requiredSigners: [env.SPONSOR_PUBLIC_KEY] } })
-    db.claimLink.findUnique.mockResolvedValue({ id: 'link', campaignId: 'campaign', status: 'CLAIMED', balanceId, claimTxHash: hash, campaign })
+    db.claimLink.findUnique.mockResolvedValue({ id: 'link', campaignId: 'campaign', status: 'CLAIMED', balanceId, claimTxHash: hash, tranches: [], campaign })
     fetchMock.mockRejectedValue(new Error('offline'))
     expect(await submitClaim(ephemeral, tx.toXDR(), 'claim')).toMatchObject({ kind: 'ok', value: { hash, replay: true } })
     expect(fetchMock).not.toHaveBeenCalled()

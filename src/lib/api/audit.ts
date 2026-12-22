@@ -43,6 +43,7 @@ export type AuditAction =
   | 'campaign.receipts_export'
   | 'link.reclaim'
   | 'link.claim'
+  | 'link.tranche_claim'
   | 'user.create'
   | 'user.revoke_invitation'
   | 'org.member_add'
