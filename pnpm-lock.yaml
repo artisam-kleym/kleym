@@ -10,6 +10,7 @@ overrides:
   axios: '>=1.20.0 <2'
   uuid: '>=11.1.1'
   mysql2: '>=3.25.0 <4'
+  cron-parser: '>=5.10.1 <6'
   fast-uri: '>=3.1.9 <4'
   stream-json: '>=3.7.0 <4'
   brace-expansion@1: '>=1.1.21 <2'
@@ -2092,8 +2093,8 @@ packages:
   cookie-es@1.2.3:
     resolution: {integrity: sha512-lXVyvUvrNXblMqzIRrxHb57UUVmqsSWlxqt3XIjCkUP0wDAf6uicO6KMbEgYrMNtEvWgWHwe42CKxPu9MYAnWw==}
 
-  cron-parser@5.10.0:
-    resolution: {integrity: sha512-izNAxJyRWUP8ljBoDSub5WyrVOUlT4SLGShswE7eoRBpp6QUsSycYxLBMJlbshgPBMcPT/nrfgjNY2918ayv2A==}
+  cron-parser@5.11.0:
+    resolution: {integrity: sha512-xdyeE3iQWwgRPaS3DJfVD/ZJ5doAdR6xZ8nSXxwWhfupKAUJ32kJKSYGycYl7BWNWoZUXsXKnizs/GcR2DkHyA==}
     engines: {node: '>=18'}
 
   cross-env@10.1.0:
@@ -6116,7 +6117,7 @@ snapshots:
 
   bullmq@6.2.0(ioredis@6.0.0)(pg@8.23.0):
     dependencies:
-      cron-parser: 5.10.0
+      cron-parser: 5.11.0
       msgpackr: 2.0.5
       node-abort-controller: 3.1.1
       semver: 7.8.6
@@ -6203,7 +6204,7 @@ snapshots:
 
   cookie-es@1.2.3: {}
 
-  cron-parser@5.10.0:
+  cron-parser@5.11.0:
     dependencies:
       luxon: 3.7.2
 
