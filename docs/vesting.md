@@ -43,9 +43,25 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 - A vesting prize arrives as the campaign asset: receive-as and exchange
   deposit are not offered for it.
 
+## Reclaim
+
+- After the campaign expires, reclaim reads the sender's claimable balances
+  from the ledger and returns every tranche balance of the campaign still on
+  it. Claimed tranches are gone from the ledger and are never in the envelope.
+- Each returned tranche is marked `RECLAIMED` with `reclaimTxHash`. A vesting
+  link with every tranche claimed or returned is finished, whether it is still
+  `ACTIVE` or the expiry sweep has made it `EXPIRED`: `CLAIMED` (for the sum
+  the recipient received, under its last claim's hash, time and claimant, with
+  a claim valuation) when any tranche was claimed, otherwise `RECLAIMED` under
+  the reclaim hash. `settleReclaimStatus` does this on every reclaim path,
+  including replays, so a stop between the record and the settle heals.
+- No receipt or `link.claimed` webhook is issued when reclaim settles a partly
+  claimed link.
+- The campaign detail lists each part of a vesting link with its state and a
+  link to the claim or refund transaction.
+
 ## Still to come in Month 1
 
-- Per-tranche reclaim after expiry (#161).
 - Reconciliation and the stranded-account monitor for tranches (#162),
   including tranches claimed outside Kleym (prepare skips a due tranche whose
   balance is gone; until it is recorded the link does not complete).

@@ -27,10 +27,11 @@ import {
 import { horizon } from '@/lib/stellar/horizon'
 import { stellarContextProblem } from '@/lib/stellar/context'
 import { horizonResultCode } from './batches'
-import { recordReclaimValuation } from './valuations'
+import { recordClaimValuation, recordReclaimValuation } from './valuations'
+import { recipientOf } from './claims'
 import { feeChargedOf } from '@/lib/stellar/fees'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
-import { executeAttempt, lookupAttempt, prepareAttempt, type AttemptLookup } from '@/lib/stellar/attempts'
+import { executeAttempt, lookupAttempt, parseAttempt, prepareAttempt, type AttemptLookup } from '@/lib/stellar/attempts'
 import { sponsorFor, sponsorSecret } from '@/lib/stellar/sponsors'
 import { sponsorSpendable } from '@/lib/stellar/horizon'
 import { SourceCoordinationError } from '@/lib/stellar/source-coordination'
@@ -174,16 +175,34 @@ async function reclaimable(
   deps: ReclaimDeps,
 ): Promise<{ balanceId: string; linkId: string; amount: string }[]> {
   const links = await prisma.claimLink.findMany({
-    where: { campaignId: campaign.id, balanceId: { not: null } },
+    where: { campaignId: campaign.id, OR: [{ balanceId: { not: null } }, { tranches: { some: { balanceId: { not: null } } } }] },
     orderBy: LINK_ORDER,
-    select: { id: true, balanceId: true },
+    select: { id: true, balanceId: true, tranches: { where: { balanceId: { not: null } }, orderBy: { index: 'asc' }, select: { balanceId: true } } },
   })
 
   const onLedger = await deps.readBalances(campaign.senderPublicKey)
 
+  /*
+   * Vesting (D1): one balance per tranche. A tranche the recipient claimed is
+   * gone from the ledger, so only the unclaimed ones are returned — the same
+   * intersection, per balance.
+   */
   return links
-    .filter((link) => onLedger.has(link.balanceId!))
-    .map((link) => ({ linkId: link.id, balanceId: link.balanceId!, amount: onLedger.get(link.balanceId!)! }))
+    .flatMap((link) => (link.balanceId ? [link.balanceId] : link.tranches.map((t) => t.balanceId!)).map((balanceId) => ({ linkId: link.id, balanceId })))
+    .filter((b) => onLedger.has(b.balanceId))
+    .map((b) => ({ ...b, amount: onLedger.get(b.balanceId)! }))
+}
+
+/** Every balance of this campaign the envelope names, mapped to its link (and tranche, for vesting). */
+async function ownedBalances(campaignId: string, balanceIds: string[]): Promise<Map<string, { linkId: string; trancheId: string | null }>> {
+  const [links, tranches] = await Promise.all([
+    prisma.claimLink.findMany({ where: { campaignId, balanceId: { in: balanceIds } }, select: { id: true, balanceId: true } }),
+    prisma.claimTranche.findMany({ where: { link: { campaignId }, balanceId: { in: balanceIds } }, select: { id: true, linkId: true, balanceId: true } }),
+  ])
+  const owned = new Map<string, { linkId: string; trancheId: string | null }>()
+  for (const l of links) owned.set(l.balanceId!, { linkId: l.id, trancheId: null })
+  for (const t of tranches) owned.set(t.balanceId!, { linkId: t.linkId, trancheId: t.id })
+  return owned
 }
 
 export interface PreparedReclaim {
@@ -345,11 +364,7 @@ export async function submitReclaim(
    * missing since prepare is the expected race, and the sender needs to be
    * told to prepare again rather than that something is wrong.
    */
-  const links = await prisma.claimLink.findMany({
-    where: { campaignId: campaign.id, balanceId: { in: claimed } },
-    select: { id: true, balanceId: true },
-  })
-  const mine = new Map(links.map((l) => [l.balanceId!, l.id]))
+  const mine = await ownedBalances(campaign.id, claimed)
   if (mine.size !== claimed.length) {
     return conflict('That transaction includes balances that do not belong to this campaign.')
   }
@@ -476,7 +491,7 @@ export async function submitReclaim(
         },
       }),
       prisma.claimLink.updateMany({
-        where: { id: { in: [...mine.values()] } },
+        where: { id: { in: [...mine.values()].filter((b) => !b.trancheId).map((b) => b.linkId) } },
         data: {
           status: 'RECLAIMED',
           claimedBy: campaign.senderPublicKey,
@@ -485,6 +500,11 @@ export async function submitReclaim(
           observedAt: new Date(),
           claimTxHash: hash,
         },
+      }),
+      // Vesting (D1): the returned tranches, each with the reclaim that returned it. Claimed tranches are not touched.
+      prisma.claimTranche.updateMany({
+        where: { id: { in: [...mine.values()].flatMap((b) => (b.trancheId ? [b.trancheId] : [])) }, status: { not: 'CLAIMED' } },
+        data: { status: 'RECLAIMED', reclaimTxHash: hash, reclaimedAt: settledAt },
       }),
       ...(attempt?.transactionHash === hash ? [prisma.ledgerAttempt.updateMany({
         where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' },
@@ -540,6 +560,45 @@ export async function submitReclaim(
 }
 
 /**
+ * Vesting (D1): a link whose tranches are all claimed or returned is
+ * finished. With any tranche claimed it reads CLAIMED, for the amount the
+ * recipient received, under its last claim (hash, time, claimant, read from
+ * that round's own envelope); with none, it reads RECLAIMED under its refund,
+ * like a single-payout link. Links still ACTIVE or swept to EXPIRED are
+ * settled; a link already completed by its last claim round keeps that
+ * record. Called from `settleReclaimStatus`, so every reclaim path (first
+ * record, replay, lost race, recovery) settles, and it is idempotent.
+ */
+async function settleVestingLinks(campaignId: string): Promise<void> {
+  const links = await prisma.claimLink.findMany({
+    where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] }, tranches: { some: {}, every: { status: { in: ['CLAIMED', 'RECLAIMED'] } } } },
+    select: { id: true, campaign: { select: { senderPublicKey: true, assetCode: true, assetIssuer: true, claimPolicy: true } },
+      tranches: { select: { status: true, amount: true, claimTxHash: true, claimedAt: true, reclaimTxHash: true, reclaimedAt: true } } },
+  })
+  for (const link of links) {
+    const open = { id: link.id, status: { in: ['ACTIVE' as const, 'EXPIRED' as const] } }
+    const claimed = link.tranches.filter((t) => t.status === 'CLAIMED')
+    const observedAt = new Date()
+    if (claimed.length === 0) {
+      const refund = [...link.tranches].sort((a, b) => (a.reclaimedAt?.getTime() ?? 0) - (b.reclaimedAt?.getTime() ?? 0)).at(-1)!
+      await prisma.claimLink.updateMany({ where: open,
+        data: { status: 'RECLAIMED', claimedBy: link.campaign.senderPublicKey, claimedAt: refund.reclaimedAt, ledgerSettledAt: refund.reclaimedAt, observedAt, claimTxHash: refund.reclaimTxHash } })
+      continue
+    }
+    const last = [...claimed].sort((a, b) => (a.claimedAt?.getTime() ?? 0) - (b.claimedAt?.getTime() ?? 0)).at(-1)!
+    const round = last.claimTxHash ? await prisma.ledgerAttempt.findUnique({ where: { transactionHash: last.claimTxHash }, select: { preparedXdr: true } }) : null
+    const claimedBy = round ? recipientOf(parseAttempt(round.preparedXdr)) : null
+    const settled = await prisma.claimLink.updateMany({ where: open,
+      data: { status: 'CLAIMED', claimTxHash: last.claimTxHash, claimedAt: last.claimedAt, ledgerSettledAt: last.claimedAt, observedAt, claimedBy,
+        deliveredAsset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`,
+        deliveredAmount: claimed.reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0)).toFixed(), claimedUnder: link.campaign.claimPolicy } })
+    // What the recipient received, valued once (#80). Never fails the reclaim.
+    if (settled.count) await recordClaimValuation(link.id, null).catch((error: unknown) =>
+      logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'claim valuation could not be recorded'))
+  }
+}
+
+/**
  * Moves the campaign to RECLAIMED once nothing is left to return.
  *
  * "Nothing left" means no link is still ACTIVE or EXPIRED — a CLAIMED link is
@@ -549,6 +608,7 @@ export async function submitReclaim(
 export async function settleReclaimStatus(
   campaignId: string,
 ): Promise<{ status: string; remaining: number }> {
+  await settleVestingLinks(campaignId)
   const remaining = await prisma.claimLink.count({
     where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] } },
   })
@@ -561,7 +621,8 @@ export async function settleReclaimStatus(
     return { status: campaign.status, remaining }
   }
 
-  const reclaimed = await prisma.claimLink.count({ where: { campaignId, status: 'RECLAIMED' } })
+  // Vesting (D1): a returned tranche counts, even when its link reads CLAIMED for the parts the recipient took.
+  const reclaimed = await prisma.claimLink.count({ where: { campaignId, OR: [{ status: 'RECLAIMED' }, { tranches: { some: { status: 'RECLAIMED' } } }] } })
   if (reclaimed === 0) {
     const campaign = await prisma.campaign.findUniqueOrThrow({
       where: { id: campaignId },
