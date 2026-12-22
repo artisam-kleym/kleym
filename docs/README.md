@@ -23,6 +23,7 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 | [Website and application](website-app-architecture.md) | Public homepage, app and worker boundaries |
 | [API and SDK](api.md) | Scoped API keys, public-key registration and webhooks |
 | [Railway](railway.md) | Deployment configuration and service identities |
+| [Analytics](analytics.md) | PostHog events, what is never sent, how to turn it on |
 | [Data handling](data-handling.md) | Private keys, exports, email and retention boundaries |
 | [Design system](design-system.md) | Components, tokens and accessibility |
 | [Lantern integration](lantern-integration.md) | Bridge requirements and pending qualification |

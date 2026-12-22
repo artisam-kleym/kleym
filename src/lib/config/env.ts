@@ -148,6 +148,14 @@ const configurationSchema = z.object({
   OTEL_EXPORTER_OTLP_HEADERS: z.string().default(''),
   OTEL_METRIC_EXPORT_INTERVAL_MS: z.coerce.number().int().min(1000).max(300_000).default(15_000),
 
+  /**
+   * Product analytics (docs/analytics.md). Plain strings on purpose: a mistake here
+   * leaves analytics off with a warning instead of stopping payments and claims.
+   */
+  POSTHOG_KEY: z.string().default(''),
+  POSTHOG_HOST: z.string().default('https://us.i.posthog.com'),
+  ANALYTICS_SALT: z.string().default(''),
+
   // Batching
   MAX_OPS_PER_BATCH: z.coerce.number().int().positive().max(100).default(90),
   MAX_LINKS_PER_CAMPAIGN: z.coerce.number().int().positive().default(10_000),
@@ -212,6 +220,8 @@ export const SECRET_ENV_KEYS = [
   'CREDENTIAL_ENCRYPTION_KEY',
   'RESEND_API_KEY',
   'ZENDER_API_KEY',
+  'POSTHOG_KEY',
+  'ANALYTICS_SALT',
   'SEED_ADMIN_PASSWORD',
   // Both embed credentials in the connection string.
   'DATABASE_URL',

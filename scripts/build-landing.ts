@@ -138,10 +138,11 @@ add(
   'text/html; charset=utf-8',
 )
 add('/brand/kleym-k.png', readFileSync('public/brand/kleym-k.png'), 'image/png')
+asset('page', readFileSync('landing/page-events.js'), 'js', 'text/javascript; charset=utf-8')
 add('/robots.txt', `User-agent: *\nAllow: /\n`, 'text/plain; charset=utf-8')
 writeFileSync(
   output + '/manifest.json',
-  JSON.stringify({ version: 1, files }, null, 2),
+  JSON.stringify({ version: 1, site: configuration.siteOrigin, files }, null, 2),
 )
 console.log(
   JSON.stringify({

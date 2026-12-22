@@ -33,6 +33,7 @@ import { connectWallet, signEnvelope, walletErrorMessage, watchWallet } from '@/
 import { localExpiry, expiryError, presetExpiry, type ExpiryChoice } from '@/lib/campaign/expiry'
 import { submitFundingBatch } from '@/lib/campaign/funding-submit'
 import { PrepareRefused, prepareBatch, problemDetail, waitForBatchConfirmation } from '@/lib/campaign/funding-batches'
+import { report } from '@/lib/analytics/browser'
 import { holdWalletHandoff } from '@/lib/wallet/handoff'
 
 const STEPS = ['What are you sending?', 'Who can claim?', 'Check and pay', 'Your prize links']
@@ -64,6 +65,7 @@ export function CampaignWizard(config: WizardConfig) {
     stepPanel.current?.focus({ preventScroll: true })
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
   }, [wizard.step])
+  useEffect(() => report({ event: 'send_prizes_step', step: wizard.step + 1 }), [wizard.step])
   const stepUp = useStepUp()
   const registeredCampaign = useRef<string | null>(null)
   const signingInProgress = useRef(false)
