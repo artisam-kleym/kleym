@@ -20,9 +20,8 @@ export async function recoverLedgerAttempts(campaignId?: string): Promise<void> 
           ? transaction.operations.find((operation) => operation.type === 'createAccount')?.destination
           : transaction.operations.find((operation) => operation.type === 'claimClaimableBalance')?.source
         // A WALLET claim's operation source is the recipient, not its link key.
-        // Resolve the durable link identity from the prepared scope instead:
-        // `<phase>:<linkId>`, plus `:r<round>` for a vesting claim (D1).
-        const linkId = attempt.scope.split(':')[1] ?? ''
+        // Resolve the durable link identity from the prepared scope instead.
+        const linkId = attempt.scope.slice(attempt.scope.indexOf(':') + 1)
         const link = await prisma.claimLink.findFirst({ where: { id: linkId, campaignId: attempt.campaignId }, select: { ephemeralPublicKey: true } })
         if (link) await submitClaim(link.ephemeralPublicKey, attempt.submittedXdr!, attempt.kind === 'MATERIALISE' ? 'materialise' : 'claim')
         else if (key) logger.warn({ scope: attempt.scope }, 'ledger attempt has no matching link')

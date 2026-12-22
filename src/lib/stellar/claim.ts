@@ -50,11 +50,6 @@ export interface ClaimContext {
   amount: string
   /** The claimable balance TX2 claims. Read from the ledger, never the client. */
   balanceId: string
-  /**
-   * Vesting (D1): every unlocked tranche balance TX2 claims, in tranche order.
-   * When present it replaces `balanceId`, and `amount` is their sum.
-   */
-  balanceIds?: string[]
   networkPassphrase: string
   baseFee: string
   /**
@@ -83,11 +78,6 @@ export interface Conversion {
   destMin: string
   /** Intermediate assets from the quote, so the path that was priced is the path that is taken. */
   path: Asset[]
-}
-
-/** The balances TX2 claims: the unlocked tranches of a vesting link, or the link's one balance. */
-export function claimedBalanceIds(context: Pick<ClaimContext, 'balanceId' | 'balanceIds'>): string[] {
-  return context.balanceIds?.length ? context.balanceIds : [context.balanceId]
 }
 
 /** What the recipient ends up holding — the destination asset when converting, the campaign asset otherwise. */
@@ -199,14 +189,12 @@ export function buildClaim(context: ClaimContext, facts: LedgerFacts): ClaimPlan
   })
   if (context.minimumClaimLedger) builder.setLedgerbounds(context.minimumClaimLedger, 0)
 
-  for (const balanceId of claimedBalanceIds(context)) {
-    builder.addOperation(
-      Operation.claimClaimableBalance({
-        balanceId,
-        source: context.ephemeralPublicKey,
-      }),
-    )
-  }
+  builder.addOperation(
+    Operation.claimClaimableBalance({
+      balanceId: context.balanceId,
+      source: context.ephemeralPublicKey,
+    }),
+  )
 
   if (!facts.recipientExists) {
     builder.addOperation(

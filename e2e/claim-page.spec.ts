@@ -361,19 +361,6 @@ test.describe('states', () => {
     await expect(page.getByText(/New to Stellar/)).toBeVisible()
   })
 
-  // Vesting (D1, #160): the schedule is shown and nothing can be claimed before the first unlock.
-  test('a link paid in parts shows its schedule and holds Claim until a part unlocks', async ({ page }) => {
-    await stubResolve(page, { ...CLAIMABLE, amount: '10', schedule: [
-      { index: 1, amount: '5', unlockAt: '2027-01-10T00:00:00.000Z', state: 'locked' },
-      { index: 2, amount: '5', unlockAt: '2027-01-20T00:00:00.000Z', state: 'locked' },
-    ] })
-    await page.goto(`/claim#s=${SEED}`)
-    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('claim-schedule').getByRole('listitem')).toHaveCount(2)
-    await expect(page.getByTestId('claim-locked')).toBeVisible()
-    await expect(page.getByTestId('claim-connect')).toBeDisabled()
-  })
-
   test('an unavailable link reaches invalid', async ({ page }) => {
     await stubResolve(page, UNAVAILABLE)
     await page.goto(`/claim#s=${SEED}`)

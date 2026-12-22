@@ -167,12 +167,3 @@ export function isDepositRefused(status: number, type: string | null): boolean {
 export function isNotReady(status: number, type: string | null): boolean {
   return status === 409 && type === CLAIM_CONFLICT_TYPE['not-ready']
 }
-
-/**
- * Vesting (D1): nothing on this link has unlocked yet. Not a failure — the
- * server built nothing — so the page returns to `ready` and says when to come
- * back with the same link.
- */
-export function isLocked(status: number, type: string | null): boolean {
-  return status === 409 && type === CLAIM_CONFLICT_TYPE.locked
-}

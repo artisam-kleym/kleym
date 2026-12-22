@@ -9,7 +9,7 @@ const address = Keypair.random().publicKey()
 const action = vi.fn()
 const base: ComponentProps<typeof ClaimScreen> = {
   state: 'ready', link: { amount: '1', assetCode: 'USDC', senderName: 'Sender',
-    expiresAt: '2027-01-01T00:00:00Z', network: 'testnet', policy: 'open', receiveAs: [], exchangeDeposit: false, schedule: [] },
+    expiresAt: '2027-01-01T00:00:00Z', network: 'testnet', policy: 'open', receiveAs: [], exchangeDeposit: false },
   error: null, txHash: null, network: 'testnet', claimedAt: null, claimedBy: null,
   onConnect: action, onConnectMobile: action, onClaim: action, onRetry: action,
   otpError: null, onVerifyOtp: action, onResendOtp: action,

@@ -57,8 +57,6 @@ export const LINK_SELECT = {
   id: true, status: true, label: true, recipientPublicKey: true, reference: true, category: true, claimedBy: true, claimTxHash: true, claimedAt: true,
   // The deposit memo TX2 carried (#75): how an exchange credited the claimant. Beside the claimant, for a dispute.
   claimMemoType: true, claimMemo: true,
-  // Vesting (D1): each part's amount, unlock and outcome, for the organizer's view of the link.
-  tranches: { orderBy: { index: 'asc' }, select: { index: true, amount: true, unlockAt: true, expiresAt: true, status: true, claimTxHash: true, reclaimTxHash: true } },
   amount: true,
   suspendedAt: true,
 } satisfies Prisma.ClaimLinkSelect
