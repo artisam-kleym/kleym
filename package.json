@@ -27,7 +27,6 @@
     "verify:batches": "tsx scripts/verify-batches.ts",
     "verify:tranche-migration": "tsx scripts/verify-tranche-migration.ts",
     "verify:vesting-testnet": "tsx scripts/verify-vesting-testnet.ts",
-    "verify:vesting-claim-testnet": "tsx scripts/verify-vesting-claim-testnet.ts",
     "verify:sponsored-funding": "tsx scripts/verify-sponsored-funding.ts",
     "verify:app-lifecycle": "tsx scripts/verify-app-lifecycle.ts",
     "verify:source-coordination": "tsx scripts/verify-source-coordination.ts",

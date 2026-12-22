@@ -26,7 +26,6 @@ import { alert } from '@/lib/alerts'
 import { observedClaim } from '@/lib/observability/claims'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { policyFromRow, type ClaimPolicy } from './claim-policy'
-import type { ClaimPolicy as ClaimPolicyRow } from '@/generated/prisma/client'
 import { recordAudit } from './audit'
 import { recordClaimValuation } from './valuations'
 import { feeChargedOf } from '@/lib/stellar/fees'
@@ -35,7 +34,6 @@ import { enqueueReceipt } from '@/lib/queue/email'
 import { executeAttempt, hasSignature, lookupAttempt, parseAttempt, prepareAttempt, type AttemptLookup } from '@/lib/stellar/attempts'
 import { SourceCoordinationError } from '@/lib/stellar/source-coordination'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
-import { scheduleView, trancheState, type ScheduleEntry } from '@/lib/campaign/tranches'
 
 const PUBLIC_KEY = /^G[A-Z2-7]{55}$/
 
@@ -137,11 +135,6 @@ export interface ResolvedLink {
   receiveAs: { assetCode: string; assetIssuer: string | null }[]
   /** Exchange deposit (#75): may this recipient claim to an address plus a memo? */
   exchangeDeposit: boolean
-  /**
-   * Vesting (D1): each tranche's amount, unlock time and state, in order.
-   * Empty for a single-payout link and on EVERY unavailable answer.
-   */
-  schedule: ScheduleEntry[]
 }
 
 /** Every field null, `unavailable`. Unknown, expired and claimed all land here. */
@@ -162,8 +155,6 @@ export function unavailableLink(): ResolvedLink {
     // Empty, never null, for the same reason.
     receiveAs: [],
     exchangeDeposit: false,
-    // Empty, never null, for the same reason.
-    schedule: [],
   }
 }
 
@@ -191,7 +182,6 @@ async function resolveLinkUnobserved(ephemeralPublicKey: string): Promise<Resolv
       suspendedAt: true,
       delivery: { select: { id: true } },
       passkey: { select: { id: true } },
-      tranches: { select: { index: true, amount: true, unlockAt: true, expiresAt: true, status: true } },
       campaign: {
         select: {
           name: true, network: true, assetCode: true, assetIssuer: true,
@@ -209,16 +199,6 @@ async function resolveLinkUnobserved(ephemeralPublicKey: string): Promise<Resolv
   // the ledger and its holder can still claim it directly — this is the same
   // unavailable answer, not a statement that the funds are gone.
   if (link.suspendedAt || link.campaign.suspendedAt) return unavailableLink()
-
-  /*
-   * Vesting (D1): live while some tranche can still reach the recipient. A
-   * link whose remaining tranches have all expired answers like any other
-   * expired link. Paid in parts, it always arrives as the original asset in
-   * a wallet that can sign, so receive-as and exchange deposit are not offered.
-   */
-  const schedule = scheduleView(link.tranches, new Date())
-  const vesting = schedule.length > 0
-  if (vesting && !schedule.some((t) => t.state === 'locked' || t.state === 'unlocked')) return unavailableLink()
 
   return {
     status: 'claimable',
@@ -239,24 +219,15 @@ async function resolveLinkUnobserved(ephemeralPublicKey: string): Promise<Resolv
     policy: policyFromRow(link.campaign.claimPolicy),
     ...(link.campaign.claimPolicy === 'WALLET' ? { recipientPublicKey: link.recipientPublicKey } : {}),
     passkeyBound: link.passkey !== null,
-    receiveAs: vesting ? [] : receiveAsAssets(link.campaign.receiveAsAssets).map(assetFields),
-    exchangeDeposit: vesting ? false : link.campaign.allowExchangeDeposit,
-    schedule,
+    receiveAs: receiveAsAssets(link.campaign.receiveAsAssets).map(assetFields),
+    exchangeDeposit: link.campaign.allowExchangeDeposit,
   }
 }
 
 interface LinkForClaim {
   recipientPublicKey: string | null
   id: string
-  /** The first balance this claim takes; `balanceIds` lists them all. */
   balanceId: string
-  /** Every balance this claim takes: the link's one balance, or each unlocked tranche (D1). */
-  balanceIds: string[]
-  /**
-   * Vesting (D1): which claim round this is (the number of tranches already
-   * claimed, so each round has its own attempt scope) and the tranches it takes.
-   */
-  vesting: { round: number; tranches: number[] } | null
   campaignId: string
   asset: Asset
   amount: string
@@ -282,53 +253,6 @@ interface LinkForClaim {
  */
 export type BalanceLoader = typeof loadClaimableBalance
 
-/** The close time of the latest ledger: the clock tranche unlock predicates are judged by. */
-export type LedgerClock = () => Promise<Date>
-
-const latestLedgerTime: LedgerClock = async () => {
-  const ledgers = await horizon().ledgers().order('desc').limit(1).call()
-  const closedAt = Date.parse(ledgers.records[0]?.closed_at ?? '')
-  if (!Number.isFinite(closedAt)) throw new Error('Latest ledger close time unavailable')
-  return new Date(closedAt)
-}
-
-/** Whole seconds, as the ledger writes an absolute-time predicate. */
-const epochOf = (date: Date) => String(Math.floor(date.getTime() / 1000))
-
-type HorizonPredicate = { abs_before?: string; abs_before_epoch?: string; not?: HorizonPredicate; and?: HorizonPredicate[] } | null | undefined
-
-/** Is this Horizon predicate exactly "before `at`"? */
-function isBefore(predicate: HorizonPredicate, at: Date): boolean {
-  const epoch = epochOf(at)
-  return !!predicate && !predicate.not && !predicate.and &&
-    (predicate.abs_before_epoch !== undefined ? predicate.abs_before_epoch === epoch : Date.parse(predicate.abs_before ?? '') === Number(epoch) * 1000)
-}
-
-/**
- * Do an assigned-wallet balance's claimants say what the link says? Exactly
- * two: the wallet, from `unlockAt` (when set) until `expiresAt`, and the
- * sender from `expiresAt` on — the predicates `claimantsFor` writes.
- */
-function walletClaimantsMatch(
-  claimants: { destination: string; predicate: unknown }[],
-  wallet: string, sender: string, unlockAt: Date | null, expiresAt: Date,
-): boolean {
-  const recipient = claimants.find((c) => c.destination === wallet)?.predicate as HorizonPredicate
-  const reclaim = claimants.find((c) => c.destination === sender)?.predicate as HorizonPredicate
-  if (claimants.length !== 2 || !recipient || !reclaim || !isBefore(reclaim.not, expiresAt)) return false
-  if (!unlockAt) return isBefore(recipient, expiresAt)
-  const parts = recipient.and ?? []
-  return parts.length === 2 &&
-    parts.some((p) => isBefore(p?.not, unlockAt)) &&
-    parts.some((p) => isBefore(p, expiresAt))
-}
-
-/** The claim envelope's lifetime (`SIGNING_WINDOW_SECONDS` in lib/stellar/claim.ts). */
-const SIGNING_WINDOW_MS = 180_000
-
-/** A UTC time a recipient can read, without depending on the server's locale. */
-const readableUtc = (date: Date) => `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-
 /*
  * The ledger read is injectable so this function can be verified without a
  * network. Not a testing convenience: without it, "prepare refuses an expired
@@ -339,13 +263,11 @@ const readableUtc = (date: Date) => `${date.toISOString().slice(0, 16).replace('
 export async function loadClaimable(
   ephemeralPublicKey: string,
   loadBalance: BalanceLoader = loadClaimableBalance,
-  ledgerNow: LedgerClock = latestLedgerTime,
 ): Promise<Outcome<LinkForClaim>> {
   const link = await prisma.claimLink.findUnique({
     where: { ephemeralPublicKey },
     select: {
       id: true, status: true, balanceId: true, campaignId: true, amount: true, suspendedAt: true, recipientPublicKey: true,
-      tranches: { select: { index: true, amount: true, unlockAt: true, expiresAt: true, balanceId: true, status: true }, orderBy: { index: 'asc' } },
       campaign: {
         select: { network: true, assetCode: true, assetIssuer: true, expiresAt: true, status: true, sponsorPublicKey: true, suspendedAt: true, receiveAsAssets: true, allowExchangeDeposit: true, claimPolicy: true, senderPublicKey: true },
       },
@@ -354,8 +276,7 @@ export async function loadClaimable(
 
   // 404 for anything not claimable, for the §6.4 reason: prepare must not
   // become the oracle that resolve refuses to be.
-  const vesting = (link?.tranches.length ?? 0) > 0
-  if (!link || link.status !== 'ACTIVE' || (!link.balanceId && !vesting)) return { kind: 'not-found' }
+  if (!link || link.status !== 'ACTIVE' || !link.balanceId) return { kind: 'not-found' }
   if (link.campaign.status === 'CANCELLED') return { kind: 'not-found' }
   if (link.suspendedAt || link.campaign.suspendedAt) return { kind: 'not-found' }
 
@@ -372,9 +293,6 @@ export async function loadClaimable(
   const providerProblem = await stellarContextProblem(link.campaign)
   if (providerProblem) return { kind: 'unavailable', detail: 'Claims are temporarily unavailable. Try again shortly.' }
 
-  if (vesting) return loadVestingClaim(link, loadBalance, ledgerNow)
-  if (!link.balanceId) return { kind: 'not-found' }
-
   // THE LEDGER, not the row. AGENT.md §4.2.
   const onChain = await loadBalance(link.balanceId)
   if (!onChain) {
@@ -385,9 +303,18 @@ export async function loadClaimable(
     return conflict('This link has already been claimed.', 'already-claimed')
   }
 
-  if (link.recipientPublicKey &&
-    !walletClaimantsMatch(onChain.claimants, link.recipientPublicKey, link.campaign.senderPublicKey, null, link.campaign.expiresAt)) {
-    return conflict('The on-chain recipient rules do not match this link. Contact the sender.')
+  if (link.recipientPublicKey) {
+    const expiry = Math.floor(link.campaign.expiresAt.getTime() / 1000)
+    const before = (predicate: unknown) => {
+      const p = predicate as { abs_before?: string; abs_before_epoch?: string } | null
+      return !!p && (p.abs_before_epoch !== undefined ? p.abs_before_epoch === String(expiry) : Date.parse(p.abs_before ?? '') === expiry * 1000)
+    }
+    const recipient = onChain.claimants.find((c) => c.destination === link.recipientPublicKey)
+    const sender = onChain.claimants.find((c) => c.destination === link.campaign.senderPublicKey)
+    if (onChain.claimants.length !== 2 || !recipient || !sender || !before(recipient.predicate) ||
+      !before((sender.predicate as { not?: unknown } | null)?.not)) {
+      return conflict('The on-chain recipient rules do not match this link. Contact the sender.')
+    }
   }
 
   // The campaign's sponsor must still be in the pool; a removed seed is a
@@ -438,8 +365,6 @@ export async function loadClaimable(
       id: link.id,
       recipientPublicKey: link.recipientPublicKey,
       balanceId: link.balanceId,
-      balanceIds: [link.balanceId],
-      vesting: null,
       campaignId: link.campaignId,
       asset,
       // The LEDGER's amount. It is what TX2 must actually move.
@@ -450,117 +375,6 @@ export async function loadClaimable(
       exchangeDeposit: link.campaign.allowExchangeDeposit,
     },
   }
-}
-
-type VestingRow = {
-  id: string
-  campaignId: string
-  recipientPublicKey: string | null
-  tranches: { index: number; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date; balanceId: string | null; status: string }[]
-  campaign: { assetCode: string; assetIssuer: string | null; expiresAt: Date; sponsorPublicKey: string | null; senderPublicKey: string; receiveAsAssets: string[]; allowExchangeDeposit: boolean }
-}
-
-/**
- * Vesting (D1): the tranches this claim may take, each re-read from the
- * LEDGER. A tranche is due when the latest closed ledger is at or past its
- * unlock time — the clock its predicate is judged by, so the transaction
- * cannot reach a ledger where the claim would fail `op_cannot_claim`. Before
- * the first unlock nothing is built: the refusal names the unlock time.
- */
-async function loadVestingClaim(link: VestingRow, loadBalance: BalanceLoader, ledgerNow: LedgerClock): Promise<Outcome<LinkForClaim>> {
-  const now = new Date()
-  const live = link.tranches.filter((t) => t.balanceId && trancheState(t, now) !== 'expired' && trancheState(t, now) !== 'claimed')
-  if (!live.length) return conflict('This link has expired. The funds return to the sender.', 'expired')
-
-  /*
-   * A round whose transaction reached the network but is not recorded yet
-   * (a lost response, a process that stopped) must be recorded before the
-   * next round starts: the next round would reuse its scope and replace the
-   * only copy of the signed bytes the recovery worker needs.
-   */
-  const round = link.tranches.filter((t) => t.status === 'CLAIMED').length
-  const unrecorded = await prisma.ledgerAttempt.count({
-    where: { scope: attemptScope('claim', { id: link.id, vesting: { round } }), status: { in: ['SUBMITTED', 'CONFIRMED'] } },
-  })
-  if (unrecorded) return { kind: 'unavailable', detail: 'Your last claim is still being confirmed. Try again in a minute.' }
-
-  const ledgerTime = await ledgerNow()
-  /*
-   * Due: unlocked by the ledger's clock and not expiring inside the signing
-   * window, so one tranche lapsing mid-signature cannot fail the whole round.
-   */
-  const signingDeadline = new Date(ledgerTime.getTime() + SIGNING_WINDOW_MS)
-  const due = live.filter((t) => trancheState(t, ledgerTime) === 'unlocked' && t.expiresAt > signingDeadline)
-  if (!due.length) {
-    const next = live.filter((t) => trancheState(t, ledgerTime) === 'locked').map((t) => t.unlockAt!).sort((a, b) => a.getTime() - b.getTime())[0]
-    if (!next) return conflict('This link has expired. The funds return to the sender.', 'expired')
-    return conflict(`The next part of this prize unlocks on ${readableUtc(next)}. Nothing was sent. Open this same link again after that time.`, 'locked')
-  }
-
-  const sponsor = sponsorFor(link.campaign.sponsorPublicKey)
-  if (!sponsor) {
-    logger.error(
-      { linkId: link.id, campaignId: link.campaignId, sponsor: link.campaign.sponsorPublicKey },
-      'campaign is bound to a sponsor that is no longer in the pool; see docs/sponsor-runbook.md',
-    )
-    return { kind: 'unavailable', detail: 'Claims are temporarily unavailable. Try again shortly.' }
-  }
-
-  const asset = assetOf(link.campaign)
-  const expectedAsset = asset.isNative() ? 'native' : `${asset.getCode()}:${asset.getIssuer()}`
-  const taken: { index: number; balanceId: string; amount: Decimal; expiresAt: Date }[] = []
-  for (const tranche of due) {
-    const onChain = await loadBalance(tranche.balanceId!)
-    if (!onChain) {
-      // Gone from the ledger while the row says ACTIVE: only this link's key
-      // (or wallet) could take it before expiry, outside Kleym. Skip it so the
-      // rest can be claimed; recording it from the chain is reconciliation's
-      // job (#162), and until then the link does not complete.
-      logger.warn({ linkId: link.id, campaignId: link.campaignId, tranche: tranche.index }, 'tranche is ACTIVE but its balance is not on the ledger')
-      continue
-    }
-    if (onChain.asset !== expectedAsset || !new Decimal(tranche.amount.toString()).equals(new Decimal(onChain.amount))) {
-      logger.error(
-        { linkId: link.id, campaignId: link.campaignId, tranche: tranche.index, expected: expectedAsset, onChain: onChain.asset, expectedAmount: tranche.amount.toString(), onChainAmount: onChain.amount },
-        'ledger tranche does not match the link',
-      )
-      return conflict('This link does not match what is on the network. Contact the sender.')
-    }
-    if (link.recipientPublicKey &&
-      !walletClaimantsMatch(onChain.claimants, link.recipientPublicKey, link.campaign.senderPublicKey, tranche.unlockAt, tranche.expiresAt)) {
-      return conflict('The on-chain recipient rules do not match this link. Contact the sender.')
-    }
-    taken.push({ index: tranche.index, balanceId: tranche.balanceId!, amount: new Decimal(onChain.amount), expiresAt: tranche.expiresAt })
-  }
-  if (!taken.length) return conflict('The unlocked part of this prize has already been claimed.')
-
-  return {
-    kind: 'ok',
-    value: {
-      id: link.id,
-      recipientPublicKey: link.recipientPublicKey,
-      balanceId: taken[0]!.balanceId,
-      balanceIds: taken.map((t) => t.balanceId),
-      vesting: { round, tranches: taken.map((t) => t.index) },
-      campaignId: link.campaignId,
-      asset,
-      // The LEDGER's amounts, summed: what TX2 must actually move.
-      amount: taken.reduce((sum, t) => sum.plus(t.amount), new Decimal(0)).toFixed(7),
-      expiresAt: new Date(Math.min(...taken.map((t) => t.expiresAt.getTime()))),
-      sponsorPublicKey: sponsor.publicKey,
-      receiveAs: [],
-      exchangeDeposit: false,
-    },
-  }
-}
-
-/**
- * The ledger-attempt scope for one transaction of a claim. A vesting link is
- * claimed in rounds, each with its own TX1 and TX2, so each round gets its
- * own scope and an earlier round's settled record is never overwritten.
- */
-function attemptScope(phase: 'materialise' | 'claim', link: { id: string; vesting: { round: number } | null }): string {
-  return link.vesting ? `${phase}:${link.id}:r${link.vesting.round}` : `${phase}:${link.id}`
 }
 
 /**
@@ -625,7 +439,6 @@ async function claimContext(
     asset: link.asset,
     amount: link.amount,
     balanceId: link.balanceId,
-    balanceIds: link.balanceIds,
     networkPassphrase: env.NETWORK_PASSPHRASE,
     baseFee: env.BASE_FEE_STROOPS,
     ...(conversion ? { conversion } : {}),
@@ -650,7 +463,6 @@ async function resolveConversion(
   if (!destAsset) return conflict('That is not an asset this link can be received as.')
   // The campaign asset itself is "no conversion", whatever the page sent.
   if (destAsset.equals(link.asset)) return { kind: 'ok', value: null }
-  if (link.vesting) return conflict('A prize paid in parts arrives as the asset the sender sent.')
   if (!link.receiveAs.some((allowed) => allowed.equals(destAsset))) {
     return conflict('That is not an asset this link can be received as.')
   }
@@ -735,7 +547,7 @@ async function prepareMaterialiseUnobserved(ephemeralPublicKey: string): Promise
 
   const context = await claimContext(loaded.value, ephemeralPublicKey, ephemeralPublicKey)
   const built = buildMaterialise(context, { ephemeralTrusts: false })
-  const attempt = await prepareAttempt(attemptScope('materialise', loaded.value), loaded.value.campaignId, 'MATERIALISE',
+  const attempt = await prepareAttempt(`materialise:${loaded.value.id}`, loaded.value.campaignId, 'MATERIALISE',
     signAsSponsor(built.xdr, env.NETWORK_PASSPHRASE, sponsorSecret(loaded.value.sponsorPublicKey)),
     { operations: built.operations, requiredSigners: [loaded.value.sponsorPublicKey, ephemeralPublicKey] })
 
@@ -757,8 +569,6 @@ export interface ClaimPrepared {
   conversion: (QuotePrepared & { sendAmount: string }) | null
   /** Exchange deposit (#75): the memo TX2 carries, when claiming to an exchange. */
   memo: DepositMemo | null
-  /** Vesting (D1): the tranches this transaction claims, by index. Null for a single-payout link. */
-  tranches: number[] | null
 }
 
 /**
@@ -788,10 +598,9 @@ async function prepareClaimUnobserved(
     const [exists, trusts] = await Promise.all([accountExists(recipientPublicKey), hasTrustline(recipientPublicKey, loaded.value.asset)])
     const context = await claimContext(loaded.value, ephemeralPublicKey, recipientPublicKey)
     const plan = buildClaim(context, { ephemeralExists: false, ephemeralTrusts: false, recipientExists: exists, recipientTrusts: exists && trusts })
-    const attempt = await prepareAttempt(attemptScope('claim', loaded.value), loaded.value.campaignId, 'CLAIM',
+    const attempt = await prepareAttempt(`claim:${loaded.value.id}`, loaded.value.campaignId, 'CLAIM',
       signAsSponsor(plan.xdr, env.NETWORK_PASSPHRASE, sponsorSecret(loaded.value.sponsorPublicKey)),
       { needsRecipientSignature: true, operations: plan.operations, conversion: null, memo: null,
-        tranches: loaded.value.vesting?.tranches ?? null,
         requiredSigners: [loaded.value.sponsorPublicKey, recipientPublicKey] })
     return { kind: 'ok', value: { ...attempt.metadata as unknown as Omit<ClaimPrepared, 'xdr'>, xdr: attempt.preparedXdr } }
   }
@@ -803,7 +612,6 @@ async function prepareClaimUnobserved(
    */
   let memo: DepositMemo | undefined
   if (memoInput) {
-    if (loaded.value.vesting) return conflict('A prize paid in parts cannot be claimed to an exchange account. Connect a wallet instead.')
     if (!loaded.value.exchangeDeposit) {
       return conflict('This link cannot be claimed to an exchange account. Connect a wallet instead.')
     }
@@ -881,9 +689,8 @@ async function prepareClaimUnobserved(
           }
         : null,
       memo: memo ?? null,
-      tranches: loaded.value.vesting?.tranches ?? null,
   }
-  const scope = attemptScope('claim', loaded.value)
+  const scope = `claim:${loaded.value.id}`
   const prior = await prisma.ledgerAttempt.findUnique({ where: { scope } })
   if (prior?.status === 'PREPARED') {
     const old = prior.metadata as unknown as Omit<ClaimPrepared, 'xdr'>
@@ -942,7 +749,6 @@ async function submitClaimUnobserved(
     where: { ephemeralPublicKey },
     select: {
       id: true, recipientPublicKey: true, amount: true, status: true, campaignId: true, claimTxHash: true, claimedBy: true, balanceId: true, suspendedAt: true,
-      tranches: { select: { index: true, balanceId: true, status: true, claimTxHash: true } },
       campaign: { select: { network: true, sponsorPublicKey: true, suspendedAt: true, expiresAt: true, assetCode: true, assetIssuer: true, claimPolicy: true, organizationId: true } },
     },
   })
@@ -1004,26 +810,11 @@ async function submitClaimUnobserved(
    * Reproduced before this check existed; scripts/verify-claims.ts §4 keeps it
    * reproduced.
    */
-  /*
-   * Vesting (D1): the envelope may claim any of the link's funded, unclaimed
-   * tranches — prepare decided which were unlocked, the ledger enforces it.
-   */
-  const vesting = link.tranches.length > 0
-  const claimable = vesting
-    ? link.tranches.filter((t) => t.status === 'ACTIVE' && t.balanceId).map((t) => t.balanceId!)
-    : link.balanceId ? [link.balanceId] : []
-  const hash = transaction.hash().toString('hex')
-  // A round already recorded: answer it as the replay it is, before the scope moves on.
-  if (vesting && link.tranches.some((t) => t.claimTxHash === hash)) {
-    await prisma.ledgerAttempt.updateMany({ where: { campaignId: link.campaignId, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-    return { kind: 'ok', value: { hash, phase, replay: true } }
-  }
-
-  const binding = envelopeBinding(transaction, phase, claimable, ephemeralPublicKey, link.recipientPublicKey)
+  const binding = envelopeBinding(transaction, phase, link.balanceId, ephemeralPublicKey, link.recipientPublicKey)
   if (!binding.ok) return conflict(binding.detail)
 
-  const round = vesting ? { round: link.tranches.filter((t) => t.status === 'CLAIMED').length } : null
-  const attempt = await prisma.ledgerAttempt.findUnique({ where: { scope: attemptScope(phase, { id: link.id, vesting: round }) } })
+  const hash = transaction.hash().toString('hex')
+  const attempt = await prisma.ledgerAttempt.findUnique({ where: { scope: `${phase}:${link.id}` } })
   if (!attempt || attempt.transactionHash !== hash) return conflict('That transaction was not the prepared envelope for this link.')
   const required = (attempt.metadata as { requiredSigners: string[] }).requiredSigners
   if (!required.every((key) => hasSignature(transaction, key))) return conflict('A required transaction signature is missing or invalid.')
@@ -1101,21 +892,11 @@ async function submitClaimUnobserved(
    * moves nothing — recording CLAIMED there would mark a link claimed while
    * the funds are still in the claimable balance.
    */
-  let vestingDelivered: string | null = null
-  if (phase === 'claim' && vesting) {
-    vestingDelivered = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
-    if (vestingDelivered === null) {
-      await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
-    }
-  }
-
   if (phase === 'claim') {
     const recipient = recipientOf(transaction)
     const memo = memoOf(transaction.memo)
-    // A wallet claim delivers the campaign asset, the link amount; the last round of a vesting link (D1), what every round delivered.
-    const delivered = link.recipientPublicKey || vesting
-      ? { asset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`, amount: vestingDelivered ?? link.amount.toString() }
+    const delivered = link.recipientPublicKey
+      ? { asset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`, amount: link.amount.toString() }
       : deliveredOf(transaction, result.resultXdr)
     const claimedAt = ledgerSettlementTime(result.settledAt)
     const observedAt = new Date()
@@ -1204,18 +985,15 @@ async function submitClaimUnobserved(
 function envelopeBinding(
   transaction: Transaction,
   phase: 'materialise' | 'claim',
-  balanceIds: string[],
+  balanceId: string | null,
   ephemeralPublicKey: string,
   recipientPublicKey?: string | null,
 ): { ok: true } | { ok: false; detail: string } {
   const wrong = { ok: false as const, detail: 'That transaction is not for this link.' }
-  const claims = transaction.operations.filter((op) => op.type === 'claimClaimableBalance')
-  // Every balance claimed is one of THIS link's, each at most once.
-  const ownBalances = claims.length > 0 && claims.every((op) => balanceIds.includes(op.balanceId)) &&
-    new Set(claims.map((op) => op.balanceId)).size === claims.length
 
   if (recipientPublicKey) {
-    return phase === 'claim' && ownBalances && claims.every((op) => op.source === recipientPublicKey) &&
+    const claims = transaction.operations.filter((op) => op.type === 'claimClaimableBalance')
+    return phase === 'claim' && claims.length === 1 && claims[0]!.balanceId === balanceId && claims[0]!.source === recipientPublicKey &&
       !transaction.operations.some((op) => op.type === 'payment' || op.type === 'pathPaymentStrictSend' || op.type === 'accountMerge')
       ? { ok: true } : wrong
   }
@@ -1226,7 +1004,12 @@ function envelopeBinding(
     return creates ? { ok: true } : wrong
   }
 
-  if (!ownBalances) return wrong
+  if (!balanceId) return wrong
+
+  const claims = transaction.operations.some(
+    (op) => op.type === 'claimClaimableBalance' && op.balanceId === balanceId,
+  )
+  if (!claims) return wrong
 
   /*
    * The merge is what disposes of the ephemeral account, and the payment is
@@ -1240,63 +1023,6 @@ function envelopeBinding(
       op.source !== ephemeralPublicKey,
   )
   return spendsElsewhere ? wrong : { ok: true }
-}
-
-/**
- * Vesting (D1): records one claim round on the tranches whose balances the
- * envelope claimed — from the confirmed transaction, never the request.
- *
- * The round is final when no tranche can still reach the recipient: every
- * other tranche is claimed or past its own expiry (returning to the sender
- * is the reclaim's business). The final round marks the link CLAIMED in the
- * SAME database transaction as its tranches, so a stop between the two can
- * never leave every tranche claimed under a link that is still ACTIVE.
- * Returns the amount delivered across all rounds when final, null otherwise.
- */
-async function recordTrancheClaim(
-  link: { id: string; campaignId: string; campaign: { organizationId: string | null; claimPolicy: ClaimPolicyRow; assetCode: string; assetIssuer: string | null } },
-  transaction: Transaction,
-  hash: string,
-  claimedAt: Date | null,
-): Promise<string | null> {
-  const balanceIds = transaction.operations.flatMap((op) => (op.type === 'claimClaimableBalance' ? [op.balanceId] : []))
-  const recipient = recipientOf(transaction)
-  const { claimed, remaining, delivered } = await prisma.$transaction(async (tx) => {
-    await tx.claimTranche.updateMany({
-      where: { linkId: link.id, balanceId: { in: balanceIds }, status: 'ACTIVE' },
-      // Ledger time or nothing — never application time, as on the link.
-      data: { status: 'CLAIMED', claimTxHash: hash, claimedAt },
-    })
-    const rows = await tx.claimTranche.findMany({ where: { linkId: link.id }, select: { index: true, status: true, claimTxHash: true, amount: true, unlockAt: true, expiresAt: true } })
-    const now = new Date()
-    const open = rows.filter((t) => { const state = trancheState(t, now); return state === 'locked' || state === 'unlocked' })
-    const total = rows.filter((t) => t.status === 'CLAIMED').reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0)).toFixed()
-    if (open.length === 0) {
-      await tx.claimLink.updateMany({
-        // EXPIRED too: the expiry sweep may have run between the ledger and this record.
-        where: { id: link.id, status: { in: ['ACTIVE', 'EXPIRED'] } },
-        data: {
-          status: 'CLAIMED', claimedAt, ledgerSettledAt: claimedAt, observedAt: now, claimTxHash: hash, claimedBy: recipient,
-          deliveredAsset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`,
-          deliveredAmount: total, claimedUnder: link.campaign.claimPolicy,
-        },
-      })
-    }
-    return { claimed: rows.filter((t) => t.claimTxHash === hash).map((t) => t.index).sort((a, b) => a - b), remaining: open.length, delivered: total }
-  })
-  logger.info({ linkId: link.id, campaignId: link.campaignId, hash, tranches: claimed, remaining }, 'vesting tranches claimed')
-  if (remaining > 0) {
-    await recordAudit({
-      userId: null,
-      organizationId: link.campaign.organizationId,
-      action: 'link.tranche_claim',
-      entityType: 'link',
-      entityId: link.id,
-      metadata: { campaignId: link.campaignId, tranches: claimed.join(','), remaining, claimTxHash: hash, claimedBy: recipient ?? '' },
-      ip: null,
-    })
-  }
-  return remaining === 0 ? delivered : null
 }
 
 /**

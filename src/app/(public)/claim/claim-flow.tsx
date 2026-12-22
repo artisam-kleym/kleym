@@ -14,7 +14,7 @@ import { clearFragment, readFragment } from '@/lib/claim/fragment'
 import { claimTraceHeaders } from '@/lib/claim/trace'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
 import { claimProofClock } from '@/lib/claim/proof-clock'
-import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isLocked, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
+import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
 import { ClaimScreen, type Deposit, type DepositDraft, type LinkDetails, type ReceiveAsOption, type ReceiveAsQuote } from './screens'
 import type { DepositMemo } from '@/lib/stellar/memo'
 import type { MobileWalletConfig } from '@/lib/wallet/mobile'
@@ -55,8 +55,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   const [txHash, setTxHash] = useState<string | null>(null)
   const [claimedAt, setClaimedAt] = useState<string | null>(null)
   const [claimedBy, setClaimedBy] = useState<string | null>(null)
-  /** Vesting (D1): the tranches the last claim took, for the success screen. */
-  const [claimedTranches, setClaimedTranches] = useState<number[] | null>(null)
 
   /*
    * Receive-as (#74). The chosen asset and its live quote are ordinary state —
@@ -121,7 +119,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   const pairing = useRef<AbortController | null>(null)
   useEffect(() => () => { pairing.current?.abort() }, [])
   // Public signed bytes only, retained in memory for a lost HTTP response.
-  const pendingClaim = useRef<{ signedXdr: string; recipient: string; delivered: { assetCode: string; destAmount: string; destMin: string } | null; tranches: number[] | null } | null>(null)
+  const pendingClaim = useRef<{ signedXdr: string; recipient: string; delivered: { assetCode: string; destAmount: string; destMin: string } | null } | null>(null)
 
   /*
    * Read the fragment, remove it, then resolve the link. SPEC.md §3.6.
@@ -183,7 +181,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
           recipientPublicKey: body.policy === 'wallet' ? body.recipientPublicKey : null,
           receiveAs: Array.isArray(body.receiveAs) ? body.receiveAs : [],
           exchangeDeposit: body.exchangeDeposit === true,
-          schedule: Array.isArray(body.schedule) ? body.schedule : [],
         })
         /*
          * The policy (#79) is shown on the ready screen, and the credential is
@@ -315,7 +312,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         setClaimedAt(new Date().toISOString())
         setClaimedBy(pending.recipient)
         setDelivered(pending.delivered)
-        setClaimedTranches(pending.tranches)
         setDepositMade(deposit.current)
         pendingClaim.current = null
         return setState('claimed_success')
@@ -355,8 +351,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         if (!prepared.ok) {
           const p = await problem(prepared)
           setError(p.detail)
-          // Vesting (D1): nothing unlocked yet. Nothing was built; back to `ready`, which says when.
-          return setState(isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type))
+          return setState(stateFromProblem(p.status, p.type))
         }
         const body = await prepared.json()
 
@@ -437,7 +432,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
           return setState('ready')
         }
         setError(p.detail)
-        return setState(isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type))
+        return setState(stateFromProblem(p.status, p.type))
       }
       const plan = await prepared.json()
 
@@ -463,9 +458,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       }
 
       setState('submitting')
-      const tranches: number[] | null = Array.isArray(plan.tranches) ? plan.tranches : null
       pendingClaim.current = { signedXdr, recipient: recipientKey,
-        delivered: plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null, tranches }
+        delivered: plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null }
       const submitted = await fetch('/api/claims/submit', {
         method: 'POST',
         headers: claimHeaders(otpToken.current),
@@ -490,7 +484,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       setClaimedAt(new Date().toISOString())
       setClaimedBy(recipientKey)
       setDelivered(plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null)
-      setClaimedTranches(tranches)
       setDepositMade(deposit.current)
       setState('claimed_success')
     } catch (caught) {
@@ -804,7 +797,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         quote={quote}
         onReceiveAs={(option) => void onReceiveAs(option)}
         delivered={delivered}
-        claimedTranches={claimedTranches}
         onDeposit={onDeposit}
         depositDraft={depositRestore}
         onDepositDraft={onDepositDraft}
