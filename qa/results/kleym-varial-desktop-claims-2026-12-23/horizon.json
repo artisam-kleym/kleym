@@ -1,0 +1,175 @@
+{
+  "network": "testnet",
+  "horizon": "https://horizon-testnet.stellar.org",
+  "checkedOn": "2026-12-24",
+  "runs": [
+    {
+      "policy": "open",
+      "wizardLabel": "Anyone with the link",
+      "refusedFirst": "wrong network",
+      "build": "bbd364d",
+      "funding": {
+        "hash": "199473d339356eb0e9d1ee26c06644e87cbbe54b13162f4cebecf393437b3694",
+        "successful": true,
+        "ledger": 6402602,
+        "createdAt": "2026-12-23T14:37:48Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "begin_sponsoring_future_reserves",
+          "create_claimable_balance",
+          "end_sponsoring_future_reserves"
+        ],
+        "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "amount": "1.0000000",
+        "reserveSponsor": "GAG4\u2026KHHK",
+        "balanceId": "000000008ee08110379412036b85da7f4854eea2fb7b05d76045569dabd0856d250f738d",
+        "claimants": [
+          {
+            "destination": "GCAI\u2026BVRE",
+            "predicate": {
+              "abs_before": "2026-12-24T14:26:00Z",
+              "abs_before_epoch": "1798122360"
+            }
+          },
+          {
+            "destination": "GA3S\u2026LP3L",
+            "predicate": {
+              "not": {
+                "abs_before": "2026-12-24T14:26:00Z",
+                "abs_before_epoch": "1798122360"
+              }
+            }
+          }
+        ]
+      },
+      "claim": {
+        "hash": "30b4db134f2be633fd2d2e5098dc7e17e20b850e2c232f27de0bed1284d612d6",
+        "successful": true,
+        "ledger": 6403781,
+        "createdAt": "2026-12-23T16:16:03Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "claim_claimable_balance",
+          "payment",
+          "change_trust",
+          "account_merge"
+        ],
+        "claimedBalanceId": "000000008ee08110379412036b85da7f4854eea2fb7b05d76045569dabd0856d250f738d",
+        "matchesFunding": true,
+        "paidTo": "GAJL\u2026J6KL",
+        "amount": "1.0000000"
+      }
+    },
+    {
+      "policy": "claim-code",
+      "wizardLabel": "Link plus a secret code",
+      "refusedFirst": "wrong code",
+      "build": "10989f4",
+      "funding": {
+        "hash": "29baf3d95de4c1461e85580efde88c1b71d1061d70e9136a21715c0bdcb38fae",
+        "successful": true,
+        "ledger": 6402738,
+        "createdAt": "2026-12-23T14:49:08Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "begin_sponsoring_future_reserves",
+          "create_claimable_balance",
+          "end_sponsoring_future_reserves"
+        ],
+        "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "amount": "1.0000000",
+        "reserveSponsor": "GAG4\u2026KHHK",
+        "balanceId": "000000009fd5c6eb99822c1e5d7301ea00cca608cd493d5416b2916e5a162a77ed3c05b9",
+        "claimants": [
+          {
+            "destination": "GCTX\u20263T7X",
+            "predicate": {
+              "abs_before": "2026-12-24T14:42:00Z",
+              "abs_before_epoch": "1798123320"
+            }
+          },
+          {
+            "destination": "GA3S\u2026LP3L",
+            "predicate": {
+              "not": {
+                "abs_before": "2026-12-24T14:42:00Z",
+                "abs_before_epoch": "1798123320"
+              }
+            }
+          }
+        ]
+      },
+      "claim": {
+        "hash": "3641a20870659dbe1b90736d540013a3fe905e0bda848eb54a164885907ee48f",
+        "successful": true,
+        "ledger": 6402960,
+        "createdAt": "2026-12-23T15:07:38Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "claim_claimable_balance",
+          "payment",
+          "change_trust",
+          "account_merge"
+        ],
+        "claimedBalanceId": "000000009fd5c6eb99822c1e5d7301ea00cca608cd493d5416b2916e5a162a77ed3c05b9",
+        "matchesFunding": true,
+        "paidTo": "GAJL\u2026J6KL",
+        "amount": "1.0000000"
+      }
+    },
+    {
+      "policy": "assigned-wallet",
+      "wizardLabel": "Only a specific wallet",
+      "refusedFirst": "wrong wallet",
+      "build": "10989f4",
+      "funding": {
+        "hash": "48012ded86640291618078805972234a8735f70419af42ab8d7a62f8c97cc1e6",
+        "successful": true,
+        "ledger": 6402771,
+        "createdAt": "2026-12-23T14:51:53Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "begin_sponsoring_future_reserves",
+          "create_claimable_balance",
+          "end_sponsoring_future_reserves"
+        ],
+        "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+        "amount": "1.0000000",
+        "reserveSponsor": "GAG4\u2026KHHK",
+        "balanceId": "00000000b704532f1d5bb411eec86dcb02b2abcdc9c94386a4659b12d670a2ef977947f3",
+        "claimants": [
+          {
+            "destination": "GAJL\u2026J6KL",
+            "predicate": {
+              "abs_before": "2026-12-24T14:51:00Z",
+              "abs_before_epoch": "1798123860"
+            }
+          },
+          {
+            "destination": "GA3S\u2026LP3L",
+            "predicate": {
+              "not": {
+                "abs_before": "2026-12-24T14:51:00Z",
+                "abs_before_epoch": "1798123860"
+              }
+            }
+          }
+        ]
+      },
+      "claim": {
+        "hash": "81d01c477f8f836748930b63f93a636e0e9d581b2a90224c860c661c199ab1e2",
+        "successful": true,
+        "ledger": 6402891,
+        "createdAt": "2026-12-23T15:01:53Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "claim_claimable_balance"
+        ],
+        "claimedBalanceId": "00000000b704532f1d5bb411eec86dcb02b2abcdc9c94386a4659b12d670a2ef977947f3",
+        "matchesFunding": true,
+        "paidTo": "GAJL\u2026J6KL",
+        "amount": "1.0000000"
+      }
+    }
+  ]
+}
