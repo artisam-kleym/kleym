@@ -39,10 +39,11 @@ export async function watchWallet(network: Network, onChange: (state: { address:
   if (lanternParentOrigin() || senderTransport === 'mobile' || phoneBrowserSnapshot()) return () => undefined
   const { watchDesktopWallet, Networks } = await import('./desktop')
   const passphrase = network === 'public' ? Networks.PUBLIC : Networks.TESTNET
-  return watchDesktopWallet(({ address, networkPassphrase }) => onChange({
-    address,
-    networkProblem: networkPassphrase === passphrase ? null : `Switch Varial Wallet to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}. Kleym will not prepare a transaction on another network.`,
-  }))
+  return watchDesktopWallet(({ address, networkPassphrase }) => {
+    const networkProblem = networkPassphrase === passphrase ? null : `Switch Varial Wallet to ${network === 'testnet' ? 'Testnet' : 'Mainnet'}. Kleym will not prepare a transaction on another network.`
+    // A wrong network is reported even without an address: Varial hides it there until the site is approved.
+    if (address || networkProblem) onChange({ address, networkProblem })
+  })
 }
 
 /** Connecting is an explicit access request, never a signature or submission. */

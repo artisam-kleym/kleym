@@ -547,7 +547,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       stopWatching.current = await watchWallet(network, ({ address: current, networkProblem }) => {
         setWalletNetworkProblem(networkProblem)
         // Only between claims: once a claim has started, the claim's own account check decides.
-        if (stateNow.current !== 'ready' || deposit.current || current === recipient.current) return
+        if (!current || stateNow.current !== 'ready' || deposit.current || current === recipient.current) return
         recipient.current = current
         setConnectedRecipient(current)
         setWalletNotice('Varial Wallet switched accounts. The destination below is now that account; review it before claiming.')
