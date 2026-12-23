@@ -7,7 +7,6 @@
       "policy": "open",
       "wizardLabel": "Anyone with the link",
       "refusedFirst": "wrong network",
-      "build": "bbd364d",
       "funding": {
         "hash": "199473d339356eb0e9d1ee26c06644e87cbbe54b13162f4cebecf393437b3694",
         "successful": true,
@@ -58,13 +57,29 @@
         "matchesFunding": true,
         "paidTo": "GAJL\u2026J6KL",
         "amount": "1.0000000"
-      }
+      },
+      "claimKeyActivation": {
+        "hash": "0eee65de1c2ec27abd4469c509d964ec84e4b07238ce70cd838b719ff089e2f3",
+        "successful": true,
+        "ledger": 6403778,
+        "createdAt": "2026-12-23T16:15:48Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "begin_sponsoring_future_reserves",
+          "create_account",
+          "end_sponsoring_future_reserves",
+          "begin_sponsoring_future_reserves",
+          "change_trust",
+          "end_sponsoring_future_reserves"
+        ],
+        "startingBalance": "0.0000000"
+      },
+      "claimBuild": "bbd364d"
     },
     {
       "policy": "claim-code",
       "wizardLabel": "Link plus a secret code",
       "refusedFirst": "wrong code",
-      "build": "10989f4",
       "funding": {
         "hash": "29baf3d95de4c1461e85580efde88c1b71d1061d70e9136a21715c0bdcb38fae",
         "successful": true,
@@ -115,13 +130,29 @@
         "matchesFunding": true,
         "paidTo": "GAJL\u2026J6KL",
         "amount": "1.0000000"
-      }
+      },
+      "claimKeyActivation": {
+        "hash": "593a5552c15abbe88c4cce2132baffb44071fade97959d35973cf8e6edaa8967",
+        "successful": true,
+        "ledger": 6402957,
+        "createdAt": "2026-12-23T15:07:23Z",
+        "feePaidBy": "sponsor GAG4\u2026KHHK",
+        "operations": [
+          "begin_sponsoring_future_reserves",
+          "create_account",
+          "end_sponsoring_future_reserves",
+          "begin_sponsoring_future_reserves",
+          "change_trust",
+          "end_sponsoring_future_reserves"
+        ],
+        "startingBalance": "0.0000000"
+      },
+      "claimBuild": "10989f4"
     },
     {
       "policy": "assigned-wallet",
       "wizardLabel": "Only a specific wallet",
       "refusedFirst": "wrong wallet",
-      "build": "10989f4",
       "funding": {
         "hash": "48012ded86640291618078805972234a8735f70419af42ab8d7a62f8c97cc1e6",
         "successful": true,
@@ -169,7 +200,10 @@
         "matchesFunding": true,
         "paidTo": "GAJL\u2026J6KL",
         "amount": "1.0000000"
-      }
+      },
+      "claimKeyActivation": null,
+      "claimBuild": "10989f4"
     }
-  ]
+  ],
+  "refusedAttempts": "No failed transactions from the claiming wallet or the sponsor between 2026-12-23T14:37:48Z and 2026-12-23T16:16:03Z (include_failed=true)."
 }
