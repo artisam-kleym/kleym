@@ -1,0 +1,191 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-22T23:56:23.693Z",
+  "commit": "14b7360",
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch (x2) -> confirmOne, local database",
+  "sender": "GAJBQDUV6RHYX6NBOOI7B5HXKTHQUNZZXPME2EH7KGP7L5RB7IFWLJXM",
+  "sponsor": "GBEQQAP6HARXSSFTR5Z6GJJELR36LQN3RJUJ65S67I3HPJ33ZADWE5TZ",
+  "recipient": "GBQ6VUOHPDBJZ5ZJIK4P2HY6SQ67Z7OWTEV7KA6ORHKR5KH5XUUMPYGL",
+  "campaignExpiresAt": "2027-01-16T00:00:00.000Z",
+  "fundingTransaction": {
+    "hash": "d27274babdeb1b75b72a14058d610219bc1dcffe8439ec3b3d6cb6fc09fe7908",
+    "ledger": 6391975,
+    "operations": 7,
+    "secondSubmit": "replayed",
+    "resendAfterSettlement": "same hash true"
+  },
+  "shape": "wallet-assigned: one four-tranche link and one single payout",
+  "wizardPreview": {
+    "balances": 4,
+    "totalReserve": "4",
+    "totalFee": "0.00006",
+    "signatures": 1
+  },
+  "tranches": [
+    {
+      "tranche": 1,
+      "balanceId": "00000000de0d69d1ac13189d23725eba7717fae161c155dbc47d40fbcf4ff839ec6ae958",
+      "amount": "2.5000000",
+      "unlockAt": null,
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "abs_before": "2027-01-14T00:00:00Z",
+        "abs_before_epoch": "1799884800"
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 2,
+      "balanceId": "00000000a50e3e118e2b723b5af6bc95ddc49a3a9089a2f6aa917b8d4f7df3d70aba3e44",
+      "amount": "2.5000000",
+      "unlockAt": "2026-12-22T23:56:09.461Z",
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2026-12-22T23:56:09Z",
+              "abs_before_epoch": "1797983769"
+            }
+          },
+          {
+            "abs_before": "2027-01-14T00:00:00Z",
+            "abs_before_epoch": "1799884800"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 3,
+      "balanceId": "0000000018dcf232320b041bba09297e3293f8107609a65ae078a6e23bc3beb7ae7bda92",
+      "amount": "2.5000000",
+      "unlockAt": "2027-01-04T00:00:00.000Z",
+      "expiresAt": "2027-01-14T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2027-01-04T00:00:00Z",
+              "abs_before_epoch": "1799020800"
+            }
+          },
+          {
+            "abs_before": "2027-01-14T00:00:00Z",
+            "abs_before_epoch": "1799884800"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-14T00:00:00Z",
+          "abs_before_epoch": "1799884800"
+        }
+      }
+    },
+    {
+      "tranche": 4,
+      "balanceId": "000000005bb44573464518b2d0df30c1857d3cdab7ac8332af7736f8988f836251786c89",
+      "amount": "2.5000000",
+      "unlockAt": "2027-01-11T00:00:00.000Z",
+      "expiresAt": "2027-01-16T00:00:00.000Z",
+      "recipientPredicate": {
+        "and": [
+          {
+            "not": {
+              "abs_before": "2027-01-11T00:00:00Z",
+              "abs_before_epoch": "1799625600"
+            }
+          },
+          {
+            "abs_before": "2027-01-16T00:00:00Z",
+            "abs_before_epoch": "1800057600"
+          }
+        ]
+      },
+      "senderPredicate": {
+        "not": {
+          "abs_before": "2027-01-16T00:00:00Z",
+          "abs_before_epoch": "1800057600"
+        }
+      }
+    }
+  ],
+  "singlePayout": {
+    "balanceId": "00000000a628f01105d6bd2f5b7d26cdc6f3d43c163f9a3816dde1549c363006e54a3311",
+    "amount": "1.0000000"
+  },
+  "reserve": {
+    "prepared": "5",
+    "ledgerReserveUnits": 10,
+    "baseReserve": "0.5",
+    "ledgerReserve": "5"
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "100a33bc59c8008fd7472b349a96f16514515111a06396b98c7d81b6de8e3426",
+      "ledger": 6391973,
+      "successful": true
+    },
+    {
+      "stage": "recipient trustline",
+      "hash": "bcedf16eb062e388df9ffdbd2e6faded977dbdf29062586938c327b973607fe9",
+      "ledger": 6391974,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "d27274babdeb1b75b72a14058d610219bc1dcffe8439ec3b3d6cb6fc09fe7908",
+      "ledger": 6391975,
+      "successful": true
+    },
+    {
+      "stage": "claim tranche 1 (unlocked at funding)",
+      "hash": "5eda0d84be631fbd3ce3522e9786abe399ca022ed1e762ed71ce9fb899c215e6",
+      "ledger": 6391976,
+      "successful": true
+    },
+    {
+      "stage": "claim tranche 2 before unlock (refused)",
+      "hash": "05a8a26dd45702fc580f2b749d9bc585d5b6157dc368b1ef2ee75fce41e1046b",
+      "ledger": 6391977,
+      "successful": false,
+      "resultCode": "op_cannot_claim"
+    },
+    {
+      "stage": "claim tranche 3 before unlock (refused)",
+      "hash": "13b922a5f3adc750aefc75c7bf78682ce32d81d8619a149d786e74c01e649317",
+      "ledger": 6391978,
+      "successful": false,
+      "resultCode": "op_cannot_claim"
+    },
+    {
+      "stage": "claim tranche 2 after unlock",
+      "hash": "1673b302f56cb3276cefed2d422c50e3ac1113a535c0d1a8a399da9937a44da9",
+      "ledger": 6392024,
+      "successful": true
+    },
+    {
+      "stage": "claim the single payout",
+      "hash": "5758553dd84fcb21c1d29cb5e4d05bf4e658a9304130725ad3babf560bf83646",
+      "ledger": 6392025,
+      "successful": true
+    }
+  ],
+  "leftOnLedger": "tranches 3 and 4 (unlock 2027-01-04 and 2027-01-11); keys discarded, so they lapse at expiry"
+}
