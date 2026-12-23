@@ -1,5 +1,5 @@
 import { PageHeading } from '@/components/ui/page-heading'
-import { listAllCampaigns } from '@/lib/api/admin'
+import { listAllCampaigns, requireAdminPage } from '@/lib/api/admin'
 import { StatusChip, Table, TableCell, TableHead, TableRow, type Status } from '@/components/ui'
 
 export const dynamic = 'force-dynamic'
@@ -16,6 +16,7 @@ const CHIP: Record<string, Status> = {
 
 /** `/admin/campaigns` — every campaign, whoever owns it. SPEC.md §5.4. */
 export default async function AdminCampaignsPage() {
+  await requireAdminPage()
   const campaigns = await listAllCampaigns()
 
   return (

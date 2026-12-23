@@ -1,7 +1,7 @@
 import { PageHeading } from '@/components/ui/page-heading'
 import Link from 'next/link'
 import { auditActions, queryAudit } from '@/lib/api/audit'
-import { listUsers } from '@/lib/api/admin'
+import { listUsers, requireAdminPage } from '@/lib/api/admin'
 import { listOrganizations } from '@/lib/api/organizations'
 import { Table, TableCell, TableHead, TableRow } from '@/components/ui'
 
@@ -27,6 +27,7 @@ function parseDate(value: string | undefined, endOfDay = false): Date | undefine
  * what this page is for.
  */
 export default async function AdminAuditPage({ searchParams }: { searchParams: Search }) {
+  await requireAdminPage()
   const params = await searchParams
   const filters = {
     userId: one(params.userId) || undefined,

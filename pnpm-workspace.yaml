@@ -12,10 +12,11 @@ onlyBuiltDependencies:
 overrides:
   'deepmerge-ts': '>=8.0.0'
   'protobufjs': '>=7.5.8'
-  'axios': '>=1.20.0 <2'
+  'axios': '>=1.21.0 <2'
   'uuid': '>=11.1.1'
   'mysql2': '>=3.25.0 <4'
   'cron-parser': '>=5.10.1 <6'
+  'es-toolkit': '>=1.53.1 <2'
   'fast-uri': '>=3.1.9 <4'
   'stream-json': '>=3.7.0 <4'
   'brace-expansion@1': '>=1.1.21 <2'
