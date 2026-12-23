@@ -20,6 +20,27 @@ State plainly when something is believed correct but unchecked (`AGENT.md` §6.5
 
 <!-- Entries begin below. Newest first. -->
 
+## 2026-12-24 — The backup key is optional
+
+**Skip for now** on Check and pay goes on without a backup key. The links are
+then random and the saved file is their only copy, so before the wallet opens
+Kleym asks "Did your links file save?" and can save it again. No path index or
+fingerprint is stored, and the campaign page says the file is the only copy.
+Money nobody claims still comes back after the deadline. A renewal still needs
+the key it was started with.
+
+**The passkey asks once.** Kleym used to make the passkey and then open a
+second prompt by itself to read it, which looked like the first had failed,
+above all with a phone and a QR code. It now asks for the secret in the first
+prompt. A device that cannot do that gets a **Finish** button that says why a
+second prompt is coming. The browser is also asked to offer this computer's own
+screen lock before a phone. Backup keys made earlier give the same 12 words.
+
+On the claim page, a refusal about one wallet account now disappears when the
+wallet switches to another account.
+
+**Verified by:** `e2e/csv-gate.spec.ts`, `e2e/claim-page.spec.ts`.
+
 ## 2026-09-17 — Campaign templates and recurring schedules (#82)
 
 A campaign's terms — asset, amount, expiry as an offset, claim policy, reminders, receive-as,

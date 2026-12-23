@@ -6,7 +6,8 @@
  * The order behind that button is fixed and must not be rearranged: make the
  * links in browser memory, save the file, and only then ask the wallet to pay
  * (SPEC.md §5.3). The backup key comes before all of it, because the links
- * are made from it and it is what brings them back if the file is lost.
+ * are made from it and it is what brings them back if the file is lost. It can
+ * be skipped; then the person confirms the file arrived before paying.
  */
 import Decimal from 'decimal.js'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -26,6 +27,7 @@ export function CheckStep({
   draft, labels, amounts, assigned, assignedError, claimPolicy, cost, affordable, balances, screening,
   accountExists, checking, lookupFailed, onRetryBalance, fixedAccount, onAccount,
   onConnect, walletConnecting, walletNotice, backupReady, onPhrase, showPhrase,
+  backupSkipped, onSkipBackup, savedFile, onFileFound, onSaveAgain,
   phase, progress, started, error, onCreate, back,
 }: {
   draft: { senderPublicKey: string; assetCode: string; assetIssuer: string; amountPerLink: string; linkCount: number; expiresAt: string }
@@ -54,6 +56,13 @@ export function CheckStep({
   onPhrase: (phrase: string) => void
   /** Read only when asked: the words are not part of the page until then. */
   showPhrase: () => string | null
+  backupSkipped: boolean
+  /** Null where a key is required: a renewal. */
+  onSkipBackup: ((skipped: boolean) => void) | null
+  /** The file just saved, while there is no backup key and nobody has said it arrived. Payment waits for that. */
+  savedFile: string | null
+  onFileFound: () => void
+  onSaveAgain: () => void
   phase: Phase
   progress: BatchProgress
   /** Links exist, so what they were made for can no longer change here. */
@@ -73,7 +82,7 @@ export function CheckStep({
 
   const walletReady = accountExists === true && !walletNotice?.blocking
   const fundsReady = walletReady && affordable !== null && affordable.asset && affordable.reserve
-  const ready = fundsReady && backupReady && assignedError === null
+  const ready = fundsReady && (backupReady || backupSkipped) && assignedError === null
   const batching = phase === 'batching'
 
   return (
@@ -128,9 +137,13 @@ export function CheckStep({
               <button type="button" className="min-h-11 self-start text-label-md text-primary underline" onClick={() => setWords(showPhrase()?.split(' ') ?? null)}>Show a paper copy (12 words)</button>
             )}
           </Check>
+        ) : backupSkipped ? (
+          <Check state="ok" title="No backup key" testId="backup-skipped" help="Keep your links file safe. If you lose it, Kleym cannot bring your links back. You can still take back money nobody claimed after the deadline.">
+            {!started && <button type="button" className="min-h-11 self-start text-label-md text-primary underline" onClick={() => onSkipBackup?.(false)}>Set up a backup key</button>}
+          </Check>
         ) : (
-          <Check state="todo" title="Set up your backup key" help="It brings back your links if you lose the file. You do this once, with your fingerprint, face or screen lock. Kleym never sees it.">
-            <BackupPanel onPhrase={onPhrase} />
+          <Check state="todo" title={onSkipBackup ? 'Set up a backup key (optional)' : 'Set up your backup key'} help="It brings back your links if you lose the file. You do this once, with your fingerprint, face or screen lock. Kleym never sees it.">
+            <BackupPanel onPhrase={onPhrase} onSkip={onSkipBackup ? () => onSkipBackup(true) : undefined} />
           </Check>
         )}
       </SolidCard>
@@ -164,19 +177,31 @@ export function CheckStep({
 
       {error && <p role="alert" data-testid="sender-wallet-error" className="text-error">{error}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-md">
+      {savedFile && !batching ? (
+        <section aria-labelledby="file-heading" className="rounded-xl bg-[#fcf1e2] p-lg" data-testid="file-question">
+          <div role="alert">
+            <h2 id="file-heading" className="text-headline-sm text-on-surface">Did your links file save?</h2>
+            <p className="mt-xs text-on-surface">Look for <strong className="break-all">{savedFile}</strong> in your Downloads. It is the only copy of your links. Nothing has been paid yet.</p>
+          </div>
+          <div className="mt-md flex flex-wrap gap-sm">
+            <Button type="button" onClick={onFileFound} disabled={!ready} data-testid="file-found">Yes, continue to pay</Button>
+            <Button type="button" variant="secondary" onClick={onSaveAgain} data-testid="file-again">Save it again</Button>
+          </div>
+          {back && <div className="mt-sm">{back}</div>}
+        </section>
+      ) : <div className="flex flex-wrap items-center justify-between gap-md">
         {back}
-        <Button type="button" variant="claim" onClick={onCreate} disabled={!ready || batching} data-testid="create-links" className="px-lg">
+        <Button type="button" variant="claim" onClick={() => { setWords(null); onCreate() }} disabled={!ready || batching} data-testid="create-links" className="px-lg">
           {batching
             ? `Approve in ${wallet}${progress.total > 1 ? ` (${progress.signed + 1} of ${progress.total})` : ''}…`
-            : ready ? `Approve in ${wallet} and create` : 'Finish the steps above'}
+            : ready ? `Approve in ${wallet} and create` : fundsReady && assignedError === null && onSkipBackup ? 'Set up or skip the backup key' : 'Finish the steps above'}
         </Button>
         <p role="status" className="w-full text-right text-label-md text-on-surface-variant">
           {batching
             ? `Your links file is saved. Keep this page open.${screening ? ' Your organisation checks each payment first, which can take a few seconds.' : ''}`
             : ready ? 'Your links are saved to your device as an Excel file first. Then your wallet asks you to approve.' : ''}
         </p>
-      </div>
+      </div>}
     </>
   )
 }

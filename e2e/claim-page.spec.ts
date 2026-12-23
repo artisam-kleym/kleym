@@ -532,5 +532,9 @@ test.describe('wallet-bound recipient flow with simulated Varial Wallet bridge',
     await page.getByTestId('claim-connect').click()
     await expect(page.getByTestId('ready-error')).toContainText('wallet assigned to this link')
     expect(posts).toEqual([])
+    // The refusal was about the first account, so it goes away with it.
+    await page.evaluate((address) => { (window as unknown as { walletFixtureAddress: string }).walletFixtureAddress = address }, Keypair.random().publicKey())
+    await expect(page.getByTestId('wallet-notice')).toBeVisible()
+    await expect(page.getByTestId('ready-error')).toHaveCount(0)
   })
 })

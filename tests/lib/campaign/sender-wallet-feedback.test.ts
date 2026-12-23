@@ -13,7 +13,8 @@ const base: ComponentProps<typeof CheckStep> = {
   affordable: null, balances: [], accountExists: null, checking: false, lookupFailed: false, onRetryBalance: () => {},
   fixedAccount: false, onAccount: () => {}, onConnect: () => {}, walletConnecting: false, walletNotice: null,
   backupReady: true, onPhrase: () => {}, showPhrase: () => null,
-  phase: 'editing', progress: { signed: 0, total: 0, failed: 0 }, started: false, error: null, onCreate: () => {},
+  phase: 'editing', progress: { signed: 0, total: 0, failed: 0 }, started: false, error: null, backupSkipped: false, onSkipBackup: () => undefined, savedFile: null, onFileFound: () => undefined, onSaveAgain: () => undefined,
+  onCreate: () => {},
 }
 const render = (props: Partial<typeof base> = {}) => renderToStaticMarkup(createElement(CheckStep, { ...base, ...props }))
 const funded: Partial<typeof base> = {

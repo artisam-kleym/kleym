@@ -21,6 +21,7 @@ const text = (value: string) => new TextEncoder().encode(value)
 const PRF_INPUT = text('kleym/backup-key/v1')
 const PHRASE_INFO = text('kleym/recovery-phrase/v1')
 const SAVED_ID = 'kleym-backup-key-id'
+const CANNOT_KEEP = 'This device cannot keep a backup key.'
 
 export class BackupKeyUnsupported extends Error {}
 
@@ -51,43 +52,60 @@ function savedId(): Uint8Array<ArrayBuffer> | null {
 
 const random = (length: number) => crypto.getRandomValues(new Uint8Array(length))
 
-/** Makes the passkey, then reads the phrase back through it: proof that it can be read again later. */
-export async function createBackupKey(): Promise<string> {
-  const name = `Kleym backup key (${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })})`
-  const credential = (await navigator.credentials.create({
-    publicKey: {
-      challenge: random(32),
-      rp: { name: 'Kleym' },
-      // A fresh user id: reusing the account's would overwrite its sign-in passkey.
-      user: { id: random(16), name, displayName: name },
-      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-      extensions: { prf: {} },
-    },
-  })) as PublicKeyCredential | null
-  if (!credential?.getClientExtensionResults().prf?.enabled) {
-    throw new BackupKeyUnsupported('This device cannot keep a backup key.')
-  }
-  return unlockBackupKey(new Uint8Array(credential.rawId))
-}
-
-/** `any` shows the device's passkey picker instead of the one used here last. */
-export async function unlockBackupKey(id: Uint8Array<ArrayBuffer> | 'any' | null = savedId()): Promise<string> {
-  const credential = (await navigator.credentials.get({
-    publicKey: {
-      challenge: random(32),
-      userVerification: 'required',
-      allowCredentials: id && id !== 'any' ? [{ type: 'public-key', id }] : [],
-      extensions: { prf: { eval: { first: PRF_INPUT } } },
-    },
-  })) as PublicKeyCredential | null
-  const secret = credential?.getClientExtensionResults().prf?.results?.first
-  if (!credential || !secret) throw new BackupKeyUnsupported('That passkey is not a Kleym backup key.')
-  const phrase = phraseFromSecret(new Uint8Array(secret as ArrayBuffer))
+function remember(id: ArrayBuffer): void {
   try {
-    localStorage.setItem(SAVED_ID, btoa(String.fromCharCode(...new Uint8Array(credential.rawId))))
+    localStorage.setItem(SAVED_ID, btoa(String.fromCharCode(...new Uint8Array(id))))
   } catch {
     // Private windows may refuse storage; the picker still finds the passkey.
   }
+}
+
+/**
+ * Makes the passkey and asks for its secret in the same prompt. A device that
+ * only gives the secret afterwards needs a second prompt: the caller gets
+ * `confirm` and must ask the person first, because a prompt that comes back by
+ * itself looks like the first one failed.
+ */
+export async function createBackupKey(): Promise<{ phrase: string } | { confirm: () => Promise<string> }> {
+  const name = `Kleym backup key (${new Date().toLocaleDateString(undefined, { dateStyle: 'medium' })})`
+  const publicKey: PublicKeyCredentialCreationOptions & { hints: string[] } = {
+    challenge: random(32),
+    rp: { name: 'Kleym' },
+    // A fresh user id: reusing the account's would overwrite its sign-in passkey.
+    user: { id: random(16), name, displayName: name },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    // This computer's own screen lock before a phone and its QR code.
+    hints: ['client-device', 'hybrid'],
+    extensions: { prf: { eval: { first: PRF_INPUT } } },
+  }
+  const credential = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential | null
+  const prf = credential?.getClientExtensionResults().prf
+  const secret = prf?.results?.first
+  if (!credential || (!secret && !prf?.enabled)) throw new BackupKeyUnsupported(CANNOT_KEEP)
+  if (secret) {
+    const phrase = phraseFromSecret(new Uint8Array(secret as ArrayBuffer))
+    remember(credential.rawId)
+    return { phrase }
+  }
+  const transports = (credential.response as AuthenticatorAttestationResponse).getTransports?.() as AuthenticatorTransport[] | undefined
+  const id = new Uint8Array(credential.rawId)
+  return { confirm: () => read([{ type: 'public-key', id, ...(transports?.length ? { transports } : {}) }], CANNOT_KEEP) }
+}
+
+/** `any` shows the device's passkey picker instead of the one used here last. */
+export async function unlockBackupKey(id: 'any' | null = null): Promise<string> {
+  const saved = id === 'any' ? null : savedId()
+  return read(saved ? [{ type: 'public-key', id: saved }] : [], 'That passkey is not a Kleym backup key.')
+}
+
+async function read(allowCredentials: PublicKeyCredentialDescriptor[], failure: string): Promise<string> {
+  const credential = (await navigator.credentials.get({
+    publicKey: { challenge: random(32), userVerification: 'required', allowCredentials, extensions: { prf: { eval: { first: PRF_INPUT } } } },
+  })) as PublicKeyCredential | null
+  const secret = credential?.getClientExtensionResults().prf?.results?.first
+  if (!credential || !secret) throw new BackupKeyUnsupported(failure)
+  const phrase = phraseFromSecret(new Uint8Array(secret as ArrayBuffer))
+  remember(credential.rawId)
   return phrase
 }

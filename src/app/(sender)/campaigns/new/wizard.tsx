@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from 'next/navigation'
 import { StrKey } from '@stellar/stellar-sdk'
 import { Button } from '@/components/ui'
-import { deriveEphemeralKeys, publicHalves, type Attestation, type EphemeralKey } from '@/lib/campaign/keygen'
+import { deriveEphemeralKeys, generateEphemeralKeys, publicHalves, type Attestation, type EphemeralKey } from '@/lib/campaign/keygen'
 import { phraseFingerprint, randomCampaignIndex } from '@/lib/campaign/derive'
 import { parseEmailRecipients, emailRecipientSnapshot, type EmailRecipients as ImportedEmails } from '@/lib/campaign/email-recipients'
 import { parseWalletRecipients, walletRecipientSnapshot, type WalletRecipients as ImportedRecipients } from '@/lib/campaign/wallet-recipients'
@@ -205,6 +205,15 @@ export function CampaignWizard(config: WizardConfig) {
   const phrase = useRef<string | null>(null)
   const [phraseConfirmed, setPhraseConfirmed] = useState(false)
   const [derivation, setDerivation] = useState<{ index: number; fingerprint: string } | null>(null)
+  /** No backup key by choice: the saved file is then the only copy of the links. */
+  const [backupSkipped, setBackupSkipped] = useState(false)
+  const onSkipBackup = useCallback((skipped: boolean) => {
+    phrase.current = null
+    setPhraseConfirmed(false)
+    setDerivation(null)
+    setBackupSkipped(skipped)
+    wizard.setError(null)
+  }, [wizard])
   const onPhrase = useCallback((value: string) => {
     if (reissue?.keyFingerprint && phraseFingerprint(value) !== reissue.keyFingerprint) {
       wizard.setError('That is not the backup key this renewal was started with. Use the same passkey, or the 12 words saved for it.')
@@ -216,6 +225,7 @@ export function CampaignWizard(config: WizardConfig) {
     // A fresh 31-bit index per campaign, so two campaigns from one phrase never share a path.
     setDerivation({ index: reissue?.derivationIndex ?? randomCampaignIndex(), fingerprint: phraseFingerprint(value) })
     setPhraseConfirmed(true)
+    setBackupSkipped(false)
   }, [reissue, wizard])
 
   const patch = useCallback((next: Partial<typeof draft>) => {
@@ -399,9 +409,13 @@ export function CampaignWizard(config: WizardConfig) {
       if (invalidExpiry) throw new Error(`${invalidExpiry} Go back to change it.`)
       if (claimPolicy === 'email' && (template || !config.emailVerificationAvailable || emails.length !== draft.linkCount)) throw new Error('Every person needs an email address. Go back to add them.')
       if (claimPolicy === 'wallet' && wallets.length !== draft.linkCount) throw new Error('Every person needs a wallet address. Go back to add them.')
-      if (!phrase.current || !derivation) throw new Error('Set up your backup key first.')
+      const recovered = phrase.current !== null && derivation !== null ? { phrase: phrase.current, index: derivation.index } : null
+      if (!recovered && !backupSkipped) throw new Error('Set up your backup key first, or skip it.')
       // CODE policy: a claim code is derived beside each key — from the phrase too, so a regenerated CSV carries it (#79).
-      const keys = deriveEphemeralKeys(phrase.current, derivation.index, draft.linkCount, labels, attestations, amounts, { withCodes: claimPolicy === 'code', ...(claimPolicy === 'email' ? { recipientEmails: emails } : {}), ...(claimPolicy === 'wallet' ? { recipientPublicKeys: wallets } : {}) })
+      const options = { withCodes: claimPolicy === 'code', ...(claimPolicy === 'email' ? { recipientEmails: emails } : {}), ...(claimPolicy === 'wallet' ? { recipientPublicKeys: wallets } : {}) }
+      const keys = recovered
+        ? deriveEphemeralKeys(recovered.phrase, recovered.index, draft.linkCount, labels, attestations, amounts, options)
+        : generateEphemeralKeys(draft.linkCount, labels, attestations, amounts, options)
       wizard.replaceKeys(keys)
       wizard.setPhase('awaiting-download')
       return keys
@@ -410,7 +424,7 @@ export function CampaignWizard(config: WizardConfig) {
       wizard.setError(error instanceof Error ? error.message : 'The links could not be made.')
       return null
     }
-  }, [draft.linkCount, draft.expiresAt, labels, attestations, amounts, wizard, derivation, claimPolicy, wallets, emails, config.emailVerificationAvailable, template])
+  }, [draft.linkCount, draft.expiresAt, labels, attestations, amounts, wizard, derivation, backupSkipped, claimPolicy, wallets, emails, config.emailVerificationAvailable, template])
 
   /* THE GATE. Only this can open it, and only after the file is written. */
   const onDownload = useCallback((keys: EphemeralKey[], format: 'xlsx' | 'csv' = 'xlsx'): boolean => {
@@ -426,9 +440,9 @@ export function CampaignWizard(config: WizardConfig) {
   }, [wizard, campaignName, draft.amountPerLink, draft.assetCode, config.appUrl, claimPolicy])
 
   /** `keys` and `saved` are passed in because this can run in the same click that made them. */
-  const onSign = useCallback(async (keys: EphemeralKey[], saved: boolean) => {
+  const onSign = useCallback(async (keys: EphemeralKey[], saved: boolean, fileFound = false) => {
     // The backup key stands in for "I found the file": it can remake every link in it.
-    if (signingInProgress.current || !canContinuePastExport(saved, keys, phrase.current !== null)) return
+    if (signingInProgress.current || !canContinuePastExport(saved, keys, phrase.current !== null || fileFound)) return
     wizard.setError(null)
     const invalidExpiry = expiryError(draft.expiresAt)
     if (invalidExpiry) {
@@ -514,8 +528,15 @@ export function CampaignWizard(config: WizardConfig) {
     if (!keys) return
     // A second try after a wallet problem already has its file.
     const saved = wizard.downloaded || onDownload(keys)
-    if (saved) await onSign(keys, saved)
-  }, [wizard.keys, wizard.downloaded, onGenerate, onDownload, onSign])
+    // Without a backup key this stops here until they say the file is there (askForFile).
+    if (saved) await onSign(keys, saved, wizard.exportConfirmed)
+  }, [wizard.keys, wizard.downloaded, wizard.exportConfirmed, onGenerate, onDownload, onSign])
+
+  const askForFile = backupSkipped && wizard.downloaded && !wizard.exportConfirmed
+  const onFileFound = useCallback(() => {
+    wizard.confirmExport(true)
+    void onSign(wizard.keys, wizard.downloaded, true)
+  }, [wizard, onSign])
 
   const onFinish = useCallback(() => {
     router.push(wizard.campaignId ? `/campaigns/${wizard.campaignId}` : '/dashboard')
@@ -684,6 +705,9 @@ export function CampaignWizard(config: WizardConfig) {
             onAccount={(senderPublicKey) => patch({ senderPublicKey })}
             onConnect={() => void onConnect()} walletConnecting={walletConnecting} walletNotice={walletNotice}
             backupReady={phraseConfirmed} onPhrase={onPhrase} showPhrase={() => phrase.current}
+            // A renewal that was started before must be finished with the key it was started with.
+            backupSkipped={backupSkipped} onSkipBackup={reissue === null ? onSkipBackup : null}
+            savedFile={askForFile ? filename : null} onFileFound={onFileFound} onSaveAgain={() => onDownload(wizard.keys)}
             phase={wizard.phase} progress={wizard.progress} started={wizard.keys.length > 0} error={wizard.error}
             onCreate={() => void onCreate()} back={back}
           />
@@ -691,7 +715,7 @@ export function CampaignWizard(config: WizardConfig) {
         {wizard.step === 3 && (
           <LinksStep
             keys={wizard.keys} appUrl={config.appUrl} amountPerLink={draft.amountPerLink} assetCode={draft.assetCode}
-            complete={wizard.phase === 'complete'} progress={wizard.progress} error={wizard.error} filename={filename}
+            recoverable={!backupSkipped} complete={wizard.phase === 'complete'} progress={wizard.progress} error={wizard.error} filename={filename}
             onDownload={(format) => onDownload(wizard.keys, format)} onFinish={onFinish}
           />
         )}
