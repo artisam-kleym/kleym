@@ -350,7 +350,10 @@ test.describe('backup key', () => {
     const words = await page.getByTestId('paper-words').locator('li').allInnerTexts()
     expect(words).toHaveLength(12)
 
-    await reachCheck(page)
+    // The unfinished form comes back on this step; the backup key does not.
+    await page.goto('/campaigns/new')
+    await expect(page.getByRole('heading', { name: 'Check and pay' })).toBeVisible()
+    await expect(page.getByText('Backup key ready')).toHaveCount(0)
     await page.getByTestId('backup-unlock').click()
     await page.getByText('Show a paper copy').click()
     expect(await page.getByTestId('paper-words').locator('li').allInnerTexts()).toEqual(words)
