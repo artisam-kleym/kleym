@@ -622,6 +622,8 @@ One button then runs these in an order that is mandatory and must not be changed
 
 **Step 4 — Your links.** Shown as ready only when every batch is confirmed. Offers the Excel file, the full CSV and copy buttons.
 
+The unfinished form of steps 1 to 3 is kept in the organizer's own browser (`localStorage`, one per person, team and network, seven days) and refilled after a refresh or a closed tab. It never holds keys, codes, claim URLs, the backup key or the wallet, is not written while any field contains a secret key, and is removed when the campaign is created or the organizer logs out.
+
 If the user navigates away mid-batch, show a `beforeunload` warning naming the consequence: unsigned links will be lost.
 
 ### 5.4 Admin

@@ -3,7 +3,8 @@
 /**
  * Wizard state. SPEC.md §5.3.
  *
- * Seeds live in this hook's state and nowhere else — no localStorage, no
+ * Seeds live in this hook's state and nowhere else (the typed form alone is
+ * kept, by lib/campaign/saved-form.ts) — no localStorage, no
  * sessionStorage, no URL. Navigating away loses them, which is the honest
  * behaviour: the server cannot hand them back (AGENT.md §1), and a wizard that
  * quietly kept a copy somewhere recoverable would be lying about that.
@@ -25,6 +26,8 @@ export interface WizardConfig {
   stellar: ReturnType<typeof stellarMetadata>
   networkWorkspaces?: import('@/lib/stellar/network-workspaces').NetworkWorkspaces
   appUrl: string
+  /** Where this person's unfinished form is kept. Null for a renewal or a template, which the server fills in. */
+  savedFormKey?: string | null
   maxOpsPerBatch: number
   maxLinksPerCampaign: number
   baseFeeStroops: string
@@ -85,8 +88,8 @@ export interface BatchProgress {
   failed: number
 }
 
-export function useWizard() {
-  const [step, setStep] = useState(0)
+export function useWizard(initialStep = 0) {
+  const [step, setStep] = useState(initialStep)
   const [phase, setPhase] = useState<Phase>('editing')
   const [keys, setKeys] = useState<EphemeralKey[]>([])
 

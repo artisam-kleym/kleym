@@ -20,6 +20,18 @@ State plainly when something is believed correct but unchecked (`AGENT.md` §6.5
 
 <!-- Entries begin below. Newest first. -->
 
+## 2026-12-24 — An unfinished Send prizes form comes back
+
+Refreshing or closing Send prizes no longer loses the form. What was typed is kept in that browser
+for seven days and filled in again on the same step, with **Start over** to clear it. The wallet is
+connected again and links are always made new. It is not kept while a field contains a secret key, and it goes when
+the campaign is created or the organizer logs out. Renewals still need a backup key, because a
+renewal can only be started once, but the page now links to sending a new campaign instead.
+"Send prizes" in the menu no longer keeps the details of a renewal that was open.
+
+**Verified by:** `tests/lib/campaign/saved-form.test.ts`, `e2e/saved-form.spec.ts` and
+`tests/lib/campaign/sender-wallet-feedback.test.ts`.
+
 ## 2026-12-24 — The backup key is optional
 
 **Skip for now** on Check and pay goes on without a backup key. The links are

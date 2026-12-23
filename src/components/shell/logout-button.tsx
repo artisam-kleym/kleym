@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { clearAllForms } from '@/lib/campaign/saved-form'
 import { Icon } from '@/components/ui/icon'
 
 /** Revoke the server session before discarding the authenticated browser view. */
@@ -14,6 +15,7 @@ export function LogoutButton() {
     try {
       const response = await fetch('/api/auth/logout', { method: 'POST' })
       if (!response.ok) throw new Error('Logout failed')
+      clearAllForms()
       // A document navigation also discards Next's prefetched authenticated pages.
       window.location.replace('/login')
     } catch {

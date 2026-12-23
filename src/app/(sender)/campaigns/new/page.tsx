@@ -5,6 +5,7 @@ import { stellarMetadata } from '@/lib/stellar/network'
 import { networkWorkspaces } from '@/lib/stellar/network-workspaces'
 import { loadReissueSource } from '@/lib/api/outstanding'
 import { prefillFromDraft, prefillFromTemplate } from '@/lib/api/templates'
+import { savedFormKey } from '@/lib/campaign/saved-form'
 import { CampaignWizard } from './wizard'
 
 export const dynamic = 'force-dynamic'
@@ -22,7 +23,7 @@ export const dynamic = 'force-dynamic'
  * which a sender on a preview deployment would otherwise bake into every link.
  */
 export default async function NewCampaignPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { org } = await pageScope()
+  const { user, org } = await pageScope()
   const params = await searchParams
   const reissueId = typeof params.renew === 'string' ? params.renew : typeof params.reissue === 'string' ? params.reissue : null
   // Reissue (#78): the source campaign's terms, or why not. Decided in the loader, not here.
@@ -48,6 +49,9 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
       )}
 
       {!refused && !templateRefused && <CampaignWizard
+        // Same route, different source: without this, "Send prizes" in the menu would keep a renewal's details.
+        key={reissue?.id ?? draftId ?? templateId ?? 'new'}
+        savedFormKey={reissue || template ? null : savedFormKey(env.STELLAR_NETWORK, org.id, user.id)}
         stellar={stellarMetadata(env.STELLAR_NETWORK)}
         networkWorkspaces={networkWorkspaces(env.STELLAR_NETWORK, env.APP_URL, env.TESTNET_APP_URL, env.MAINNET_APP_URL)}
         appUrl={env.APP_URL}

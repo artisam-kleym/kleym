@@ -55,6 +55,12 @@ one piece of recipient PII it has:
 | `Delivery.sentAt`, `openedAt` | historical invitation send / successful OTP check | survive redaction; new OTP-only bindings leave sentAt null |
 | OTP hash, expiry, attempts | the code gate on an emailed link | ten minutes per code; cleared on redaction |
 
+An unfinished Send prizes form (names, and any emails or wallets typed so far) is kept only
+in the organizer's own browser, for up to seven days since it was last changed. It is removed when the campaign
+is created, when they choose Start over, or when they log out. If a session simply expires on a
+shared computer, the copy stays there until one of those happens. Kleym's servers never receive it,
+so `/admin/privacy` cannot erase it.
+
 `DELIVERY_RETENTION_DAYS` in `src/lib/api/privacy.ts` is the period; this
 file and that constant change together.
 

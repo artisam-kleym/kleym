@@ -28,6 +28,8 @@ test('desktop and mobile logout revoke sessions and allow retry after failure', 
       await expect(
         page.getByRole('heading', { name: 'Your prize campaigns', exact: true }),
       ).toBeVisible()
+      // An unfinished form must not stay behind on a shared computer.
+      await page.evaluate(() => localStorage.setItem('kleym.send-prizes.fixture', 'Ana'))
       if (width < 1024)
         await page.getByRole('button', { name: 'Menu', exact: true }).click()
       await page.route('**/api/auth/logout', (route) =>
@@ -43,6 +45,7 @@ test('desktop and mobile logout revoke sessions and allow retry after failure', 
       await page.unroute('**/api/auth/logout')
       await page.getByRole('button', { name: 'Log out', exact: true }).click()
       await page.waitForURL('**/login')
+      expect(await page.evaluate(() => localStorage.getItem('kleym.send-prizes.fixture'))).toBeNull()
       expect(
         (await context.cookies()).some(
           (cookie) => cookie.name === '__Host-kleym_session',

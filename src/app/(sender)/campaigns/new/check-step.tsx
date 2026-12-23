@@ -16,6 +16,7 @@ import type { CostBreakdown } from '@/lib/campaign/cost'
 import { expiryDescription, expiryShort } from '@/lib/campaign/expiry'
 import { lanternSnapshot, subscribeLantern } from '@/lib/wallet/lantern'
 import { phoneBrowserSnapshot, subscribePhoneBrowser } from '@/lib/wallet/phone'
+import Link from 'next/link'
 import { BackupPanel } from './backup-panel'
 import { PrizeAmounts } from './prize-amounts'
 import type { ClaimPolicy } from './steps'
@@ -27,7 +28,7 @@ export function CheckStep({
   draft, labels, amounts, assigned, assignedError, claimPolicy, cost, affordable, balances, screening,
   accountExists, checking, lookupFailed, onRetryBalance, fixedAccount, onAccount,
   onConnect, walletConnecting, walletNotice, backupReady, onPhrase, showPhrase,
-  backupSkipped, onSkipBackup, savedFile, onFileFound, onSaveAgain,
+  backupSkipped, onSkipBackup, newCampaignInstead, savedFile, onFileFound, onSaveAgain,
   phase, progress, started, error, onCreate, back,
 }: {
   draft: { senderPublicKey: string; assetCode: string; assetIssuer: string; amountPerLink: string; linkCount: number; expiresAt: string }
@@ -59,6 +60,8 @@ export function CheckStep({
   backupSkipped: boolean
   /** Null where a key is required: a renewal. */
   onSkipBackup: ((skipped: boolean) => void) | null
+  /** A renewal nobody has started: the money is back in the wallet, so a new campaign is a way out. */
+  newCampaignInstead: boolean
   /** The file just saved, while there is no backup key and nobody has said it arrived. Payment waits for that. */
   savedFile: string | null
   onFileFound: () => void
@@ -144,6 +147,11 @@ export function CheckStep({
         ) : (
           <Check state="todo" title={onSkipBackup ? 'Set up a backup key (optional)' : 'Set up your backup key'} help="It brings back your links if you lose the file. You do this once, with your fingerprint, face or screen lock. Kleym never sees it.">
             <BackupPanel onPhrase={onPhrase} onSkip={onSkipBackup ? () => onSkipBackup(true) : undefined} />
+            {newCampaignInstead && (
+              <p className="text-body-md text-on-surface-variant" data-testid="renew-without-key">
+                Can’t set one up? The money is already back in your wallet, so you can <Link href="/campaigns/new" className="text-primary underline">send a new campaign instead</Link>.
+              </p>
+            )}
           </Check>
         )}
       </SolidCard>
