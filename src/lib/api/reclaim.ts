@@ -9,6 +9,7 @@
  * transactions are atomic that ONE stale operation voids the other 89 refunds
  * in the batch. So a database row is never authorisation to build an op.
  */
+import { trackCampaign } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { Account, Keypair, type Transaction } from '@stellar/stellar-sdk'
 import Decimal from 'decimal.js'
@@ -521,6 +522,7 @@ export async function submitReclaim(
     )
   }
 
+  trackCampaign('money_taken_back', campaign.id)
   logger.info(
     { campaignId: campaign.id, hash, balances: claimed.length, amount: amount.toFixed() },
     'reclaim submitted',

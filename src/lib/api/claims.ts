@@ -24,6 +24,7 @@ import type { ClaimConflictReason } from '@/lib/claim/problem-types'
 import { sponsorFor, sponsorSecret } from '@/lib/stellar/sponsors'
 import { alert } from '@/lib/alerts'
 import { observedClaim } from '@/lib/observability/claims'
+import { trackClaim } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { policyFromRow, type ClaimPolicy } from './claim-policy'
 import { recordAudit } from './audit'
@@ -957,6 +958,7 @@ async function submitClaimUnobserved(
       metadata: { campaignId: link.campaignId, policy: policyFromRow(link.campaign.claimPolicy), claimTxHash: result.hash, claimedBy: recipient ?? '' },
       ip: null,
     })
+    trackClaim('claim_succeeded', ephemeralPublicKey)
     // The ephemeral PUBLIC key and the claimant — what the ledger shows. Never the link (#51).
     await emitWebhook(claimed.campaign.organizationId, 'link.claimed', {
       campaignId: link.campaignId, linkId: link.id, ephemeralPublicKey, claimedBy: recipient ?? '', claimTxHash: result.hash,
@@ -1108,7 +1110,17 @@ function withSourceRefusal<A extends unknown[], T>(fn: (...args: A) => Promise<O
   }
 }
 
-export const prepareMaterialise = observedClaim('materialise', withSourceRefusal(prepareMaterialiseUnobserved))
-export const prepareClaim = observedClaim('claim', withSourceRefusal(prepareClaimUnobserved))
+/** Analytics: counts attempts, so a retry counts again. `not-ready` is the page waiting for a ledger, not a failure. */
+function countedClaim<A extends [ephemeralPublicKey: string, ...rest: unknown[]], T>(fn: (...args: A) => Promise<Outcome<T>>, onOk?: 'claim_started') {
+  return async (...args: A): Promise<Outcome<T>> => {
+    const outcome = await fn(...args)
+    if (outcome.kind === 'ok') { if (onOk) trackClaim(onOk, args[0]) }
+    else if (outcome.kind !== 'not-found' && !(outcome.kind === 'conflict' && outcome.reason === 'not-ready')) trackClaim('claim_failed', args[0], outcome.kind === 'conflict' ? (outcome.reason ?? 'refused') : 'unavailable')
+    return outcome
+  }
+}
+
+export const prepareMaterialise = observedClaim('materialise', countedClaim(withSourceRefusal(prepareMaterialiseUnobserved)))
+export const prepareClaim = observedClaim('claim', countedClaim(withSourceRefusal(prepareClaimUnobserved), 'claim_started'))
 export const quoteReceiveAs = observedClaim('quote', quoteReceiveAsUnobserved)
-export const submitClaim = observedClaim('submit', submitClaimUnobserved)
+export const submitClaim = observedClaim('submit', countedClaim(submitClaimUnobserved))

@@ -18,6 +18,7 @@
 import Decimal from 'decimal.js'
 import { prisma } from '@/lib/db/client'
 import { logger } from '@/lib/config/logger'
+import { trackCampaign } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { recordAudit } from './audit'
 import { owned } from './session-guard'
@@ -157,6 +158,7 @@ export async function suspendCampaign(
     campaignId: campaign.id, outstanding, outstandingAmount, assetCode: campaign.assetCode,
     suspendedAt: now.toISOString(), reclaimScheduledFor: campaign.expiresAt.toISOString(),
   })
+  trackCampaign('campaign_turned_off', campaign.id)
   logger.info({ campaignId: campaign.id, outstanding }, 'campaign suspended; reclaim scheduled at expiry')
 
   return {
@@ -222,6 +224,7 @@ export async function suspendLink(
     metadata: { campaignId: campaign.id, amount, reclaimScheduledFor: campaign.expiresAt.toISOString() },
     ip: actor.ip,
   })
+  trackCampaign('link_turned_off', campaign.id)
   logger.info({ campaignId: campaign.id, linkId: link.id }, 'link suspended; reclaim scheduled at expiry')
 
   return { kind: 'ok', value: { ...base, suspendedAt: now, already: false } }

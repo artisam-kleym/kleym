@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test'
 
 const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3210'
 
+/** e2e/analytics.spec.ts listens here in place of PostHog; for every other spec nobody does, and nothing is lost. */
+export const ANALYTICS_SINK_PORT = 3299
+
 /**
  * End-to-end tests. AGENT.md §7.1.
  *
@@ -45,6 +48,7 @@ export default defineConfig({
      * looks like a bug in the app and is a build run against the wrong React.
      */
     command: 'NODE_ENV=production pnpm build && NODE_ENV=production pnpm start -p 3210 -H 127.0.0.1',
+    env: { POSTHOG_KEY: 'phc_test', POSTHOG_HOST: `http://127.0.0.1:${ANALYTICS_SINK_PORT}`, ANALYTICS_SALT: 'e2e-only-salt-e2e-only-salt-e2e-only' },
     url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

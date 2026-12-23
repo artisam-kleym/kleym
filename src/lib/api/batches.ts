@@ -18,6 +18,7 @@ import { LINK_ORDER } from './link-order'
 import { isWriteConflict } from './links'
 import { approvalGate, recordSigner } from './approvals'
 import { screeningGate } from './screening'
+import { trackCampaign } from '@/lib/analytics/server'
 import { recordBatchConfirmLatency } from '@/lib/observability/metrics'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import {
@@ -606,6 +607,7 @@ export async function settleCampaignStatus(campaignId: string): Promise<void> {
 
   if (failed > 0) {
     await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'PARTIAL' } })
+    if (campaign.status !== 'PARTIAL') trackCampaign('campaign_partly_paid', campaignId)
     return
   }
   if (campaign.csvExportedAt === null) return
@@ -614,6 +616,7 @@ export async function settleCampaignStatus(campaignId: string): Promise<void> {
   if (await approvalGate(campaignId)) return
 
   const activated = await prisma.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE' }, select: { organizationId: true, linkCount: true } })
+  if (campaign.status !== 'ACTIVE') trackCampaign('campaign_paid', campaignId)
   await emitWebhook(activated.organizationId, 'campaign.activated', { campaignId, linkCount: activated.linkCount })
 }
 

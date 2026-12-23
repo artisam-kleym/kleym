@@ -37,6 +37,9 @@ turn them into OPEN links. New deployments must not enable historical bearer-ema
 | API key hash and prefix | read-only API access | until revoked (the row stays, revoked) |
 | Audit rows: who did what, when, from which IP | SPEC §5.4 accountability | see `docs/` on the audit log |
 
+When analytics is turned on, PostHog also receives page views and counts keyed by
+a one-way hash of the user and team IDs. See [Analytics](analytics.md) for the full list.
+
 No sender's Stellar secret key is held by the application. The sponsor key belongs to Kleym
 and lives in the environment, never the database (`AGENT.md` §5.5).
 

@@ -30,6 +30,7 @@ import { prisma } from '@/lib/db/client'
 import { recordAudit } from './audit'
 import { chooseSponsor } from '@/lib/stellar/sponsors'
 import { emitWebhook } from '@/lib/webhooks/emit'
+import { trackCampaign } from '@/lib/analytics/server'
 import { isClaimCode, policyFromRow, policyToRow } from './claim-policy'
 import { assertRenewalTerms, renewalSource, RenewalRefused } from './renewal'
 import { emailVerificationAvailable, legacyBearerEmailAllowed } from '@/lib/email/delivery-policy'
@@ -379,6 +380,7 @@ export async function createCampaign(creator: CampaignCreator, input: CreateCamp
     campaignId: campaign.id, name: campaign.name, network: campaign.network, assetCode: campaign.assetCode, assetIssuer: campaign.assetIssuer,
     amountPerLink: serialiseAmount(campaign.amountPerLink), linkCount: campaign.linkCount, expiresAt: campaign.expiresAt.toISOString(),
   })
+  trackCampaign('campaign_created', campaign.id)
   // The policy as the API accepts it (#79), not the enum's spelling.
   return { ...campaign, claimPolicy: policyFromRow(campaign.claimPolicy) }
 }
@@ -400,5 +402,6 @@ export async function markCsvExported(campaignId: string, organizationId: string
   if (campaign._count.links === 0) return { kind: 'no-links' }
   if (campaign.csvExportedAt) return { kind: 'ok', csvExportedAt: campaign.csvExportedAt }
   const updated = await prisma.campaign.update({ where: { id: campaign.id }, data: { csvExportedAt: new Date() }, select: { csvExportedAt: true } })
+  trackCampaign('links_saved', campaign.id)
   return { kind: 'ok', csvExportedAt: updated.csvExportedAt! }
 }
