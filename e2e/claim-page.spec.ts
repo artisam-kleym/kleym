@@ -133,12 +133,15 @@ async function stubWallet(page: Page, address: string) {
     fixture.freighter = true
     fixture.walletFixtureAddress = address
     fixture.walletFixturePassphrase = 'Test SDF Network ; September 2015'
+    // Varial approves a site per network, and hides the address on the others.
+    const approved = new Set<string>()
     window.addEventListener('message', (event) => {
       if (event.source !== window || event.data?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return
       const data = event.data
       const network = fixture.walletFixturePassphrase.startsWith('Test') ? 'TESTNET' : 'PUBLIC'
+      if (data.type === 'REQUEST_ACCESS') approved.add(network)
       window.postMessage({ source: 'FREIGHTER_EXTERNAL_MSG_RESPONSE', messagedId: data.messageId,
-        isConnected: true, publicKey: fixture.walletFixtureAddress,
+        isConnected: true, publicKey: approved.has(network) ? fixture.walletFixtureAddress : '',
         networkDetails: { network, networkPassphrase: fixture.walletFixturePassphrase },
       }, window.location.origin)
     })

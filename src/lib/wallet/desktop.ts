@@ -7,13 +7,14 @@ export { Networks }
 /**
  * Follows the extension's active account and network (#151) by polling it,
  * as @stellar/freighter-api's WatchWalletChanges does. Read-only: no access
- * prompt, no signature. Returns a stop function.
+ * prompt, no signature. The address is empty while the wallet is locked or on
+ * a network where this site has not been approved. Returns a stop function.
  */
 export async function watchDesktopWallet(onChange: (state: { address: string; networkPassphrase: string }) => void, intervalMs = 1000): Promise<() => void> {
   const { WatchWalletChanges } = await api()
   const watcher = new WatchWalletChanges(intervalMs)
   watcher.watch(({ address, networkPassphrase, error }) => {
-    if (!error && address) onChange({ address, networkPassphrase })
+    if (!error && networkPassphrase) onChange({ address, networkPassphrase })
   })
   return () => watcher.stop()
 }

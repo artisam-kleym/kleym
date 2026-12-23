@@ -61,16 +61,19 @@ export async function fakeWallet(page: Page, address: string, passphrase = 'Test
     const fixture = window as unknown as { walletAddress: string; walletPassphrase: string; walletDeclines: string | null }
     fixture.walletAddress = address
     fixture.walletPassphrase = passphrase
+    // Varial approves a site per network, and hides the address on the others.
+    const approved = new Set<string>()
     fixture.walletDeclines = decline
     window.addEventListener('message', (event) => {
       const request = event.data
       if (event.source !== window || request?.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return
       const network = fixture.walletPassphrase.startsWith('Test') ? 'TESTNET' : 'PUBLIC'
+      if (request.type === 'REQUEST_ACCESS' && fixture.walletDeclines !== 'access') approved.add(network)
       const declined = { apiError: { code: -4, message: 'User declined connection' } }
       const replies: Record<string, Record<string, unknown>> = {
         REQUEST_CONNECTION_STATUS: { isConnected: true },
         REQUEST_ACCESS: fixture.walletDeclines === 'access' ? declined : { publicKey: fixture.walletAddress },
-        REQUEST_PUBLIC_KEY: { publicKey: fixture.walletAddress },
+        REQUEST_PUBLIC_KEY: { publicKey: approved.has(network) ? fixture.walletAddress : '' },
         REQUEST_NETWORK: { network, networkPassphrase: fixture.walletPassphrase },
         // @stellar/freighter-api 6 asks for network details; an unanswered request never settles.
         REQUEST_NETWORK_DETAILS: { networkDetails: { network, networkPassphrase: fixture.walletPassphrase } },
