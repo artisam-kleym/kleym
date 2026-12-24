@@ -22,7 +22,9 @@ Claim links, keys, claim codes, wallet addresses, emails, usernames, team names,
 campaign names, IDs, exact amounts, or the code of a custom asset (it is `other`).
 
 - Organizers appear as an HMAC of their user and team IDs, keyed by `ANALYTICS_SALT`.
-- Each claim event has its own random ID, so claims cannot be tied to a recipient or to each other.
+- Each claim event has its own random ID, so events do not share an ID that joins them to a recipient or to each other.
+  They do carry a time, and claims are public on the Stellar ledger. When there are few claims, someone with access to
+  the PostHog project could match an event to a ledger transaction by its time. The same is true of campaign events.
 - `/claim`, `/login`, `/invite` and admin pages send nothing from the browser. Claims are counted on the server.
 - No PostHog script is loaded, nothing is stored in the browser, and visitor IP addresses are not passed on.
   Organizer pages talk to `/api/ingest` and the landing site to its own `/ingest`; the server builds each event.
