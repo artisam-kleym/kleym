@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useRouter } from 'next/navigation'
 import { StrKey } from '@stellar/stellar-sdk'
 import { Button } from '@/components/ui'
-import { deriveEphemeralKeys, publicHalves, type Attestation, type EphemeralKey } from '@/lib/campaign/keygen'
+import { deriveEphemeralKeys, generateEphemeralKeys, publicHalves, type Attestation, type EphemeralKey } from '@/lib/campaign/keygen'
 import { phraseFingerprint, randomCampaignIndex } from '@/lib/campaign/derive'
 import { parseEmailRecipients, emailRecipientSnapshot, type EmailRecipients as ImportedEmails } from '@/lib/campaign/email-recipients'
 import { parseWalletRecipients, walletRecipientSnapshot, type WalletRecipients as ImportedRecipients } from '@/lib/campaign/wallet-recipients'
@@ -34,6 +34,7 @@ import { localExpiry, expiryError, presetExpiry, type ExpiryChoice } from '@/lib
 import { submitFundingBatch } from '@/lib/campaign/funding-submit'
 import { PrepareRefused, prepareBatch, problemDetail, waitForBatchConfirmation } from '@/lib/campaign/funding-batches'
 import { report } from '@/lib/analytics/browser'
+import { clearForm, readForm, saveForm } from '@/lib/campaign/saved-form'
 import { holdWalletHandoff } from '@/lib/wallet/handoff'
 
 const STEPS = ['What are you sending?', 'Who can claim?', 'Check and pay', 'Your prize links']
@@ -51,10 +52,60 @@ const subscribeHydration = () => () => {}
 const hydratedClient = () => true
 const hydratedServer = () => false
 
+interface Draft {
+  name: string
+  network: 'testnet' | 'public'
+  senderPublicKey: string
+  assetCode: string
+  assetIssuer: string
+  amountPerLink: string
+  linkCount: number
+  expiresAt: string
+}
+
+/** What is kept of an unfinished form. The wallet is connected again, never restored. */
+interface SavedForm {
+  step: number
+  draft: Omit<Draft, 'senderPublicKey'>
+  mode: PeopleMode
+  recipientsCsv: string
+  labelError: string | null
+  labels: string[]
+  attestations: (Attestation | null)[]
+  amounts: (string | null)[]
+  assignedText: string
+  claimPolicy: ClaimPolicy
+  expiryChoice: ExpiryChoice
+  vesting: VestingStep[] | null
+  receiveAsRaw: string
+  allowExchangeDeposit: boolean
+  emailReceipts: boolean
+  reminderDays: number[]
+}
+
+/** Brings back an unfinished form. The server cannot see it, so the form remounts with it after hydration. */
 export function CampaignWizard(config: WizardConfig) {
   const hydrated = useSyncExternalStore(subscribeHydration, hydratedClient, hydratedServer)
+  const [round, setRound] = useState(0)
+  const key = config.savedFormKey ?? null
+  const saved = useMemo(() => {
+    const form = hydrated && key && round === 0 ? readForm<SavedForm>(key) : null
+    if (!form) return null
+    // "1 week" means a week from now, not from when the form was last open.
+    const expiresAt = form.expiryChoice === 'custom' ? form.draft.expiresAt : presetExpiry(form.expiryChoice)
+    // Dates that may have passed are checked again on the step that sets them.
+    return { ...form, step: Math.min(form.step, expiryError(expiresAt) || form.vesting ? 1 : 2), draft: { ...form.draft, expiresAt } }
+  }, [hydrated, key, round])
+  return (
+    <WizardForm key={saved ? 'saved' : round} config={config} hydrated={hydrated} saved={saved}
+      onStartOver={() => { if (key) clearForm(key); setRound((r) => r + 1) }} />
+  )
+}
+
+function WizardForm({ config, hydrated, saved, onStartOver }: { config: WizardConfig; hydrated: boolean; saved: SavedForm | null; onStartOver: () => void }) {
   const router = useRouter()
-  const wizard = useWizard()
+  const wizard = useWizard(saved?.step)
+  const [clearing, setClearing] = useState(false)
   const stepPanel = useRef<HTMLFieldSetElement>(null)
   const previousStep = useRef(wizard.step)
   useEffect(() => {
@@ -88,13 +139,13 @@ export function CampaignWizard(config: WizardConfig) {
   const template = config.template ?? null
   /** A prepared run's terms and list cannot change here: they are the draft's, fixed at preparation. */
   const locked = template?.draftCampaignId !== null && template?.draftCampaignId !== undefined
-  const [expiryChoice, setExpiryChoice] = useState<ExpiryChoice>(template || reissue ? 'custom' : '7d')
+  const [expiryChoice, setExpiryChoice] = useState<ExpiryChoice>(saved?.expiryChoice ?? (template || reissue ? 'custom' : '7d'))
   const [expiryNow, setExpiryNow] = useState(() => Date.now())
   useEffect(() => {
     const timer = window.setInterval(() => setExpiryNow(Date.now()), 30_000)
     return () => window.clearInterval(timer)
   }, [])
-  const [draft, setDraft] = useState({
+  const [draft, setDraft] = useState<Draft>(saved ? { ...saved.draft, senderPublicKey: '' } : {
     // A reissue (#78) carries the source campaign's terms; only the expiry is new.
     // A template (#82) carries every term, and its own expiry offset.
     name: template?.name ?? (reissue ? `${reissue.name.slice(0, 110)} (renewal)` : ''),
@@ -107,7 +158,7 @@ export function CampaignWizard(config: WizardConfig) {
     expiresAt: template ? localExpiry(new Date(template.expiresAt)) : reissue?.draftExpiry ? localExpiry(new Date(reissue.draftExpiry)) : reissue ? '' : defaultExpiry(),
   })
   /** Reminder points (#78): days before expiry at which emailed, unclaimed recipients hear again. */
-  const [reminderDays, setReminderDays] = useState<number[]>(config.legacyEmailDeliveryAvailable ? template?.reminderDaysBefore ?? reissue?.draftReminders ?? [] : [])
+  const [reminderDays, setReminderDays] = useState<number[]>(config.legacyEmailDeliveryAvailable ? saved?.reminderDays ?? template?.reminderDaysBefore ?? reissue?.draftReminders ?? [] : [])
 
   /*
    * One piece of state keyed by the address it describes, rather than three
@@ -151,27 +202,28 @@ export function CampaignWizard(config: WizardConfig) {
     const parsed = parseLabels(labelsInitial, Math.max(1, config.template?.linkCount ?? 0))
     return parsed.ok ? parsed : null
   }, [labelsInitial, config.template?.linkCount, config.template?.claimPolicy, config.maxLinksPerCampaign])
-  const [labels, setLabels] = useState<string[]>(() => initialRecipients?.labels ?? [])
-  const [attestations, setAttestations] = useState<(Attestation | null)[]>(() => initialRecipients?.attestations ?? [])
+  const [labels, setLabels] = useState<string[]>(() => saved?.labels ?? initialRecipients?.labels ?? [])
+  const [attestations, setAttestations] = useState<(Attestation | null)[]>(() => saved?.attestations ?? initialRecipients?.attestations ?? [])
   /** Per-link amounts (#73) from the pasted CSV; empty means every link pays the default. */
-  const [amounts, setAmounts] = useState<(string | null)[]>(() => initialRecipients?.amounts ?? [])
+  const [amounts, setAmounts] = useState<(string | null)[]>(() => saved?.amounts ?? initialRecipients?.amounts ?? [])
   /** Vesting (D1): a campaign-wide split of every link, or null for single payouts. */
-  const [vesting, setVesting] = useState<VestingStep[] | null>(null)
+  const [vesting, setVesting] = useState<VestingStep[] | null>(saved?.vesting ?? null)
   const listed = labels.some(Boolean)
-  const [mode, setMode] = useState<PeopleMode>(reissue || (template && !listed) ? 'count' : 'names')
+  const [mode, setMode] = useState<PeopleMode>(saved?.mode ?? (reissue || (template && !listed) ? 'count' : 'names'))
   /** What the names box shows. An email or wallet template's own columns belong to step 2, not here. */
-  const [recipientsCsv, setRecipientsCsv] = useState(() => (template?.claimPolicy === 'email' || template?.claimPolicy === 'wallet' ? labels.join('\n') : labelsInitial))
+  const [recipientsCsv, setRecipientsCsv] = useState(() => saved?.recipientsCsv ?? (template?.claimPolicy === 'email' || template?.claimPolicy === 'wallet' ? labels.join('\n') : labelsInitial))
   /** Emails or wallet addresses, one per line, in the order of the people in step 1. */
   const [assignedText, setAssignedText] = useState(() => {
+    if (saved) return saved.assignedText
     if (!initialRecipients) return ''
     if ('emails' in initialRecipients) return initialRecipients.emails.join('\n')
     if ('wallets' in initialRecipients) return initialRecipients.wallets.join('\n')
     return ''
   })
-  const [labelError, setLabelError] = useState<string | null>(null)
+  const [labelError, setLabelError] = useState<string | null>(saved?.labelError ?? null)
   const [filename, setFilename] = useState<string | null>(null)
   /** Who may claim (#79). Open unless the sender says otherwise. */
-  const [claimPolicy, setClaimPolicy] = useState<ClaimPolicy>(template?.claimPolicy ?? reissue?.draftPolicy ?? 'open')
+  const [claimPolicy, setClaimPolicy] = useState<ClaimPolicy>(saved?.claimPolicy ?? template?.claimPolicy ?? reissue?.draftPolicy ?? 'open')
   const assigned = useMemo(
     () => (claimPolicy === 'email' || claimPolicy === 'wallet' ? parseAssigned(claimPolicy, assignedText, draft.linkCount, draft.senderPublicKey) : { values: [], error: null }),
     [claimPolicy, assignedText, draft.linkCount, draft.senderPublicKey],
@@ -186,7 +238,7 @@ export function CampaignWizard(config: WizardConfig) {
    * list re-validates "differs from the campaign asset" here rather than as
    * a 400 at signing.
    */
-  const [receiveAsRaw, setReceiveAsRaw] = useState(template?.receiveAsRaw ?? reissue?.draftReceiveAs ?? '')
+  const [receiveAsRaw, setReceiveAsRaw] = useState(saved?.receiveAsRaw ?? template?.receiveAsRaw ?? reissue?.draftReceiveAs ?? '')
   const receiveAsParsed = useMemo(
     () => parseReceiveAs(receiveAsRaw, { assetCode: draft.assetCode, assetIssuer: draft.assetIssuer }),
     [receiveAsRaw, draft.assetCode, draft.assetIssuer],
@@ -194,8 +246,22 @@ export function CampaignWizard(config: WizardConfig) {
   const receiveAs = useMemo<ReceiveAsEntry[]>(() => (receiveAsParsed.ok ? receiveAsParsed.assets : []), [receiveAsParsed])
   const receiveAsError = receiveAsParsed.ok ? null : receiveAsErrorMessage(receiveAsParsed)
   const onReceiveAs = useCallback((raw: string) => setReceiveAsRaw(raw), [])
-  const [allowExchangeDeposit, setAllowExchangeDeposit] = useState(template?.allowExchangeDeposit ?? reissue?.draftExchangeDeposit ?? false)
-  const [emailReceipts, setEmailReceipts] = useState(false)
+  const [allowExchangeDeposit, setAllowExchangeDeposit] = useState(saved?.allowExchangeDeposit ?? template?.allowExchangeDeposit ?? reissue?.draftExchangeDeposit ?? false)
+  const [emailReceipts, setEmailReceipts] = useState(saved?.emailReceipts ?? false)
+
+  /*
+   * Keep the typed form until a campaign exists. After that a copy would invite
+   * paying the same people twice, so it goes, and stays gone while links exist.
+   */
+  const savedFormKey = config.savedFormKey ?? null
+  useEffect(() => {
+    if (!hydrated || !savedFormKey) return
+    const typed = draft.name || draft.amountPerLink || recipientsCsv.trim() || assignedText.trim()
+    if (wizard.campaignId || !typed) return clearForm(savedFormKey)
+    const { senderPublicKey: _wallet, ...terms } = draft
+    void _wallet
+    saveForm(savedFormKey, { step: wizard.step, draft: terms, mode, recipientsCsv, labelError, labels, attestations, amounts, assignedText, claimPolicy, expiryChoice, vesting, receiveAsRaw, allowExchangeDeposit, emailReceipts, reminderDays } satisfies SavedForm)
+  }, [hydrated, savedFormKey, wizard.campaignId, wizard.step, draft, mode, recipientsCsv, labelError, labels, attestations, amounts, assignedText, claimPolicy, expiryChoice, vesting, receiveAsRaw, allowExchangeDeposit, emailReceipts, reminderDays])
 
   /*
    * Recovery phrase (#77). A REF, like the seeds in useWizard: the phrase must
@@ -205,6 +271,15 @@ export function CampaignWizard(config: WizardConfig) {
   const phrase = useRef<string | null>(null)
   const [phraseConfirmed, setPhraseConfirmed] = useState(false)
   const [derivation, setDerivation] = useState<{ index: number; fingerprint: string } | null>(null)
+  /** No backup key by choice: the saved file is then the only copy of the links. */
+  const [backupSkipped, setBackupSkipped] = useState(false)
+  const onSkipBackup = useCallback((skipped: boolean) => {
+    phrase.current = null
+    setPhraseConfirmed(false)
+    setDerivation(null)
+    setBackupSkipped(skipped)
+    wizard.setError(null)
+  }, [wizard])
   const onPhrase = useCallback((value: string) => {
     if (reissue?.keyFingerprint && phraseFingerprint(value) !== reissue.keyFingerprint) {
       wizard.setError('That is not the backup key this renewal was started with. Use the same passkey, or the 12 words saved for it.')
@@ -216,6 +291,7 @@ export function CampaignWizard(config: WizardConfig) {
     // A fresh 31-bit index per campaign, so two campaigns from one phrase never share a path.
     setDerivation({ index: reissue?.derivationIndex ?? randomCampaignIndex(), fingerprint: phraseFingerprint(value) })
     setPhraseConfirmed(true)
+    setBackupSkipped(false)
   }, [reissue, wizard])
 
   const patch = useCallback((next: Partial<typeof draft>) => {
@@ -399,9 +475,13 @@ export function CampaignWizard(config: WizardConfig) {
       if (invalidExpiry) throw new Error(`${invalidExpiry} Go back to change it.`)
       if (claimPolicy === 'email' && (template || !config.emailVerificationAvailable || emails.length !== draft.linkCount)) throw new Error('Every person needs an email address. Go back to add them.')
       if (claimPolicy === 'wallet' && wallets.length !== draft.linkCount) throw new Error('Every person needs a wallet address. Go back to add them.')
-      if (!phrase.current || !derivation) throw new Error('Set up your backup key first.')
+      const recovered = phrase.current !== null && derivation !== null ? { phrase: phrase.current, index: derivation.index } : null
+      if (!recovered && !backupSkipped) throw new Error('Set up your backup key first, or skip it.')
       // CODE policy: a claim code is derived beside each key — from the phrase too, so a regenerated CSV carries it (#79).
-      const keys = deriveEphemeralKeys(phrase.current, derivation.index, draft.linkCount, labels, attestations, amounts, { withCodes: claimPolicy === 'code', ...(claimPolicy === 'email' ? { recipientEmails: emails } : {}), ...(claimPolicy === 'wallet' ? { recipientPublicKeys: wallets } : {}) })
+      const options = { withCodes: claimPolicy === 'code', ...(claimPolicy === 'email' ? { recipientEmails: emails } : {}), ...(claimPolicy === 'wallet' ? { recipientPublicKeys: wallets } : {}) }
+      const keys = recovered
+        ? deriveEphemeralKeys(recovered.phrase, recovered.index, draft.linkCount, labels, attestations, amounts, options)
+        : generateEphemeralKeys(draft.linkCount, labels, attestations, amounts, options)
       wizard.replaceKeys(keys)
       wizard.setPhase('awaiting-download')
       return keys
@@ -410,7 +490,7 @@ export function CampaignWizard(config: WizardConfig) {
       wizard.setError(error instanceof Error ? error.message : 'The links could not be made.')
       return null
     }
-  }, [draft.linkCount, draft.expiresAt, labels, attestations, amounts, wizard, derivation, claimPolicy, wallets, emails, config.emailVerificationAvailable, template])
+  }, [draft.linkCount, draft.expiresAt, labels, attestations, amounts, wizard, derivation, backupSkipped, claimPolicy, wallets, emails, config.emailVerificationAvailable, template])
 
   /* THE GATE. Only this can open it, and only after the file is written. */
   const onDownload = useCallback((keys: EphemeralKey[], format: 'xlsx' | 'csv' = 'xlsx'): boolean => {
@@ -426,9 +506,9 @@ export function CampaignWizard(config: WizardConfig) {
   }, [wizard, campaignName, draft.amountPerLink, draft.assetCode, config.appUrl, claimPolicy])
 
   /** `keys` and `saved` are passed in because this can run in the same click that made them. */
-  const onSign = useCallback(async (keys: EphemeralKey[], saved: boolean) => {
+  const onSign = useCallback(async (keys: EphemeralKey[], saved: boolean, fileFound = false) => {
     // The backup key stands in for "I found the file": it can remake every link in it.
-    if (signingInProgress.current || !canContinuePastExport(saved, keys, phrase.current !== null)) return
+    if (signingInProgress.current || !canContinuePastExport(saved, keys, phrase.current !== null || fileFound)) return
     wizard.setError(null)
     const invalidExpiry = expiryError(draft.expiresAt)
     if (invalidExpiry) {
@@ -458,6 +538,8 @@ export function CampaignWizard(config: WizardConfig) {
         : await createCampaign({ ...draft, name: campaignName }, keys.length, derivation, claimPolicy, reminderDays, claimPolicy === 'wallet' ? [] : receiveAs, claimPolicy === 'wallet' ? false : allowExchangeDeposit, template?.templateId ?? null, emailReceipts, claimPolicy === 'wallet' ? walletRecipientSnapshot({ labels, wallets, attestations, amounts }) : claimPolicy === 'email' ? emailRecipientSnapshot({ labels, emails, attestations, amounts }) : buildRecipientListCsv(draft.linkCount, labels, attestations, amounts), reissue?.id ?? null)
       )
       wizard.setCampaignId(campaignId)
+      // Not left to the effect above: nothing may be paid while a copy of the form remains.
+      if (config.savedFormKey) clearForm(config.savedFormKey)
       if (registeredCampaign.current !== campaignId) {
         const registered = reissue?.registeredPublicKeys ?? []
         if (registered.length > 0) {
@@ -506,7 +588,7 @@ export function CampaignWizard(config: WizardConfig) {
     } finally {
       signingInProgress.current = false
     }
-  }, [wizard, draft, campaignName, cost, stepUp, derivation, claimPolicy, reminderDays, receiveAs, allowExchangeDeposit, template, emailReceipts, labels, attestations, amounts, reissue, wallets, emails, vesting])
+  }, [wizard, draft, campaignName, cost, stepUp, derivation, claimPolicy, reminderDays, receiveAs, allowExchangeDeposit, template, emailReceipts, labels, attestations, amounts, reissue, wallets, emails, vesting, config.savedFormKey])
 
   /** One click: make the links, save the file, then pay. In that order, always. */
   const onCreate = useCallback(async () => {
@@ -514,8 +596,15 @@ export function CampaignWizard(config: WizardConfig) {
     if (!keys) return
     // A second try after a wallet problem already has its file.
     const saved = wizard.downloaded || onDownload(keys)
-    if (saved) await onSign(keys, saved)
-  }, [wizard.keys, wizard.downloaded, onGenerate, onDownload, onSign])
+    // Without a backup key this stops here until they say the file is there (askForFile).
+    if (saved) await onSign(keys, saved, wizard.exportConfirmed)
+  }, [wizard.keys, wizard.downloaded, wizard.exportConfirmed, onGenerate, onDownload, onSign])
+
+  const askForFile = backupSkipped && wizard.downloaded && !wizard.exportConfirmed
+  const onFileFound = useCallback(() => {
+    wizard.confirmExport(true)
+    void onSign(wizard.keys, wizard.downloaded, true)
+  }, [wizard, onSign])
 
   const onFinish = useCallback(() => {
     router.push(wizard.campaignId ? `/campaigns/${wizard.campaignId}` : '/dashboard')
@@ -618,6 +707,21 @@ export function CampaignWizard(config: WizardConfig) {
           </p>
         </div>
       )}
+      {saved && wizard.step === saved.step && !wizard.campaignId && (
+        <div className="mb-lg flex flex-wrap items-center justify-between gap-sm rounded-lg border border-outline-variant/50 bg-surface-container p-md" data-testid="form-restored">
+          <p role="status" className="text-body-md text-on-surface">
+            {clearing ? 'Clear everything you filled in?' : 'We brought back the form you were filling in.'}
+          </p>
+          {clearing ? (
+            <div className="flex flex-wrap gap-sm">
+              <Button type="button" onClick={onStartOver} data-testid="form-clear">Yes, clear it</Button>
+              <Button type="button" variant="tertiary" onClick={() => setClearing(false)}>Keep it</Button>
+            </div>
+          ) : (
+            <Button type="button" variant="tertiary" disabled={wizard.keys.length > 0} onClick={() => setClearing(true)} data-testid="form-start-over">Start over</Button>
+          )}
+        </div>
+      )}
       <StepProgress current={wizard.step} titles={PROGRESS} />
 
       <fieldset ref={stepPanel} tabIndex={-1} aria-label={STEPS[wizard.step]}
@@ -684,6 +788,10 @@ export function CampaignWizard(config: WizardConfig) {
             onAccount={(senderPublicKey) => patch({ senderPublicKey })}
             onConnect={() => void onConnect()} walletConnecting={walletConnecting} walletNotice={walletNotice}
             backupReady={phraseConfirmed} onPhrase={onPhrase} showPhrase={() => phrase.current}
+            // A renewal that was started before must be finished with the key it was started with.
+            backupSkipped={backupSkipped} onSkipBackup={reissue === null ? onSkipBackup : null}
+            newCampaignInstead={reissue !== null && !reissue.draftCampaignId}
+            savedFile={askForFile ? filename : null} onFileFound={onFileFound} onSaveAgain={() => onDownload(wizard.keys)}
             phase={wizard.phase} progress={wizard.progress} started={wizard.keys.length > 0} error={wizard.error}
             onCreate={() => void onCreate()} back={back}
           />
@@ -691,7 +799,7 @@ export function CampaignWizard(config: WizardConfig) {
         {wizard.step === 3 && (
           <LinksStep
             keys={wizard.keys} appUrl={config.appUrl} amountPerLink={draft.amountPerLink} assetCode={draft.assetCode}
-            complete={wizard.phase === 'complete'} progress={wizard.progress} error={wizard.error} filename={filename}
+            recoverable={!backupSkipped} complete={wizard.phase === 'complete'} progress={wizard.progress} error={wizard.error} filename={filename}
             onDownload={(format) => onDownload(wizard.keys, format)} onFinish={onFinish}
           />
         )}

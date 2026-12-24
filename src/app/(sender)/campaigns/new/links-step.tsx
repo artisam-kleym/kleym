@@ -9,11 +9,13 @@ import type { BatchProgress } from './use-wizard'
 
 const PAGE = 25
 
-export function LinksStep({ keys, appUrl, amountPerLink, assetCode, complete, progress, error, filename, onDownload, onFinish }: {
+export function LinksStep({ keys, appUrl, amountPerLink, assetCode, recoverable, complete, progress, error, filename, onDownload, onFinish }: {
   keys: EphemeralKey[]
   appUrl: string
   amountPerLink: string
   assetCode: string
+  /** False when the backup key was skipped: the file is the only copy. */
+  recoverable: boolean
   /** False when some wallet approvals did not go through: those links have no money in them yet. */
   complete: boolean
   progress: BatchProgress
@@ -100,7 +102,7 @@ export function LinksStep({ keys, appUrl, amountPerLink, assetCode, complete, pr
 
       {downloads}
       <div className="flex flex-wrap items-center justify-between gap-md">
-        <p className="min-w-[240px] flex-1 text-label-md text-on-surface-variant">{filename} is on your device. Lost it? Your backup key can make it again from the campaign page.</p>
+        <p className="min-w-[240px] flex-1 text-label-md text-on-surface-variant">{recoverable ? `${filename} is on your device. Lost it? Your backup key can make it again from the campaign page.` : `Keep ${filename} safe. It is the only copy of your links, and Kleym cannot make them again.`}</p>
         {finish}
       </div>
     </>

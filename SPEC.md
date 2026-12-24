@@ -612,7 +612,7 @@ The "New to Stellar?" panel is shown in `ready` and explains that Kleym sponsors
 
 **Step 2 — Who can claim?** Claim policy, the emails or wallets it needs, and the deadline. Vesting, receive-as, exchange claims and receipts sit under More options.
 
-**Step 3 — Check and pay.** Wallet, balance and backup key are checked first. The backup key is the recovery phrase (#77), derived in the browser from the PRF output of one passkey per organizer, or twelve words where a passkey cannot do that. It is confirmed readable before any link is made.
+**Step 3 — Check and pay.** Wallet, balance and backup key are checked first. The backup key is the recovery phrase (#77), derived in the browser from the PRF output of one passkey per organizer, or twelve words where a passkey cannot do that. It is confirmed readable before any link is made. It can be skipped, except on a renewal: the links are then random, the file is their only copy, and the sender confirms it was saved before any wallet approval is asked for.
 
 One button then runs these in an order that is mandatory and must not be changed:
 
@@ -621,6 +621,8 @@ One button then runs these in an order that is mandatory and must not be changed
 3. Build and sign batches, showing which wallet approval is pending.
 
 **Step 4 — Your links.** Shown as ready only when every batch is confirmed. Offers the Excel file, the full CSV and copy buttons.
+
+The unfinished form of steps 1 to 3 is kept in the organizer's own browser (`localStorage`, one per person, team and network, seven days) and refilled after a refresh or a closed tab. It never holds keys, codes, claim URLs, the backup key or the wallet, is not written while any field contains a secret key, and is removed when the campaign is created or the organizer logs out.
 
 If the user navigates away mid-batch, show a `beforeunload` warning naming the consequence: unsigned links will be lost.
 

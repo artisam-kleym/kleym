@@ -212,6 +212,10 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           <div className="solid-card px-[20px] py-md"><Deadline expiresAt={expiresAt} expired={expired} /></div>
         </div>
 
+        {operator && !canUnlock && live && outstanding > 0 && (
+          <p className="text-label-md text-on-surface-variant" data-testid="file-only">Your links are only in the file you saved when you made this campaign. Kleym cannot make them again.</p>
+        )}
+
         {campaign.links.length > 0 && (
           <section aria-label="People" className="solid-card overflow-hidden">
             <PeopleList campaign={{ ...campaign, expired }} links={campaign.links} />

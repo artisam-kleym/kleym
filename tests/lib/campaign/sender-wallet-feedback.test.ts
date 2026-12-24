@@ -13,7 +13,8 @@ const base: ComponentProps<typeof CheckStep> = {
   affordable: null, balances: [], accountExists: null, checking: false, lookupFailed: false, onRetryBalance: () => {},
   fixedAccount: false, onAccount: () => {}, onConnect: () => {}, walletConnecting: false, walletNotice: null,
   backupReady: true, onPhrase: () => {}, showPhrase: () => null,
-  phase: 'editing', progress: { signed: 0, total: 0, failed: 0 }, started: false, error: null, onCreate: () => {},
+  phase: 'editing', progress: { signed: 0, total: 0, failed: 0 }, started: false, error: null, backupSkipped: false, onSkipBackup: () => undefined, newCampaignInstead: false, savedFile: null, onFileFound: () => undefined, onSaveAgain: () => undefined,
+  onCreate: () => {},
 }
 const render = (props: Partial<typeof base> = {}) => renderToStaticMarkup(createElement(CheckStep, { ...base, ...props }))
 const funded: Partial<typeof base> = {
@@ -30,6 +31,11 @@ describe('check and pay', () => {
     expect(payDisabled(render({ ...funded, backupReady: false }))).toBe(true)
     expect(payDisabled(render({ ...funded, assignedError: 'Line 1 is the wallet that pays for this campaign.' }))).toBe(true)
     expect(payDisabled(render({ ...funded, phase: 'batching' }))).toBe(true)
+  })
+  it('a renewal without a backup key offers a new campaign, but not once it has started', () => {
+    const renewal = { ...funded, backupReady: false, onSkipBackup: null }
+    expect(render({ ...renewal, newCampaignInstead: true })).toContain('href="/campaigns/new"')
+    expect(render(renewal)).not.toContain('href="/campaigns/new"')
   })
   it('says what is missing in the wallet', () => {
     const html = render({ ...funded, balances: [], affordable: { asset: false, reserve: true } })

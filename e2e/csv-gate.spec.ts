@@ -218,6 +218,79 @@ test.describe('the file is saved before anyone is asked to pay', () => {
   })
 })
 
+test.describe('without a backup key', () => {
+  for (const width of [375, 1280]) {
+    test(`it can be skipped, and payment waits until the file is confirmed, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await fakeWallet(page, SENDER)
+      const calls = await stubCampaignApi(page)
+      const bodies: string[] = []
+      page.on('request', (request) => { if (new URL(request.url()).pathname === '/api/campaigns' && request.method() === 'POST') bodies.push(request.postData() ?? '') })
+      await reachCheck(page, { people: ['Ana', 'Ben'], name: 'No key', policy: 'code' })
+      await page.getByTestId('sender-connect-wallet').click()
+      await expect(page.getByText('Enough USDC')).toBeVisible()
+      await shoot(page, `backup-optional-${width}`)
+      await page.getByTestId('backup-skip').click()
+      await expect(page.getByTestId('backup-skipped')).toContainText('Kleym cannot bring your links back')
+      expect(await fitsScreen(page)).toBe(true)
+      await shoot(page, `backup-skipped-${width}`)
+
+      const first = page.waitForEvent('download')
+      await page.getByTestId('create-links').click()
+      const rows = await readWorkbook(await first)
+      await expect(page.getByTestId('file-question')).toContainText('kleym-no-key-links.xlsx')
+      expect(calls, 'nothing is created or paid before the answer').toEqual([])
+      expect(await fitsScreen(page)).toBe(true)
+      await shoot(page, `backup-file-question-${width}`)
+      const again = page.waitForEvent('download')
+      await page.getByTestId('file-again').click()
+      expect(await readWorkbook(await again)).toEqual(rows)
+      expect(calls).toEqual([])
+
+      await page.getByTestId('file-found').click()
+      await expect(page.getByRole('heading', { name: 'Your prize links are ready' })).toBeVisible()
+      await expect(page.getByText('It is the only copy of your links', { exact: false })).toBeVisible()
+      expect(calls).toEqual(['create', 'links', 'export', 'prepare', 'submit', 'status'])
+      // The server must not believe that a key exists.
+      expect(bodies).toHaveLength(1)
+      expect(bodies[0]).not.toMatch(/derivationIndex|keyFingerprint/)
+      expect(rows[0]).toContain('Secret code')
+    })
+  }
+
+  test('the choice can be changed, and a declined payment does not ask about the file twice', async ({ page }) => {
+    await fakeWallet(page, SENDER)
+    const calls = await stubCampaignApi(page)
+    await reachCheck(page)
+    await page.getByTestId('sender-connect-wallet').click()
+    await page.getByTestId('backup-skip').click()
+    await expect(page.getByTestId('create-links')).toBeEnabled()
+    await page.getByRole('button', { name: 'Set up a backup key' }).click()
+    await expect(page.getByTestId('create-links')).toBeDisabled()
+    await page.getByTestId('backup-skip').click()
+    await page.route('**/api/campaigns/*/batches/prepare', (route) => route.fulfill({ status: 409, json: { detail: 'Held for review.' } }))
+    await page.getByTestId('create-links').click()
+    await page.getByTestId('file-found').click()
+    await expect(page.getByTestId('sender-wallet-error')).toHaveText('Held for review.')
+    await page.getByTestId('create-links').click()
+    await expect.poll(() => calls.filter((call) => call === 'export').length).toBe(2)
+    await expect(page.getByTestId('file-question')).toHaveCount(0)
+
+    // Back throws those links away, so the new file is asked about again.
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await next(page)
+    await page.getByTestId('create-links').click()
+    await expect(page.getByTestId('file-question')).toBeVisible()
+  })
+
+  test('the campaign page says the file is the only copy', async ({ page }) => {
+    const id = await storedCampaign(SENDER, 'No key', ['ACTIVE'], { status: 'PARTIAL' })
+    await page.goto(`/campaigns/${id}`)
+    await expect(page.getByTestId('file-only')).toBeVisible()
+    await expect(page.getByTestId('regenerate-open')).toHaveCount(0)
+  })
+})
+
 test.describe('backup key', () => {
   /** WebAuthn needs a host name, so these run on localhost with the same session. */
   async function onLocalhost(page: Page, context: BrowserContext, hasPrf = true) {
@@ -229,20 +302,58 @@ test.describe('backup key', () => {
   }
   test.use({ baseURL: 'http://localhost:3210' })
 
+  /** Counts the prompts; `late` makes the device give the secret only in a second one, as older ones do. */
+  async function watchPrompts(page: Page, late = false) {
+    await page.addInitScript((late) => {
+      const store = CredentialsContainer.prototype
+      const counts = { create: 0, get: 0 }
+      Object.assign(window, { prompts: counts })
+      const create = store.create, get = store.get
+      store.create = async function (options) {
+        counts.create += 1
+        const made = await create.call(this, options) as PublicKeyCredential
+        if (late) made.getClientExtensionResults = () => ({ prf: { enabled: true } })
+        return made
+      }
+      store.get = function (options) { counts.get += 1; return get.call(this, options) }
+    }, late)
+    return () => page.evaluate(() => (window as unknown as { prompts: { create: number; get: number } }).prompts)
+  }
+
+  test('a second passkey prompt never opens by itself', async ({ page, context }) => {
+    await onLocalhost(page, context)
+    const prompts = await watchPrompts(page, true)
+    await reachCheck(page)
+    await typeWallet(page, SENDER)
+    await page.getByTestId('backup-create').click()
+    await expect(page.getByText('This device asks once more to finish.', { exact: false })).toBeVisible()
+    expect(await prompts()).toEqual({ create: 1, get: 0 })
+    await expect(page.getByTestId('backup-skip')).toBeVisible()
+    await shoot(page, 'backup-confirm')
+    await page.getByTestId('backup-confirm').click()
+    await expect(page.getByText('Backup key ready')).toBeVisible()
+    expect(await prompts()).toEqual({ create: 1, get: 1 })
+  })
+
   test('one passkey makes the same key for the next campaign', async ({ page, context }) => {
     await onLocalhost(page, context)
+    const prompts = await watchPrompts(page)
     const traffic = recordTraffic(page)
     await reachCheck(page)
     await typeWallet(page, SENDER)
     await expect(page.getByTestId('create-links')).toBeDisabled()
     await page.getByTestId('backup-create').click()
     await expect(page.getByText('Backup key ready')).toBeVisible()
+    expect(await prompts(), 'one prompt').toEqual({ create: 1, get: 0 })
     await expect(page.getByTestId('create-links')).toBeEnabled()
     await page.getByText('Show a paper copy').click()
     const words = await page.getByTestId('paper-words').locator('li').allInnerTexts()
     expect(words).toHaveLength(12)
 
-    await reachCheck(page)
+    // The unfinished form comes back on this step; the backup key does not.
+    await page.goto('/campaigns/new')
+    await expect(page.getByRole('heading', { name: 'Check and pay' })).toBeVisible()
+    await expect(page.getByText('Backup key ready')).toHaveCount(0)
     await page.getByTestId('backup-unlock').click()
     await page.getByText('Show a paper copy').click()
     expect(await page.getByTestId('paper-words').locator('li').allInnerTexts()).toEqual(words)

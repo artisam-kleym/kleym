@@ -550,6 +550,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         if (!current || stateNow.current !== 'ready' || deposit.current || current === recipient.current) return
         recipient.current = current
         setConnectedRecipient(current)
+        setError(null) // Whatever was refused was about the other account.
         setWalletNotice('Varial Wallet switched accounts. The destination below is now that account; review it before claiming.')
       })
     } catch (caught) {
