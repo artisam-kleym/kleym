@@ -1,0 +1,154 @@
+/**
+ * Vesting schedules (D1). A link pays either one claimable balance (the
+ * original path, `ClaimLink.balanceId`) or up to four tranches, one balance
+ * each, every one claimable by the link's key from its unlock time until its
+ * expiry and by the sender afterwards.
+ *
+ * Amounts stay strings and Decimal throughout (AGENT.md §4.1).
+ */
+import { z } from 'zod'
+import { Decimal } from 'decimal.js'
+import { isStellarAmount } from '@/lib/stellar/amount'
+
+/** Month 1 SOW, D1: at most four balances per link. */
+export const MAX_TRANCHES = 4
+
+const trancheInput = z
+  .object({
+    amount: z.string().refine(isStellarAmount, { message: 'must be a positive amount with at most 7 decimal places' }),
+    unlockAt: z.iso.datetime().optional(),
+    expiresAt: z.iso.datetime(),
+  })
+  .strict()
+
+export type TrancheInput = z.input<typeof trancheInput>
+
+/** A link's schedule as a request carries it; the cross-field rules are in `parseTrancheSchedule`. */
+export const trancheScheduleSchema = z
+  .array(trancheInput)
+  .min(1, 'needs at least one tranche')
+  .max(MAX_TRANCHES, `allows at most ${MAX_TRANCHES} tranches`)
+
+export interface Tranche {
+  index: number
+  amount: string
+  unlockAt: Date | null
+  expiresAt: Date
+}
+
+/**
+ * Parses a link's schedule. The tranches must sum to the link's `total`, and
+ * none may outlive the campaign, whose `expiresAt` is when the reclaim sweep
+ * looks at it.
+ */
+export function parseTrancheSchedule(
+  input: unknown,
+  bounds: { total: string; campaignExpiresAt: Date },
+): { ok: true; tranches: Tranche[] } | { ok: false; error: string } {
+  const parsed = trancheScheduleSchema.safeParse(input)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]!
+    const where = issue.path.length ? `tranche ${Number(issue.path[0]) + 1} ${String(issue.path[1] ?? '')}`.trim() + ' ' : 'schedule '
+    return { ok: false, error: `${where}${issue.message}` }
+  }
+
+  const tranches = parsed.data.map((t, i) => ({
+    index: i + 1,
+    amount: t.amount,
+    unlockAt: t.unlockAt ? new Date(t.unlockAt) : null,
+    expiresAt: new Date(t.expiresAt),
+  }))
+  for (const t of tranches) {
+    if (t.unlockAt && t.unlockAt >= t.expiresAt) return { ok: false, error: `tranche ${t.index} unlocks at or after it expires` }
+    if (t.expiresAt > bounds.campaignExpiresAt) return { ok: false, error: `tranche ${t.index} expires after the campaign` }
+  }
+  const sum = tranches.reduce((acc, t) => acc.plus(t.amount), new Decimal(0))
+  if (!sum.equals(bounds.total)) return { ok: false, error: `tranches sum to ${sum.toFixed()}, not the link amount ${new Decimal(bounds.total).toFixed()}` }
+  return { ok: true, tranches }
+}
+
+/** What reading code needs from a link to know what it pays and when. */
+export interface ScheduledLink<Status extends string = string> {
+  amount: { toString(): string } | string
+  balanceId: string | null
+  status: Status
+  tranches?: {
+    index: number
+    amount: { toString(): string } | string
+    unlockAt: Date | null
+    expiresAt: Date
+    balanceId: string | null
+    status: Status
+  }[]
+}
+
+export interface ScheduledPayout<Status extends string = string> extends Tranche {
+  balanceId: string | null
+  status: Status
+}
+
+/**
+ * Every balance a link pays, in order. A link without tranche rows (every
+ * link funded before D1) reads as one tranche on its own balance, unlocked
+ * from funding until the campaign expires: the same balance ID and amount it
+ * always had.
+ */
+export function payoutSchedule<Status extends string>(link: ScheduledLink<Status>, campaignExpiresAt: Date): ScheduledPayout<Status>[] {
+  if (!link.tranches?.length) {
+    return [{ index: 1, amount: link.amount.toString(), unlockAt: null, expiresAt: campaignExpiresAt, balanceId: link.balanceId, status: link.status }]
+  }
+  return [...link.tranches]
+    .sort((a, b) => a.index - b.index)
+    .map((t) => ({ index: t.index, amount: t.amount.toString(), unlockAt: t.unlockAt, expiresAt: t.expiresAt, balanceId: t.balanceId, status: t.status }))
+}
+
+/** One row of a campaign-wide vesting plan: a percentage of each link, unlocking at a time (or at funding). */
+export interface VestingStep {
+  /** Whole or decimal percentage, as typed. */
+  share: string
+  /** ISO time, or null for "at funding". */
+  unlockAt: string | null
+}
+
+/** The minute halfway from now to a deadline, or '' (which asks for a time) without a valid deadline. */
+export function halfwayTo(deadline: string | null, now = Date.now()): string {
+  const end = Date.parse(deadline ?? '')
+  return Number.isFinite(end) ? new Date(Math.floor((now + end) / 2 / 60_000) * 60_000).toISOString() : ''
+}
+
+/** Two halves: one at funding, one halfway to the campaign expiry, so it is valid whatever expiry was chosen. */
+export function starterPlan(expiresAt: string | null, now = Date.now()): VestingStep[] {
+  return [{ share: '50', unlockAt: null }, { share: '50', unlockAt: halfwayTo(expiresAt, now) }]
+}
+
+/**
+ * Splits one link's amount by a campaign-wide plan. Each tranche is rounded
+ * down to 7 places and the last takes the remainder, so the tranches always
+ * sum to the link amount exactly. Every tranche expires with the campaign.
+ */
+export function splitIntoTranches(total: string, plan: VestingStep[], expiresAt: string): TrancheInput[] {
+  const amount = new Decimal(total)
+  let assigned = new Decimal(0)
+  return plan.map((step, i) => {
+    const part = i === plan.length - 1 ? amount.minus(assigned) : amount.times(step.share).div(100).toDecimalPlaces(7, Decimal.ROUND_DOWN)
+    assigned = assigned.plus(part)
+    return { amount: part.toFixed(), ...(step.unlockAt ? { unlockAt: step.unlockAt } : {}), expiresAt }
+  })
+}
+
+/** Why a plan cannot be used, or null. Amount-level checks happen per link in `parseTrancheSchedule`. */
+export function vestingPlanProblem(plan: VestingStep[], expiresAt: string): string | null {
+  if (plan.length < 2 || plan.length > MAX_TRANCHES) return `Use 2 to ${MAX_TRANCHES} tranches.`
+  let sum = new Decimal(0)
+  for (const [i, step] of plan.entries()) {
+    let share: Decimal
+    try { share = new Decimal(step.share) } catch { return `Tranche ${i + 1} needs a percentage.` }
+    if (!share.isFinite() || share.lte(0)) return `Tranche ${i + 1} needs a percentage above 0.`
+    sum = sum.plus(share)
+    if (step.unlockAt !== null && !Number.isFinite(Date.parse(step.unlockAt))) return `Tranche ${i + 1} needs an unlock date and time.`
+    if (step.unlockAt && Date.parse(step.unlockAt) >= Date.parse(expiresAt)) return `Tranche ${i + 1} must unlock before the campaign expires.`
+    if (i > 0 && (Date.parse(step.unlockAt ?? '') || 0) < (Date.parse(plan[i - 1]!.unlockAt ?? '') || 0)) return `Tranche ${i + 1} unlocks before tranche ${i}; list tranches in unlock order.`
+  }
+  if (!sum.equals(100)) return `The percentages add up to ${sum.toFixed()}%, not 100%.`
+  return null
+}

@@ -1,0 +1,52 @@
+{
+  "checkedAt": "2026-11-05T14:00:59.0296818Z",
+  "commit": "2f4adaeedc99f334f44611a0d914dbbd5c647a9c",
+  "sourceDigest": "60b990b57ea09fbcf57c7eb41aec6398af758cfa475f1cc62cf9c222266f7ca6",
+  "projectId": "57849f8f-8c9f-4565-8b88-6faf9ce085dd",
+  "environmentId": "72ccf46d-3e64-4bcb-bde8-9d4af62157ff",
+  "network": "testnet",
+  "mainnetEnabled": false,
+  "webDeployment": "146d7d40-e34a-40cc-a609-7593d4f16885",
+  "workerDeployment": "769e60ee-e446-434b-9025-21d2b6ebd5a4",
+  "webStatus": "SUCCESS",
+  "workerStatus": "SUCCESS",
+  "workerStartedObserved": true,
+  "authorization": "Owner explicitly approved Testnet deployment while GitHub billing/spending prevents CI startup; no claim of CI pass or Mainnet approval",
+  "publicStatus": {
+    "generatedAt": "2026-11-05T14:00:14.048Z",
+    "overall": "operational",
+    "components": [
+      {
+        "name": "Database",
+        "state": "operational",
+        "note": "answering"
+      },
+      {
+        "name": "Queue and cache",
+        "state": "operational",
+        "note": "answering"
+      },
+      {
+        "name": "Stellar network (Horizon)",
+        "state": "operational",
+        "note": "answering"
+      },
+      {
+        "name": "Background workers",
+        "state": "operational",
+        "note": "draining"
+      },
+      {
+        "name": "Claim sponsorship",
+        "state": "operational",
+        "note": "operational"
+      },
+      {
+        "name": "Ledger reconciliation",
+        "state": "operational",
+        "note": "current"
+      }
+    ]
+  },
+  "browserProof": "31 local public-page/recovery passes; 2 clock/signature browser cases pass; one local backend case returned 429 without Redis and its exact hosted rerun passed; 1 WalletConnect fixture skipped"
+}

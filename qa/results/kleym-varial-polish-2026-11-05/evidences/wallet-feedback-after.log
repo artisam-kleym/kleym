@@ -1,0 +1,9 @@
+
+ RUN  v4.1.12 [repository]
+
+
+ Test Files  10 passed (10)
+      Tests  103 passed (103)
+   Start at  20:56:10
+   Duration  5.29s (transform 708ms, setup 4.42s, import 1.48s, tests 493ms, environment 1ms)
+

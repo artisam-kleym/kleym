@@ -1,0 +1,10 @@
+{
+  "captured_at_utc": "2026-10-08T15:57:32.691254+00:00",
+  "text_files_scanned": 1,
+  "binary_files_require_separate_review": [],
+  "findings": [],
+  "scope": "Changed/untracked nonignored candidate files; bounded literal patterns only, not all credentials/mnemonics or image OCR",
+  "sha256": {
+    ".github/workflows/ci.yml": "287afe637b384851d8dd0fddc105615aa3f49eb2003e9b89b923e32721595fc1"
+  }
+}

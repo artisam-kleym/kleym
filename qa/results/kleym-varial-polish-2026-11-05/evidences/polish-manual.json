@@ -1,0 +1,23 @@
+{
+  "KLM-VAR-025": {
+    "status": "Passed",
+    "actual": "Live hosted 393px: initial scroll 990, next/review/back all 0; current-panel focus correct and 3 recipients retained. Mobile invalid count also blocks Continue without jumping to top. No keys or campaign created.",
+    "evidence": "scroll-focus-observations.json; review-step-top-393.png",
+    "candidate": "e94405a",
+    "executed_at_utc": "2026-11-05T14:26:00Z"
+  },
+  "KLM-VAR-026": {
+    "status": "Passed",
+    "actual": "Live hosted 1440px: initial scroll 508, next/review/back all 0; current-panel focus correct and 3 recipients retained. Mobile invalid count also blocks Continue without jumping to top. No keys or campaign created.",
+    "evidence": "scroll-focus-observations.json; review-step-top-393.png",
+    "candidate": "e94405a",
+    "executed_at_utc": "2026-11-05T14:26:00Z"
+  },
+  "KLM-VAR-019": {
+    "status": "Passed",
+    "actual": "New campaign creator visibly shows Connect Varial Wallet on hosted e94405a. Current source has no standalone Freighter visible label; old SDK identifiers remain. Static homepage HTTP 200 contains Varial Wallet and no Freighter copy. Public claim browser fixtures pass updated labels; actual Android app handoff remains separately unqualified.",
+    "evidence": "public-access-checks.json; browser-polish.log; source-inventory.json",
+    "candidate": "e94405a",
+    "executed_at_utc": "2026-11-05T14:28:00Z"
+  }
+}

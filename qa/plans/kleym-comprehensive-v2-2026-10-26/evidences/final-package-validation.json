@@ -1,0 +1,18 @@
+{
+  "case_count": 373,
+  "scoped_observations": 34,
+  "all_catalog_statuses": "Not Run",
+  "pages": 24,
+  "api_methods": 121,
+  "controls": 296,
+  "unique_ids": true,
+  "workbook_reopened": true,
+  "formula_and_validation_checked": true,
+  "formula_cache_recalculated": false,
+  "secret_pattern_scan": "Passed; synthetic fixtures and screenshots still require human privacy review",
+  "files": {
+    "kleym-comprehensive-test-cases-v2.xlsx": "95585323af7b7ff0b6e6b0775c99b4b2e023d5e14aa79f8ec6ef3d3c34af1572",
+    "kleym-comprehensive-test-plan-v2.pdf": "6ecd72a31cd86f9a5239439706c9e12220fa040a815578045f968b34256ebb34",
+    "kleym-qa-summary-v2.pdf": "f3f55d134dcd0dcbdd0cb34f40b9bc10867e9224a497bb2291e9e3021522e87c"
+  }
+}

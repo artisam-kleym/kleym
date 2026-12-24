@@ -1,0 +1,97 @@
+{
+  "candidate": "e94405a",
+  "width": 393,
+  "results": [
+    {
+      "case": "invalid-amount",
+      "value": "0",
+      "continueEnabled": false
+    },
+    {
+      "case": "invalid-amount",
+      "value": "-1",
+      "continueEnabled": false
+    },
+    {
+      "case": "invalid-amount",
+      "value": "1.00000001",
+      "continueEnabled": false
+    },
+    {
+      "case": "invalid-amount",
+      "value": "922337203685.4775808",
+      "continueEnabled": false
+    },
+    {
+      "case": "valid-amount",
+      "value": "1",
+      "continueEnabled": true
+    },
+    {
+      "case": "invalid-link-count",
+      "value": "0",
+      "continueEnabled": false
+    },
+    {
+      "case": "invalid-link-count",
+      "value": "10001",
+      "continueEnabled": false
+    },
+    {
+      "case": "assigned-wallet-without-csv",
+      "continueEnabled": false
+    },
+    {
+      "case": "email-without-csv",
+      "continueEnabled": false
+    },
+    {
+      "case": "code-policy-valid-inputs",
+      "continueEnabled": true
+    },
+    {
+      "case": "passkey-policy-valid-inputs",
+      "continueEnabled": true
+    },
+    {
+      "case": "past-custom-expiry",
+      "continueEnabled": false,
+      "committedDate": "2026-09-06",
+      "hasPastError": true,
+      "note": "Initial direct fill changed the native displayed value without committing React state; native arrow-key date controls committed a past date and validation blocked Continue."
+    },
+    {
+      "case": "negative-custom-prize",
+      "continueEnabled": false
+    },
+    {
+      "case": "mixed-prizes-review",
+      "generateDisabled": true,
+      "metrics": [
+        {
+          "label": "Links",
+          "value": "3"
+        },
+        {
+          "label": "Signatures",
+          "value": "1"
+        },
+        {
+          "label": "Total to send",
+          "value": "6"
+        },
+        {
+          "label": "Kleym reserve locked",
+          "value": "3 XLM"
+        },
+        {
+          "label": "Kleym fee bid",
+          "value": "0.0005 XLM"
+        }
+      ],
+      "scrollTop": 0
+    }
+  ],
+  "keysGenerated": false,
+  "writes": 0
+}

@@ -1,0 +1,31 @@
+{
+  "checkedAt": "2026-11-05T14:28:21.488Z",
+  "candidate": "e94405a",
+  "results": [
+    {
+      "path": "/api/campaigns",
+      "status": 401,
+      "expected": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/templates",
+      "status": 401,
+      "expected": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/settings/api-keys",
+      "status": 401,
+      "expected": 401,
+      "passed": true
+    },
+    {
+      "path": "/api/admin/audit/export",
+      "status": 401,
+      "expected": 401,
+      "passed": true
+    }
+  ],
+  "scope": "Known GET handlers reject anonymous reads before validation/data access. This does not prove cross-organization authorization or all APIs."
+}

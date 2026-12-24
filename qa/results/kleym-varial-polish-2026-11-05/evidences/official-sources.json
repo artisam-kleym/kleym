@@ -1,0 +1,26 @@
+{
+  "announcement": "https://stellar.org/blog/foundation-news/freighter-is-now-varial",
+  "vendor": "https://varialwallet.com",
+  "desktopMarketplace": "https://chromewebstore.google.com/detail/varial-wallet/bcacfldlkkdogcmkkibnjlakofdplcbk",
+  "androidMarketplace": "https://play.google.com/store/apps/details?id=org.stellar.freighterwallet",
+  "desktopSource": "https://github.com/stellar/freighter",
+  "mobileTag": "https://github.com/stellar/freighter-mobile/tree/v1.28.29",
+  "desktopApiPackage": "@stellar/varial-sdk 7.0.0",
+  "kleymRetainsApi": "@stellar/freighter-api 6.0.0",
+  "desktopSourceBlobs": {
+    "SDK package": "2466f217ef7a582c8c4af5f7edcc83cdb7f809fc",
+    "isConnected": "99e388a546733ee9f86fd8f85fcc231358f4f246",
+    "requestAccess": "2dc85e22bb9dd53a0af200cd731b2f746dce00f6",
+    "signTransaction": "90fd980cc47333d6d52794edaecdd6beeb59cd8c",
+    "shared external API": "c41c9ad037895fe67b6e83cfd9a63bc034524f93",
+    "message constants": "07edb2c45c4da265229d7f92de1c518a2edc91d1"
+  },
+  "androidSourceBlobs": {
+    "main manifest": "32292b59b1e32dbcd8c0673f573ffaafd7462123",
+    "WalletConnect handler": "280d768a948d4ee15c9fb7f8ab303a077bc6fb5c"
+  },
+  "dependencyAdvisories": [
+    "https://github.com/advisories/GHSA-mrwp-f3q8-3g9p",
+    "https://github.com/advisories/GHSA-g3hv-75wg-m249"
+  ]
+}

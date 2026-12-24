@@ -1,0 +1,25 @@
+{
+  "candidate": "e94405a9c76a4fc237e012d74ad45989c143ebe2",
+  "cases": 400,
+  "statuses": {
+    "Not Run": 378,
+    "Passed": 18,
+    "For Re-test": 2,
+    "Blocked": 2
+  },
+  "workbook_reopened": true,
+  "formula_cache_recalculated": false,
+  "files": {
+    "kleym-varial-regression-v4.xlsx": {
+      "sha256": "b5e2d8d744abc6ed8948af3ddab0fd6eee052cc434c59409342a9f13721dc3de"
+    },
+    "kleym-varial-results-summary-v4.pdf": {
+      "sha256": "749358a9752c36fbc271bdefef97a756a8027f768fef82359f015e1937f5d325",
+      "pages": 2
+    },
+    "kleym-comprehensive-test-plan-v4.pdf": {
+      "sha256": "2cb336eaa7d8f0c3da0abc594c9db81d4e137a79fb04d4dac4b7877c606c4525",
+      "pages": 86
+    }
+  }
+}

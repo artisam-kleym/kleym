@@ -1,0 +1,22 @@
+{
+  "checkedDate": "2026-11-05",
+  "localObservedNode": "24.22.1",
+  "sourcePin": "24.22.1",
+  "deployedRuntimeVersion": "Unavailable: Railway SSH has no registered key. No key or access was added.",
+  "currentMaintenanceRelease": "24.22.2, published 2026-10-28; no claim that its maintenance changes fix the forthcoming security release.",
+  "announcedSecurityRelease": "2026-11-11",
+  "announcementDate": "2026-11-03",
+  "highestAnnouncedSeverity": "High",
+  "affectedLines": [
+    "22.x",
+    "24.x",
+    "26.x"
+  ],
+  "futureFixedVersion": "Not published/qualified in this run",
+  "releaseGate": "Recheck the official November security release and qualify a patched runtime before Mainnet. npm audit zero does not certify the runtime or browser.",
+  "sources": [
+    "https://nodejs.org/en/blog",
+    "https://nodejs.org/en/blog/release/v24.22.2",
+    "https://nodejs.org/zh-cn/blog/vulnerability/november-2026-security-releases"
+  ]
+}

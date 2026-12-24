@@ -1,0 +1,30 @@
+{
+  "KLM-VAR-013": {
+    "status": "Passed",
+    "actual": "Owner-led Android emulator campaign run, with independently verified funding 6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253 in ledger 5572140. Three official Testnet 1-USDC balances; sender 16 to 13 USDC, remains 0 XLM; sponsor charged 500 stroops. Device context is owner-reported, not inferred solely from the ledger.",
+    "evidence": "fund-receipt-6b50abf8.json; actor-before-wallet-run.json; actor-after-funding.json",
+    "candidate": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+    "executed_at_utc": "2026-11-05T13:12:20Z"
+  },
+  "KLM-VAR-014": {
+    "status": "Passed",
+    "actual": "Owner-led Android emulator campaign run, with independently verified funding 6b50abf868ce28a413d58f29dae3379ae96caa9c7abd2fddb1e1450bc0be1253 in ledger 5572140. Three official Testnet 1-USDC balances; sender 16 to 13 USDC, remains 0 XLM; sponsor charged 500 stroops. Device context is owner-reported, not inferred solely from the ledger.",
+    "evidence": "fund-receipt-6b50abf8.json; actor-before-wallet-run.json; actor-after-funding.json",
+    "candidate": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+    "executed_at_utc": "2026-11-05T13:12:20Z"
+  },
+  "KLM-VAR-009": {
+    "status": "Passed",
+    "actual": "Agent-operated real Brave/Varial desktop claim after the deployed timing fix. Exactly 1 official Testnet USDC paid to Kleym Recipient; successful ledger 5572767, sponsor source signature and ephemeral signature verified; consumed balance and temporary account removed. Original campaign cmw3ket4c00020dn1t1ztg8cu, not the newer cmw3lp4lm00070dn1rsjrj8eu campaign. Recipient native balance remains zero.",
+    "evidence": "claim-receipt-515ffefb.json; desktop-claim-success.png",
+    "candidate": "2f4adaeedc99f334f44611a0d914dbbd5c647a9c",
+    "executed_at_utc": "2026-11-05T14:06:51.851Z"
+  },
+  "KLM-VAR-015": {
+    "status": "Failed",
+    "actual": "Owner reports claim-proof conflict on hosted baseline. Reproduced with a disposable unfunded key: device/server clock skew about 44 seconds; client-based proof 409, server-based proof expected 404 for unrelated key. Local fix awaits hosted retest. All three original 1-USDC balances still present.",
+    "evidence": "after-failed-claims.json; claim-clock-skew.json; docs/reviews/2026-11-05/claim-clock-skew.md",
+    "candidate": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+    "executed_at_utc": "2026-11-05T13:38:59Z"
+  }
+}

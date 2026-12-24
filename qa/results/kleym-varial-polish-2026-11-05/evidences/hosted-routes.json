@@ -1,0 +1,254 @@
+{
+  "commit": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "observations": [
+    {
+      "route": "/dashboard",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1425,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/campaigns",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1425,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/templates",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1440,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/approvals",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1440,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/history",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1425,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/settings",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1425,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 45,
+          "width": 760
+        },
+        {
+          "height": 45,
+          "width": 760
+        },
+        {
+          "height": 45,
+          "width": 372
+        }
+      ],
+      "viewport": 1440
+    },
+    {
+      "route": "/admin",
+      "width": 1440,
+      "appError": false,
+      "bodyWidth": 1425,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 1440
+    },
+    {
+      "route": "/dashboard",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 378,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/campaigns",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 378,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/templates",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 393,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/approvals",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 393,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/history",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 378,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/settings",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 378,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 49,
+          "width": 321
+        },
+        {
+          "height": 49,
+          "width": 321
+        },
+        {
+          "height": 49,
+          "width": 321
+        }
+      ],
+      "viewport": 393
+    },
+    {
+      "route": "/admin",
+      "width": 393,
+      "appError": false,
+      "bodyWidth": 378,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 393
+    },
+    {
+      "route": "/dashboard",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 305,
+      "heading": "Dashboard",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    },
+    {
+      "route": "/campaigns",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 305,
+      "heading": "Campaigns",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    },
+    {
+      "route": "/templates",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 320,
+      "heading": "Templates",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    },
+    {
+      "route": "/approvals",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 320,
+      "heading": "Approvals",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    },
+    {
+      "route": "/history",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 305,
+      "heading": "History",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    },
+    {
+      "route": "/settings",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 305,
+      "heading": "Settings",
+      "overflow": false,
+      "passwordFields": [
+        {
+          "height": 49,
+          "width": 247
+        },
+        {
+          "height": 49,
+          "width": 247
+        },
+        {
+          "height": 49,
+          "width": 247
+        }
+      ],
+      "viewport": 320
+    },
+    {
+      "route": "/admin",
+      "width": 320,
+      "appError": false,
+      "bodyWidth": 305,
+      "heading": "Admin",
+      "overflow": false,
+      "passwordFields": [],
+      "viewport": 320
+    }
+  ]
+}

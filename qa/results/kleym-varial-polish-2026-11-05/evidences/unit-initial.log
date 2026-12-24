@@ -1,0 +1,113 @@
+
+> kleym@ test [repository]
+> vitest run "--maxWorkers=2"
+
+
+ RUN  v4.1.12 [repository]
+
+{"level":30,"time":1793881821376,"pid":17732,"hostname":"[local-host]","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793881821377,"pid":17732,"hostname":"[local-host]","created":1,"checked":0,"priced":0,"msg":"valuation pass: rows created and priced"}
+{"level":30,"time":1793881821378,"pid":17732,"hostname":"[local-host]","created":0,"checked":2,"priced":1,"msg":"valuation pass: rows created and priced"}
+{"level":50,"time":1793881840485,"pid":30640,"hostname":"[local-host]","deliveryId":"d1","reason":"redis gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793881840487,"pid":30640,"hostname":"[local-host]","deliveryId":"d1","reason":"db gone","msg":"could not queue a reminder; continuing"}
+{"level":50,"time":1793881840488,"pid":30640,"hostname":"[local-host]","deliveryId":"d1","reason":"connection dropped after the write","msg":"could not queue a reminder; continuing"}
+{"level":30,"time":1793881840490,"pid":30640,"hostname":"[local-host]","actorId":"admin","redacted":1,"msg":"erasure request honoured"}
+{"level":30,"time":1793881846218,"pid":27796,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793881846220,"pid":27796,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+{"level":30,"time":1793881846221,"pid":27796,"hostname":"[local-host]","userId":"user","campaignId":"campaign","msg":"campaign updated"}
+(node:26352) ExperimentalWarning: The supports Web Crypto API method is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:26352) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
+{"level":50,"time":1793881856020,"pid":28704,"hostname":"[local-host]","templateId":"template","reason":"notification unavailable","msg":"failed run could not be recorded"}
+ ❯ tests/lib/api/template-run-failures.test.ts (4 tests | 3 failed) 29ms
+     × returns the prepared campaign when its post-commit audit fails 15ms
+     × reads policy before creating a campaign 3ms
+     × counts a prepared run once when its notification fails, without a FAILED row 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/lib/api/template-run-failures.test.ts > template run failure boundaries > returns the prepared campaign when its post-commit audit fails
+AssertionError: expected { kind: 'invalid', …(2) } to match object { kind: 'ok', …(1) }
+(2 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "kind": "ok",
+-   "value": {
+-     "campaignId": "campaign",
+-   },
++   "kind": "invalid",
+  }
+
+ ❯ tests/lib/api/template-run-failures.test.ts:51:20
+     49|     mocks.audit.mockRejectedValue(new Error('audit unavailable'))
+     50|     const result = await prepareRun(template, 'SCHEDULED', now, 100, {…
+     51|     expect(result).toMatchObject({ kind: 'ok', value: { campaignId: 'c…
+       |                    ^
+     52|     expect(mocks.deleteCampaign).not.toHaveBeenCalled()
+     53|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/lib/api/template-run-failures.test.ts > template run failure boundaries > reads policy before creating a campaign
+AssertionError: promise resolved "{ kind: 'invalid', …(2) }" instead of rejecting
+
+- Expected
++ Received
+
+- Error {
+-   "message": "rejected promise",
++ {
++   "detail": "expiresAt: must be in the future",
++   "errors": [
++     {
++       "message": "must be in the future",
++       "path": "expiresAt",
++     },
++   ],
++   "kind": "invalid",
+  }
+
+ ❯ tests/lib/api/template-run-failures.test.ts:57:99
+     55|   it('reads policy before creating a campaign', async () => {
+     56|     mocks.org.mockRejectedValue(new Error('policy unavailable'))
+     57|     await expect(prepareRun(template, 'SCHEDULED', now, 100, { userId:…
+       |                                                                                                   ^
+     58|     expect(mocks.createCampaign).not.toHaveBeenCalled()
+     59|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/lib/api/template-run-failures.test.ts > template run failure boundaries > counts a prepared run once when its notification fails, without a FAILED row
+AssertionError: expected { checked: 1, prepared: +0, failed: 2 } to deeply equal { checked: 1, prepared: 1, failed: +0 }
+
+- Expected
++ Received
+
+  {
+    "checked": 1,
+-   "failed": 0,
+-   "prepared": 1,
++   "failed": 2,
++   "prepared": 0,
+  }
+
+ ❯ tests/lib/api/template-run-failures.test.ts:63:45
+     61|   it('counts a prepared run once when its notification fails, without …
+     62|     mocks.webhook.mockRejectedValue(new Error('notification unavailabl…
+     63|     expect(await runDueTemplates(now, 100)).toEqual({ checked: 1, prep…
+       |                                             ^
+     64|     expect(mocks.createRun.mock.calls.every(([args]) => args.data.stat…
+     65|   })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed | 89 passed (90)
+      Tests  3 failed | 940 passed (943)
+   Start at  20:30:04
+   Duration  73.36s (transform 4.51s, setup 45.06s, import 41.21s, tests 14.66s, environment 10ms)
+
+ ELIFECYCLE  Test failed. See above for more details.

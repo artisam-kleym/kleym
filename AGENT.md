@@ -12,7 +12,7 @@ Ephemeral seeds are generated in the sender's browser, placed in URL fragments, 
 
 Before writing any line that touches a keypair, ask: *could this value reach the server, a log, a database, or a third party?* If yes, the design is wrong — stop and reconsider rather than adding a mitigation.
 
-The one deliberate exception is email delivery (SPEC §6.5), where a full link URL transits the server in memory to reach the mail provider. It is never persisted or logged, and the job payload is deleted on completion. Do not extend this exception anywhere else.
+Current deployments use local-link distribution only (#108). Bearer-link email ingress stays disabled. Email verification may bind each public link key to an email during registration and send OTP-only messages through Zender; it must never send a claim URL. This policy is available only when Zender is configured. Historical email code persists full URLs in Redis job payloads and may have copied them into backups/provider systems; it did not provide the browser-only guarantee. A development-only Testnet flag qualifies that historical path, and cannot enable it in production or on the public network. Existing legacy jobs are held for explicit operator review, not silently deleted. Receipt/reminder messages contain no claim URL. See `docs/data-handling.md` and `docs/zender-email-verification.md`; do not extend the historical exception.
 
 **Self-check before every commit:**
 ```bash
@@ -58,7 +58,7 @@ Only when all four pass do you proceed to step 2 of SPEC §11. If they do not pa
 | Wallets | `@creit.tech/stellar-wallets-kit` |
 | Passwords | `argon2` (argon2id) |
 | Money | `decimal.js` |
-| Email | `resend` |
+| Email | Zender API v1 for OTP verification; Resend compatibility |
 | Testing | Vitest (unit), Playwright (e2e) |
 | Hosting | Railway |
 
@@ -123,11 +123,13 @@ Structured JSON via `pino`. Redact by allowlist, not denylist — log named fiel
 
 - argon2id with sensible memory and time costs. Never bcrypt, never SHA-anything.
 - Sessions are opaque random tokens stored hashed (SHA-256) in Postgres. Not JWTs — JWTs cannot be revoked, and this application needs revocation.
-- Cookie: `__Host-kleym_session`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`.
+- Cookie: `__Host-kleym_session`, `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`. With explicitly configured Lantern origins, Chromium embedded sender sessions use `SameSite=None; Partitioned` plus exact-origin mutation checks. See `docs/lantern-integration.md`.
 - Rotate the session ID on login and on password change.
 - Rate limit login to 5 attempts per 15 minutes per IP, with per-account lockout after 10.
 - Identical error text and comparable response time for unknown username and wrong password.
 - Password change invalidates all other sessions.
+- Federated sign-in (#46): OIDC per organisation; identities link on the IdP's stable subject only, never on an email; "SSO only" is enforced at `/api/auth/login`; SCIM deactivation ends the membership and revokes every live session in one request. The session issued after the IdP handshake is Kleym's own — no IdP token is stored or logged. `docs/sso.md`.
+- Second factor (#47): TOTP (RFC 6238) and passkeys (WebAuthn), recovery codes single-use and argon2id-hashed. A session whose user has a factor unlocks nothing until the factor is presented; an organisation policy (`OFF` / `APPROVERS` / `ALL`) holds a member without one at enrolment, enforced on every request. Step-up: batch signing, reclaim and API key issuance require a factor verified in the last five minutes, whatever the session's age. The TOTP key is encrypted at rest under `CREDENTIAL_ENCRYPTION_KEY` (in `SECRET_ENV_KEYS`); TOTP guesses are counted before the comparison, five then a fifteen-minute lockout — the recipient OTP's semantics. `docs/mfa.md`.
 
 ### 5.2 The claim page is a hardened surface
 
@@ -143,7 +145,7 @@ Verify by loading the page with devtools open and confirming the network tab sho
 
 ### 5.3 Headers
 
-Set globally in `middleware.ts`: `Content-Security-Policy` (nonce-based), `Strict-Transport-Security` with preload, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (overridden to `no-referrer` on `/claim`), and a restrictive `Permissions-Policy`.
+Set globally in `middleware.ts`: `Content-Security-Policy` (nonce-based), `Strict-Transport-Security` with preload, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` (overridden to `no-referrer` on `/claim`), and a restrictive `Permissions-Policy`. Explicit Lantern integration permits only designated sender/public routes to be framed by exact configured wallet origins; those pages omit X-Frame-Options. Administration stays unframeable. See `docs/lantern-integration.md`.
 
 ### 5.4 Input handling
 
@@ -165,11 +167,19 @@ Any environment variable containing a secret must not be prefixed `NEXT_PUBLIC_`
 |---|---|
 | `/api/auth/login` | 5 / 15 min / IP |
 | `/api/claims/resolve` | 20 / min / IP |
-| `/api/claims/prepare` | 10 / min / IP |
+| `/api/claims/prepare/materialise` | 20 / min / IP |
+| `/api/claims/prepare/claim` | 10 / min / IP |
+| `/api/claims/submit` | 10 / min / IP |
 | `/api/claims/otp/verify` | 5 attempts per OTP, then invalidate |
-| `/api/v1/*` | 100 / min / key |
+| `/api/auth/sso/start` | 30 / 15 min / IP |
+| `/api/scim/v2/*` | 120 / min / token |
+| `/api/auth/mfa/verify`, `/api/auth/mfa/passkey/authenticate` | 20 / 15 min / IP, plus the factor's own 5-then-lock counter |
+| `/api/v1/*` (reads) | 100 / min / key |
+| `POST /api/v1/*` (writes, #51) | 30 / min / key, counted separately — a runaway integration cannot spend a key's read budget creating campaigns |
 
 `/api/claims/resolve` returns an identical response shape for unknown, expired, and claimed links. Differential responses let an attacker enumerate valid links.
+
+`prepare` is two endpoints because steps 2 and 5 of `SPEC.md` §3.3.3 are different operations (see §3.3.3 for the full reasoning). `materialise` gets the looser limit: §3.3 requires a ledger boundary before TX2, so clients legitimately re-poll it.
 
 ---
 
@@ -205,6 +215,12 @@ Specifically: **stop and ask** if the §2 testnet spike fails, if a dependency c
 ### 6.5 Never ship a known defect silently
 
 If something is fragile, unverified, or working around a limitation, say so in the delivery summary. Distinguish "verified by execution" from "believed correct but unchecked."
+
+### 6.6 Kleym release destination
+
+On 25 October 2026 the owner changed the approved release destination to `develop`. Use `develop` for new Kleym releases and the senior Railway GitHub source; `develop-ade` is the historical development branch. For authorized releases, merge only after current checks pass, then update and verify the senior-owned Railway project `57849f8f-8c9f-4565-8b88-6faf9ce085dd`, Testnet environment `72ccf46d-3e64-4bcb-bde8-9d4af62157ff`. The app is `https://kleym-testnet.up.railway.app`. Use explicit project/environment/service selectors and the source-only release exporter; check the target identity before any mutation. Do not deploy to the retired personal project or upload ignored runtime files. Keep database volumes, credentials, Mainnet disablement and pending Lantern qualification intact. Record the Git commit, deployed source identity, web readiness and worker proof. See `docs/railway.md` for service IDs and source-connection status.
+
+The marketing website is a separate static service built from `landing/Dockerfile` and the shared marketing view. Give it only public landing settings, never app/sponsor/database/session credentials. Activate the app's `MARKETING_SITE_URL` only after that website is verified; an empty marker preserves the compatibility homepage. The senior developer owns DNS/domain attachment. Keep old exported claim addresses available during domain migration and review passkey/SSO origin changes. See `docs/website-app-architecture.md` for rollout and rollback.
 
 ---
 

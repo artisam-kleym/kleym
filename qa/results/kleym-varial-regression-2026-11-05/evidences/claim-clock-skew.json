@@ -1,0 +1,14 @@
+{
+  "observedAtUtc": "2026-11-05T13:37:39.451Z",
+  "hostedBaseline": "c3391efceb24f8eff5bd174b85daf141b1945d46",
+  "originConfigurationMatches": true,
+  "network": "testnet",
+  "httpServerDate": "Thu, 05 Nov 2026 13:36:55 GMT",
+  "deviceAheadApproxSeconds": 44,
+  "probe": "Disposable unrelated key held in memory; no private campaign material, no transaction submission or asset movement",
+  "results": [
+    {"expiryClock": "client", "lifetimeSeconds": 90, "status": 409, "detail": "This claim request expired or could not be verified. Reopen your saved claim link and try again."},
+    {"expiryClock": "http-server-date", "lifetimeSeconds": 90, "status": 404, "detail": "This link is not available."}
+  ],
+  "limitation": "Probe proves proof-boundary mechanism, not successful real-wallet claim. Hosted fix and owner-led retest pending."
+}
