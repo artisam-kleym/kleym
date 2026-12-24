@@ -110,6 +110,17 @@ export interface VestingStep {
   unlockAt: string | null
 }
 
+/** The minute halfway from now to a deadline, or '' (which asks for a time) without a valid deadline. */
+export function halfwayTo(deadline: string | null, now = Date.now()): string {
+  const end = Date.parse(deadline ?? '')
+  return Number.isFinite(end) ? new Date(Math.floor((now + end) / 2 / 60_000) * 60_000).toISOString() : ''
+}
+
+/** Two halves: one at funding, one halfway to the campaign expiry, so it is valid whatever expiry was chosen. */
+export function starterPlan(expiresAt: string | null, now = Date.now()): VestingStep[] {
+  return [{ share: '50', unlockAt: null }, { share: '50', unlockAt: halfwayTo(expiresAt, now) }]
+}
+
 /**
  * Splits one link's amount by a campaign-wide plan. Each tranche is rounded
  * down to 7 places and the last takes the remainder, so the tranches always
