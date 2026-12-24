@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import Decimal from 'decimal.js'
 import { computeCost } from '@/lib/campaign/cost'
-import { MAX_TRANCHES, parseTrancheSchedule, payoutSchedule, splitIntoTranches, vestingPlanProblem } from '@/lib/campaign/tranches'
+import { EXPIRY_PRESETS, presetExpiry } from '@/lib/campaign/expiry'
+import { MAX_TRANCHES, halfwayTo, parseTrancheSchedule, payoutSchedule, splitIntoTranches, starterPlan, vestingPlanProblem } from '@/lib/campaign/tranches'
 
 const campaignExpiresAt = new Date('2027-03-01T00:00:00.000Z')
 const tranche = (amount: string, unlockAt: string | undefined, expiresAt = '2027-02-28T00:00:00.000Z') => ({ amount, ...(unlockAt ? { unlockAt } : {}), expiresAt })
@@ -113,6 +114,23 @@ describe('vestingPlanProblem', () => {
     expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: '' }], expiresAt)).toBe('Tranche 2 needs an unlock date and time.')
     expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: expiresAt }], expiresAt)).toBe('Tranche 2 must unlock before the campaign expires.')
     expect(vestingPlanProblem([{ share: '50', unlockAt: '2027-02-01T00:00:00.000Z' }, { share: '50', unlockAt: '2027-01-01T00:00:00.000Z' }], expiresAt)).toMatch(/unlock order/)
+  })
+})
+
+describe('starterPlan', () => {
+  const now = Date.parse('2026-12-24T01:44:30.000Z')
+  it.each(EXPIRY_PRESETS)('is valid as offered with the $label expiry, and after "Set a time"', ({ id }) => {
+    // The expiry is fixed when it is chosen; vesting is turned on a little later.
+    const expiresAt = new Date(presetExpiry(id, now - 180_000)).toISOString()
+    const plan = starterPlan(expiresAt, now)
+    expect(vestingPlanProblem(plan, expiresAt)).toBeNull()
+    expect(Date.parse(plan[1]!.unlockAt!)).toBeGreaterThan(now)
+    const timed = [{ ...plan[0]!, unlockAt: halfwayTo(plan[1]!.unlockAt, now) }, plan[1]!]
+    expect(vestingPlanProblem(timed, expiresAt)).toBeNull()
+    expect(Date.parse(timed[0]!.unlockAt!)).toBeGreaterThan(now)
+  })
+  it('asks for a time when there is no valid expiry', () => {
+    expect(starterPlan(null, now)[1]!.unlockAt).toBe('')
   })
 })
 
