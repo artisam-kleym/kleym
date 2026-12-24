@@ -26,5 +26,21 @@
 - Desktop: the Varial extension connected and supplied the destination for all three claims above, and signed the specific-wallet claim.
 - Android (Varial v1.32.30, real phone): tapping Connect opened Varial and the connection worked. No claim was made there; Android claim runs are Week 3.
 
+## Email verification: what carries forward (#151)
+Email-verified links were not claimed again in these runs. The October 2026 evidence carries forward, with the limits below. All four transactions were re-read from Horizon on 2026-12-24: each succeeded, and each claim spent the balance its own funding created and paid 1 USDC (official Testnet USDC).
+
+| Run | Wallet then | Funding | Claim |
+|---|---|---|---|
+| Desktop, 2026-10-26 (Manila) | Freighter extension (now Varial) | [93b49ac1…](https://stellar.expert/explorer/testnet/tx/93b49ac1a7f4142dbece45ef81b44a201dec4c4c2ec767c88ae62225aa80d776) | [b7315cba…](https://stellar.expert/explorer/testnet/tx/b7315cbab094c6a81c70e69ecfc959ef008acb31ff7d4bb5067c6230ebd06743) |
+| Android, 2026-10-26 (Manila) | Freighter v1.26.29 (now Varial) | [7f1c1539…](https://stellar.expert/explorer/testnet/tx/7f1c153944237acda3ee7e78f1cf0e192b3eef530b194107974824671ecca692) | [c1a9ecc0…](https://stellar.expert/explorer/testnet/tx/c1a9ecc0e747bc1a7dd3a8149adafec03b8445b209519ba44e8519b1dfcd1b4b) |
+
+- **Why it still applies:** since the build used for the Android run (`623e2bc`), the email-code routes and the email sender have changed only in their shared-network rate limits (`a5a80bd`). `pnpm verify:email` and `pnpm verify:claim-policies` pass on `develop` bbd364d.
+- **What it does not show:** an email-verified claim with a Varial-branded release, or with the wallet-follow code added in #156 and #172. The desktop runs above cover that code for the other policies. The ledger cannot show that a code was entered; that part is the lead developer's report.
+- Full record: [October readiness report](../../../docs/reviews/2026-10-26/freighter-readiness/README.md).
+
+## Hosted campaign wizard
+- **Desktop:** the three fundings above were created and paid through the wizard on the hosted app.
+- **Phone width:** checked locally, not signed in on the hosted app. On 2026-12-24 step 1 was filled at 393 px and 1280 px on a production build of bbd364d, the commit then deployed, with no sideways scrolling or script errors. The browser suite also opens the wizard at 393 px.
+
 ## Not run
 - The optional vesting campaign through the hosted wizard. Vesting funding is covered by `../kleym-vesting-recheck-2026-12-23/`.
