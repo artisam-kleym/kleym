@@ -767,7 +767,7 @@ function WizardForm({ config, hydrated, saved, onStartOver }: { config: WizardCo
               vesting={
                 // Renewals keep their returned terms and templates do not carry a schedule, so neither offers vesting.
                 reissue === null && template === null
-                  ? <VestingSchedule plan={vesting} problem={vestingProblem} onChange={setVesting} />
+                  ? <VestingSchedule plan={vesting} expiresAt={expiresAtIso} problem={vestingProblem} onChange={setVesting} />
                   : null
               }
               receiveAsRaw={receiveAsRaw} receiveAsError={receiveAsError} onReceiveAs={onReceiveAs}

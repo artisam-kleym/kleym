@@ -2,22 +2,18 @@
 
 import { useId } from 'react'
 import { Button, Input } from '@/components/ui'
-import { MAX_TRANCHES, type VestingStep } from '@/lib/campaign/tranches'
+import { MAX_TRANCHES, halfwayTo, starterPlan, type VestingStep } from '@/lib/campaign/tranches'
 import { localExpiry } from '@/lib/campaign/expiry'
-
-/** Two halves: half at funding, half a week later. A starting point, edited in place. */
-const STARTER = (): VestingStep[] => [
-  { share: '50', unlockAt: null },
-  { share: '50', unlockAt: new Date(Date.now() + 7 * 86_400_000).toISOString() },
-]
 
 /**
  * Vesting (D1): pay every link in up to four tranches, each a share of that
  * link's prize unlocking at its own time. All tranches expire with the
  * campaign. Off by default; the campaign is then exactly what it was.
  */
-export function VestingSchedule({ plan, problem, disabled = false, onChange }: {
+export function VestingSchedule({ plan, expiresAt, problem, disabled = false, onChange }: {
   plan: VestingStep[] | null
+  /** The campaign expiry; suggested unlock times fall before it. */
+  expiresAt: string | null
   problem: string | null
   disabled?: boolean
   onChange: (plan: VestingStep[] | null) => void
@@ -30,7 +26,7 @@ export function VestingSchedule({ plan, problem, disabled = false, onChange }: {
       <legend className="px-xs font-mono text-label-md text-on-surface">Vesting (optional)</legend>
       <label className="flex items-start gap-sm">
         <input type="checkbox" className="mt-1 h-5 w-5" checked={plan !== null} disabled={disabled}
-          onChange={(event) => onChange(event.target.checked ? STARTER() : null)} data-testid="vesting-toggle" />
+          onChange={(event) => onChange(event.target.checked ? starterPlan(expiresAt) : null)} data-testid="vesting-toggle" />
         <span className="flex flex-col gap-xs">
           <span className="text-label-md font-semibold text-on-surface">Pay each link in tranches</span>
           <span className="text-body-md text-on-surface-variant">
@@ -52,7 +48,7 @@ export function VestingSchedule({ plan, problem, disabled = false, onChange }: {
                   <span className="flex min-h-11 flex-wrap items-center gap-sm text-body-md text-on-surface">
                     At funding
                     <Button type="button" variant="secondary" className="min-h-11" disabled={disabled}
-                      onClick={() => set(0, { unlockAt: new Date(Date.now() + 86_400_000).toISOString() })}>Set a time</Button>
+                      onClick={() => set(0, { unlockAt: halfwayTo(plan[1]?.unlockAt || expiresAt) })}>Set a time</Button>
                   </span>
                 </div>
               ) : (

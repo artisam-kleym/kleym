@@ -810,8 +810,9 @@ skips TX1 (§3.3.2), so a recipient returning to their link resolves it naturall
 | **Railway** | Hosting, Postgres, Redis | — |
 | **Resend** (or Postmark) | Transactional email | `RESEND_API_KEY`. Chosen for a simple API and no analytics pixel by default — pixels on a claim email would leak. |
 | **Sentry** *(optional)* | Error tracking | **Must not be loaded on `/claim`.** Server-side only. |
+| **PostHog** *(optional)* | Product counts | `POSTHOG_KEY`, `ANALYTICS_SALT`. Off by default. Events are built by Kleym's server from an allow-list; no PostHog script is loaded. See `docs/analytics.md`. |
 
-No analytics provider is specified. If one is added later, it must be excluded from `/claim` by route config, not by a runtime flag.
+Analytics must stay excluded from `/claim` by route config, not by a runtime flag. The browser counter is mounted only in the organizer layout.
 
 ---
 

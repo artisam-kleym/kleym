@@ -30,6 +30,10 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Varial Wallet desktop claims, 23 December 2026](../qa/results/kleym-varial-desktop-claims-2026-12-23/README.md)
+  — funded claims for open, secret-code and specific-wallet links, refused cases, account switch, wrong network, and which email-verification evidence carries forward.
+- [Vesting funding recheck on Testnet, 23 December 2026](../qa/results/kleym-vesting-recheck-2026-12-23/README.md)
+  — tranche funding, refused early claims and the sponsored-reserve preview checked against the ledger.
 - [Varial Wallet regression and polish, 5 November 2026](../qa/results/kleym-varial-polish-2026-11-05/README.md)
   — current compatibility findings, fixes and outstanding wallet/CI checks.
 - [Comprehensive test plan v2](../qa/plans/kleym-comprehensive-v2-2026-10-26/README.md)

@@ -629,6 +629,11 @@ test.describe('who can claim', () => {
     await next(page)
     await page.getByText('More options').click()
     await page.getByTestId('vesting-toggle').check()
+    // The suggested schedule must be usable as it is, with the default expiry.
+    await expect(page.getByTestId('vesting-problem')).toContainText('2 tranches per link')
+    await expect(page.getByTestId('next-step')).toBeEnabled()
+    await page.getByRole('button', { name: 'Set a time' }).click()
+    await expect(page.getByTestId('next-step')).toBeEnabled()
     await page.getByRole('button', { name: 'Add tranche' }).click()
     await page.getByRole('button', { name: 'Add tranche' }).click()
     for (const index of [0, 1, 2, 3]) await page.getByLabel(`Tranche ${index + 1} %`).fill('25')
