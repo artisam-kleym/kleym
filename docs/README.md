@@ -10,6 +10,7 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 | [Campaign funding](app-sending.md) | Sponsor-paid USDC campaigns and recovery |
 | [Claim codes](claim-code-distribution.md) | Additional verification and private exports |
 | [Assigned wallets](wallet-bound-distribution.md) | Importing recipients and restricting claims |
+| [Split prizes](vesting.md) | Parts that unlock over time, claiming them and taking back the rest |
 | [Email verification](zender-email-verification.md) | OTP delivery through Zender |
 | [Mobile claims](mobile-claims.md) | Phone wallet connection and app return |
 | [Wallet support](mobile-wallet-support.md) | Supported flows and qualification limits |

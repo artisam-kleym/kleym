@@ -40,6 +40,8 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 - Prepare holds a new round back while the previous round's transaction is
   submitted or confirmed but not yet recorded, and leaves out a tranche that
   expires within the 180-second signing window.
+- Analytics counts `claim_succeeded` once per round, and does not count a
+  `conflict/locked` refusal as `claim_failed` (`docs/analytics.md`).
 - A vesting prize arrives as the campaign asset: receive-as and exchange
   deposit are not offered for it.
 
