@@ -13,6 +13,10 @@ sent until a key is configured.
 | `claim_started`, `claim_succeeded`, `claim_failed` | The server handles a claim | claim policy, asset, network; a reason when it fails |
 | `$pageview`, `app_link_clicked` | On the landing site | none |
 
+A split prize counts `claim_succeeded` once per claim round, not once per part.
+A refusal because the next part has not unlocked yet is not `claim_failed`: nothing
+was built and the same link works later.
+
 `src/lib/analytics/events.ts` is the allow-list. An event that does not match it
 exactly is not sent.
 

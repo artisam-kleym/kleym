@@ -1106,6 +1106,8 @@ async function submitClaimUnobserved(
   if (phase === 'claim' && vesting) {
     vestingDelivered = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
     if (vestingDelivered === null) {
+      // A round that leaves parts for later is still a successful claim; the last round is counted below.
+      if (attempt.status !== 'SETTLED') trackClaim('claim_succeeded', ephemeralPublicKey)
       await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
       return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
     }
@@ -1384,12 +1386,25 @@ function withSourceRefusal<A extends unknown[], T>(fn: (...args: A) => Promise<O
   }
 }
 
-/** Analytics: counts attempts, so a retry counts again. `not-ready` is the page waiting for a ledger, not a failure. */
+/**
+ * Analytics: the reason a refused claim is counted under, or null when it is
+ * not a failure. `not-ready` is the page waiting for a ledger, and `locked` a
+ * vesting link opened before its next unlock (D1): nothing was built and the
+ * same link works later.
+ */
+export function claimFailureReason(outcome: { kind: string; reason?: string }): string | null {
+  if (outcome.kind === 'ok' || outcome.kind === 'not-found') return null
+  if (outcome.kind !== 'conflict') return 'unavailable'
+  if (outcome.reason === 'not-ready' || outcome.reason === 'locked') return null
+  return outcome.reason ?? 'refused'
+}
+
+/** Analytics: counts attempts, so a retry counts again. */
 function countedClaim<A extends [ephemeralPublicKey: string, ...rest: unknown[]], T>(fn: (...args: A) => Promise<Outcome<T>>, onOk?: 'claim_started') {
   return async (...args: A): Promise<Outcome<T>> => {
     const outcome = await fn(...args)
     if (outcome.kind === 'ok') { if (onOk) trackClaim(onOk, args[0]) }
-    else if (outcome.kind !== 'not-found' && !(outcome.kind === 'conflict' && outcome.reason === 'not-ready')) trackClaim('claim_failed', args[0], outcome.kind === 'conflict' ? (outcome.reason ?? 'refused') : 'unavailable')
+    else { const reason = claimFailureReason(outcome); if (reason) trackClaim('claim_failed', args[0], reason) }
     return outcome
   }
 }
