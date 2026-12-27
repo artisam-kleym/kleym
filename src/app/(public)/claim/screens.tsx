@@ -12,6 +12,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StrKey } from '@stellar/stellar-sdk'
+import Decimal from 'decimal.js'
+import type { ScheduleEntry } from '@/lib/campaign/tranches'
 import { Button, Icon, StellarAddress } from '@/components/ui'
 import type { ClaimState } from '@/lib/claim/machine'
 import { MEMO_TYPES, checkMemo, type DepositMemo, type MemoType } from '@/lib/stellar/memo'
@@ -32,6 +34,8 @@ export interface LinkDetails {
   receiveAs: ReceiveAsOption[]
   /** Exchange deposit (#75): may this recipient claim to an address plus a memo? */
   exchangeDeposit: boolean
+  /** Vesting (D1): the link pays in parts. Empty for a single payout. */
+  schedule: ScheduleEntry[]
 }
 
 /** Exchange deposit (#75): where the funds go instead of a connected wallet. */
@@ -100,6 +104,68 @@ function Amount({ amount, assetCode }: { amount: string; assetCode: string }) {
       <span className="text-headline-md text-on-surface-variant">{assetCode}</span>
     </p>
   )
+}
+
+/** Sum of amount strings, in Decimal (AGENT.md §4.1). */
+function sumOf(amounts: string[]): string {
+  return amounts.reduce((sum, amount) => sum.plus(amount), new Decimal(0)).toFixed()
+}
+
+/** Vesting (D1): what this link can claim right now. */
+function unlockedAmount(link: LinkDetails): string {
+  return sumOf(link.schedule.filter((t) => t.state === 'unlocked').map((t) => t.amount))
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+const TRANCHE_STATE_COPY: Record<ScheduleEntry['state'], string> = {
+  claimed: 'Claimed',
+  unlocked: 'Ready to claim',
+  locked: 'Locked',
+  expired: 'Returned to sender',
+}
+
+/** Vesting (D1): the parts of the prize, when each unlocks and where it stands. */
+function Schedule({ link }: { link: LinkDetails }) {
+  return (
+    <ol className="flex flex-col gap-xs" data-testid="claim-schedule" aria-label="Payment schedule">
+      {link.schedule.map((t) => (
+        <li key={t.index} data-state={t.state} className="flex flex-wrap items-baseline justify-between gap-x-md text-body-md">
+          <span className="text-on-surface">{t.amount} {link.assetCode}</span>
+          <span className="text-on-surface-variant">
+            {t.state === 'locked' && t.unlockAt ? `Unlocks ${formatDateTime(t.unlockAt)}` : TRANCHE_STATE_COPY[t.state]}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Vesting (D1): what this claim took, and what is still to come on the same link. */
+function VestingClaimed({ link, claimed }: { link: LinkDetails; claimed: number[] }) {
+  const took = link.schedule.filter((t) => claimed.includes(t.index))
+  const later = link.schedule.filter((t) => !claimed.includes(t.index) && (t.state === 'locked' || t.state === 'unlocked'))
+  const next = nextUnlock(link.schedule, claimed)
+  return (
+    <>
+      <Amount amount={sumOf(took.map((t) => t.amount))} assetCode={link.assetCode} />
+      <p className="text-body-md text-on-surface-variant" data-testid="vesting-claimed">
+        {later.length === 0
+          ? 'The funds are in your wallet. That was the last part of this prize.'
+          : `The funds are in your wallet. ${sumOf(later.map((t) => t.amount))} ${link.assetCode} is still to come${next ? `; the next part unlocks ${formatDateTime(next)}` : ''}. Keep this link and open it again then.`}
+      </p>
+    </>
+  )
+}
+
+/** Vesting (D1): the next unlock still ahead, or null. */
+function nextUnlock(schedule: ScheduleEntry[], excluding: number[] = []): string | null {
+  return schedule
+    .filter((t) => t.state === 'locked' && t.unlockAt && !excluding.includes(t.index))
+    .map((t) => t.unlockAt!)
+    .sort()[0] ?? null
 }
 
 function formatDate(iso: string): string {
@@ -181,6 +247,7 @@ export function ClaimScreen({
   onDepositDraft,
   lookupFederation,
   depositMade = null,
+  claimedTranches = null,
 }: {
   state: ClaimState
   link: LinkDetails | null
@@ -212,6 +279,8 @@ export function ClaimScreen({
   /** PASSKEY policy (#79). */
   passkeyError?: string | null
   onPasskey?: () => void
+  /** Vesting (D1): the tranches the claim just took. */
+  claimedTranches?: number[] | null
   /** Receive-as (#74): the asset chosen, null for the one the sender sent. */
   receiveAs?: ReceiveAsOption | null
   quote?: ReceiveAsQuote | null
@@ -265,7 +334,17 @@ export function ClaimScreen({
               {link?.senderName ? `${link.senderName} sent you` : 'You have received'}
             </p>
             {link && <Amount amount={link.amount} assetCode={link.assetCode} />}
+            {link && link.schedule.length > 0 && (
+              <p className="text-body-md text-on-surface-variant">Paid in {link.schedule.length} parts. Each part can be claimed once it unlocks.</p>
+            )}
           </Centred>
+
+          {link && link.schedule.length > 0 && <Schedule link={link} />}
+          {link && link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked') && (
+            <p role="status" className="text-center text-body-md text-on-surface" data-testid="claim-locked">
+              Nothing has unlocked yet.{nextUnlock(link.schedule) ? ` The next part unlocks ${formatDateTime(nextUnlock(link.schedule)!)}.` : ''} Keep this link and open it again then.
+            </p>
+          )}
 
           {error && (
             // A refused deposit address or memo lands back here with the reason (#75).
@@ -297,9 +376,11 @@ export function ClaimScreen({
             data-testid="claim-connect"
             className="w-full"
             // Not while a price is still being fetched: the button commits to what is shown.
-            disabled={quote?.status === 'loading' || (!!connectedRecipient && !!walletNetworkProblem)}
+            disabled={quote?.status === 'loading' || (!!connectedRecipient && !!walletNetworkProblem) ||
+              // Vesting (D1): nothing to claim until a part unlocks; the server refuses it too.
+              (!!link && link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked'))}
           >
-            {connectedRecipient ? `Claim ${link?.amount ?? ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
+            {connectedRecipient ? `Claim ${link ? (link.schedule.length ? unlockedAmount(link) : link.amount) : ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
           </Button>}
           {connectedRecipient && <Button variant="secondary" onClick={usePhoneFreighter ? onConnectMobile : onConnect}>Change wallet</Button>}
           {usePhoneFreighter && !connectedRecipient && <Button variant="claim" onClick={onConnectMobile} disabled={!onConnectMobile} data-testid="claim-connect-mobile">Connect Varial Wallet on phone</Button>}
@@ -408,6 +489,8 @@ export function ClaimScreen({
                   {link ? `${link.amount} ${link.assetCode} was converted on the way — at least ${delivered.destMin} ${delivered.assetCode} is in your wallet; the exact figure is in the transaction.` : 'The funds are in your wallet.'}
                 </p>
               </>
+            ) : link && link.schedule.length > 0 && claimedTranches?.length ? (
+              <VestingClaimed link={link} claimed={claimedTranches} />
             ) : (
               <>
                 {link && <Amount amount={link.amount} assetCode={link.assetCode} />}

@@ -16,7 +16,8 @@ export function buildWalletClaim(context: ClaimContext, facts: LedgerFacts): Cla
     builder.addOperation(Operation.changeTrust({ asset: context.asset, source: wallet }))
     builder.addOperation(Operation.endSponsoringFutureReserves({ source: wallet }))
   }
-  builder.addOperation(Operation.claimClaimableBalance({ balanceId: context.balanceId, source: wallet }))
+  // Every unlocked tranche of a vesting link (D1), or the link's one balance.
+  for (const balanceId of context.balanceIds?.length ? context.balanceIds : [context.balanceId]) builder.addOperation(Operation.claimClaimableBalance({ balanceId, source: wallet }))
   const tx = builder.setTimeout(180).build()
   return { xdr: tx.toXDR(), operations: tx.operations.length, needsRecipientSignature: true,
     recipientExists: facts.recipientExists, recipientTrusts: facts.recipientTrusts }
