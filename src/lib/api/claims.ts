@@ -1201,14 +1201,21 @@ async function submitClaimUnobserved(
       delivery: { select: { id: true, email: true } },
     } satisfies Prisma.ClaimLinkSelect
     /*
-     * Single payout: the transition to CLAIMED gates the side effects below,
-     * so a concurrent double-submit of the same TX2 records, audits, notifies
-     * and queues the receipt once. A vesting link moved to CLAIMED inside
-     * recordTrancheClaim, whose `fresh` flag gated this above.
+     * Single payout: recording the claim gates the side effects below, so a
+     * concurrent double-submit of the same TX2 records, audits, notifies and
+     * queues the receipt once. The gate is `claimedUnder`, which only this
+     * path writes for a single-payout link: reconciliation may already have
+     * moved the link to CLAIMED from the ledger, and this submit still
+     * completes it. A vesting link was gated by recordTrancheClaim above.
      */
     if (!vesting) {
-      const transition = await prisma.claimLink.updateMany({ where: { id: link.id, status: { not: 'CLAIMED' } }, data: claimData })
+      const transition = await prisma.claimLink.updateMany({
+        where: { id: link.id, status: { in: ['ACTIVE', 'EXPIRED', 'CLAIMED'] }, claimedUnder: null },
+        data: claimData,
+      })
       if (transition.count === 0) {
+        const current = await prisma.claimLink.findUnique({ where: { id: link.id }, select: { status: true } })
+        if (current?.status !== 'CLAIMED') logger.error({ linkId: link.id, status: current?.status, hash: result.hash }, 'a successful claim landed on a link that is not claimable; left for reconciliation')
         await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
         return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
       }

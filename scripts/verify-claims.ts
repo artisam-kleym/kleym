@@ -335,6 +335,18 @@ async function submitBindsToItsLink(): Promise<void> {
   const ownAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: a.id } })
   check('and the link is audited as claimed exactly once', ownAudits === 1, `${ownAudits}`)
 
+  // Reconciliation reads the claim off the ledger while this submit is in flight: the submit still completes and audits it.
+  const r = await linkWith('r')
+  const reconcileMidway = async (t: { hash: () => Buffer; sequence: string }) => {
+    await prisma.claimLink.update({ where: { id: r.id }, data: { status: 'CLAIMED', claimTxHash: t.hash().toString('hex'), claimedBy: attacker.publicKey() } })
+    return accept(t)
+  }
+  const afterReconcile = await submitClaim(r.key, await tx2For(r), 'claim', reconcileMidway)
+  const rRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: r.id }, select: { status: true, claimedUnder: true, deliveredAmount: true } })
+  const rAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: r.id } })
+  check('a link reconciliation marks CLAIMED mid-submit is still completed by that submit', afterReconcile.kind === 'ok' &&
+    rRow.status === 'CLAIMED' && rRow.claimedUnder !== null && rRow.deliveredAmount !== null && rAudits === 1, JSON.stringify({ afterReconcile, rRow, rAudits }).slice(0, 200))
+
   const claimed = await prisma.claimLink.findUniqueOrThrow({
     where: { id: a.id },
     select: { status: true, claimedBy: true },

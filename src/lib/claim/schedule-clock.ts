@@ -20,7 +20,7 @@ export function unlockDue(schedule: ScheduleEntry[], nowMs: number): ScheduleEnt
   return changed ? next : schedule
 }
 
-/** A browser timer cannot wait longer than this; a later unlock is left for the next visit. */
+/** The page waits at most a day (a choice, well inside the browser's timer limit); a later unlock is left for the next visit. */
 export const MAX_UNLOCK_WAIT_MS = 24 * 60 * 60 * 1000
 /** Lands just after the ledger can close past the unlock time. */
 export const UNLOCK_GRACE_MS = 6_000

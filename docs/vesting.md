@@ -33,8 +33,14 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 - Two submits of the same round at once (a double-click) both answer `ok`, but
   only the one that records the tranches runs the round's side effects: the
   audit row, the `link.claimed` webhook, the analytics count and the receipt
-  email. Single-payout links use the same rule, gated on the link's move to
-  `CLAIMED`.
+  email. Single-payout links use the same rule, gated on the claim record
+  that only the submit path writes, so a link reconciliation already moved
+  to `CLAIMED` is still completed by its submit.
+- Known window (vesting only): if reconciliation records the last round's
+  parts from the ledger in the seconds between the ledger result and the
+  submit's own record, the link is still settled `CLAIMED` with its valuation
+  (`settleVestingLinks`), but that round's `link.claim` audit row, webhook and
+  receipt email are not sent; the receipt is issued on its first fetch.
 - Submit records the claim on the tranche rows (`status`, `claimTxHash`,
   `claimedAt` from the ledger). The link stays `ACTIVE` while any tranche can
   still reach the recipient. The round that leaves none marks the link
