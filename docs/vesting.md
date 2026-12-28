@@ -62,10 +62,36 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 - The campaign detail lists each part of a vesting link with its state and a
   link to the claim or refund transaction.
 
+## Reconciliation and the stranded-account monitor (#162)
+
+- Reconciliation reads every part's balance, on the scheduled pass and the
+  admin trigger alike, and judges each part the way it judges a single-payout
+  balance: a part gone from the ledger while ACTIVE here is corrected from its
+  claim operation (CLAIMED with the claimant's hash and ledger time, or
+  RECLAIMED when the sender took it); a part recorded as settled but still on
+  the ledger, or holding a different amount, is critical and left alone; a part
+  whose operation is not indexed yet is re-read next run. Findings stay one per
+  link and kind, and name the parts.
+- The link then follows its parts with the same rules as the claim and reclaim
+  paths: once no part can still reach the recipient it reads CLAIMED (for the
+  sum claimed, under the last claim, with the claimant the ledger named) or,
+  with every part returned, RECLAIMED. A lapsed part stays on the ledger for
+  the sender's reclaim.
+- The expiry sweep needs nothing per part: a part's state follows from its own
+  times and the sweep only moves ACTIVE links to EXPIRED, so a partly claimed
+  link becomes reclaimable and a finished one is untouched. Part rows keep
+  their claim hashes.
+- Outstanding amounts on the campaign page, suspension and reminders count a
+  split prize once, for its parts not yet claimed or returned.
+- The stranded-account monitor watches split prizes too. Each claim round
+  creates and merges its own temporary account, so an account left an hour
+  after a round's TX1 while any open part is still on the ledger is reported
+  with its locked reserve; with every open part already gone, the claim
+  succeeded and the campaign goes to reconciliation.
+- `verify:reconcile` (sections 14 to 18) and `verify:stranded` (sections 12
+  and 13) cover these cases against real Postgres.
+
 ## Still to come in Month 1
 
-- Reconciliation and the stranded-account monitor for tranches (#162),
-  including tranches claimed outside Kleym (prepare skips a due tranche whose
-  balance is gone; until it is recorded the link does not complete).
 - The receipt and valuation of a vesting link cite the final round's
   transaction; per-round receipts are not built yet.

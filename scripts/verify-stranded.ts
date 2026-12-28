@@ -340,6 +340,60 @@ async function aPassIsBoundedAndResumes(): Promise<void> {
   check('the cursor is cleared at the end of the set', cursor.value === null, `${cursor.value}`)
 }
 
+
+// ---- Vesting (D1, #162): a split prize claims in rounds, one temporary account per round ----
+
+async function vestingFixture(parts: ('ACTIVE' | 'CLAIMED')[]) {
+  const user = await prisma.user.create({ data: { username: `strand-v-${randomUUID()}`, passwordHash: 'x', role: 'SENDER' }, select: { id: true } })
+  const expiresAt = new Date(Date.now() + 30 * 86_400_000)
+  const campaign = await prisma.campaign.create({
+    data: { userId: user.id, organizationId: await personalOrg(prisma, user.id), name: 'verify-stranded-vesting', network: 'testnet',
+      senderPublicKey: Keypair.random().publicKey(), assetCode: 'XLM', amountPerLink: '2.0000000', linkCount: 1, expiresAt, status: 'ACTIVE' },
+    select: { id: true },
+  })
+  const key = Keypair.random().publicKey()
+  const link = await prisma.claimLink.create({ data: { campaignId: campaign.id, ephemeralPublicKey: key, amount: '2.0000000', status: 'ACTIVE' }, select: { id: true } })
+  const balanceIds: string[] = []
+  for (const [i, status] of parts.entries()) {
+    const balanceId = `00000000${randomUUID().replace(/-/g, '')}${randomUUID().replace(/-/g, '')}`.slice(0, 72)
+    await prisma.claimTranche.create({ data: { linkId: link.id, index: i + 1, amount: '1.0000000', expiresAt, balanceId, status,
+      claimTxHash: status === 'CLAIMED' ? randomUUID().replace(/-/g, '') : null } })
+    balanceIds.push(balanceId)
+  }
+  return { campaignId: campaign.id, linkId: link.id, key, balanceIds }
+}
+
+async function vestingRoundInterrupted(): Promise<void> {
+  console.log('\n12. Vesting: a claim round interrupted after its temporary account was created')
+
+  // Round 1 claimed part 1 and merged its account; round 2's TX1 landed and TX2 never followed.
+  const f = await vestingFixture(['CLAIMED', 'ACTIVE'])
+  const d = deps({ [f.key]: { subentries: 1 } }, [f.balanceIds[1]!])
+  await watchEphemerals(d, new Date(), { limit: 100_000, cursor: memoryPassCursor(), report: async () => {} })
+  check('the split prize\'s temporary account was read', d.asked.includes(f.key))
+  const row = await prisma.strandedAccount.findUnique({ where: { linkId: f.linkId }, select: { lockedReserve: true, critical: true, detail: true } })
+  check('it is reported as stranded, not critical', !!row && !row.critical, JSON.stringify(row))
+  check('with (2 + subentries) × base locked', row?.lockedReserve.toString() === '1.5', row?.lockedReserve.toString())
+
+  // A recent round is a recipient still signing, not an abandoned one.
+  const recent = await vestingFixture(['CLAIMED', 'ACTIVE'])
+  await watchEphemerals(deps({ [recent.key]: { subentries: 1, when: JUST_NOW } }, [recent.balanceIds[1]!]), new Date(), { limit: 100_000, cursor: memoryPassCursor(), report: async () => {} })
+  check('a round still in progress is not reported', (await prisma.strandedAccount.count({ where: { linkId: recent.linkId } })) === 0)
+
+  // The round finishes: TX2 merged the account away.
+  await watchEphemerals(deps({}, [f.balanceIds[1]!]), new Date(), { limit: 100_000, cursor: memoryPassCursor(), report: async () => {} })
+  check('the report clears once the round completes', (await prisma.strandedAccount.count({ where: { linkId: f.linkId } })) === 0)
+}
+
+async function vestingClaimAheadOfTheDatabase(): Promise<void> {
+  console.log('\n13. Vesting: an account left while every open part is already gone goes to reconciliation')
+  const f = await vestingFixture(['CLAIMED', 'ACTIVE'])
+  const d = deps({ [f.key]: { subentries: 1 } }, []) // part 2 is no longer on the ledger
+  await watchEphemerals(d, new Date(), { limit: 100_000, cursor: memoryPassCursor(), report: async () => {} })
+  check('it is not reported as stranded', (await prisma.strandedAccount.count({ where: { linkId: f.linkId } })) === 0)
+  check('reconciliation is asked to look at the campaign', d.reconciled.includes(f.campaignId), JSON.stringify(d.reconciled))
+}
+
 async function main(): Promise<void> {
   try {
     await reportsAnAbandonedTx1()
@@ -353,6 +407,8 @@ async function main(): Promise<void> {
     await ignoresFinishedLinks()
     await totalsMatchTheRows()
     await aPassIsBoundedAndResumes()
+    await vestingRoundInterrupted()
+    await vestingClaimAheadOfTheDatabase()
   } finally {
     await prisma.$disconnect()
   }

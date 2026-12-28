@@ -101,12 +101,17 @@ export async function outstandingLinks(campaignId: string): Promise<Outstanding>
   // ACTIVE and EXPIRED both mean "a balance was created and nothing says it
   // moved" — the same reading settleReclaimStatus uses. The value is the SUM
   // of each link's own amount (#73): the campaign figure is only the default.
-  const rows = await prisma.claimLink.aggregate({
-    where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] } },
-    _count: { id: true },
-    _sum: { amount: true },
-  })
-  return { count: rows._count.id, amount: new Decimal(rows._sum.amount?.toString() ?? '0').toFixed() }
+  const open = { campaignId, status: { in: ['ACTIVE' as const, 'EXPIRED' as const] } }
+  // Vesting (D1, #162): a split prize still open counts only the parts not yet claimed or returned.
+  const [single, parts] = await Promise.all([
+    prisma.claimLink.aggregate({ where: { ...open, tranches: { none: {} } }, _count: { id: true }, _sum: { amount: true } }),
+    prisma.claimTranche.aggregate({ where: { link: open, status: { notIn: ['CLAIMED', 'RECLAIMED'] } }, _sum: { amount: true } }),
+  ])
+  const vestingLinks = await prisma.claimLink.count({ where: { ...open, tranches: { some: {} } } })
+  return {
+    count: single._count.id + vestingLinks,
+    amount: new Decimal(single._sum.amount?.toString() ?? '0').plus(parts._sum.amount?.toString() ?? '0').toFixed(),
+  }
 }
 
 /**

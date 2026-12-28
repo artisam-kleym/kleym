@@ -26,6 +26,7 @@ import { logger } from '@/lib/config/logger'
 import { horizon, loadClaimableBalance } from '@/lib/stellar/horizon'
 import { announceDueReclaims } from './suspend'
 import { recordClaimValuation } from './valuations'
+import { settleVestingLinks } from './reclaim'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
 
 export type FindingKind =
@@ -159,7 +160,7 @@ export async function reconcileCampaign(
    * had a balance at all.
    */
   const links = await prisma.claimLink.findMany({
-    where: { campaignId, balanceId: { not: null } },
+    where: { campaignId, ...ON_LEDGER },
     select: LINK_SELECT,
   })
 
@@ -170,7 +171,17 @@ export async function reconcileCampaign(
 
 const LINK_SELECT = {
   id: true, balanceId: true, status: true, claimedBy: true, claimTxHash: true, campaignId: true, amount: true,
+  // Vesting (D1, #162): each part is its own balance; the link's own balanceId stays null.
+  tranches: { where: { balanceId: { not: null } }, orderBy: { index: 'asc' }, select: { id: true, index: true, balanceId: true, status: true, amount: true } },
 } as const
+
+/**
+ * Links with something on the ledger to disagree with: a confirmed balance,
+ * or (vesting, D1) at least one confirmed part.
+ */
+const ON_LEDGER = {
+  OR: [{ balanceId: { not: null } }, { tranches: { some: { balanceId: { not: null } } } }],
+} satisfies Prisma.ClaimLinkWhereInput
 
 /** Walks a list of links, isolating each one's failure. Shared by both entry points. */
 async function reconcileLinks(
@@ -219,6 +230,16 @@ interface LinkRow {
   claimTxHash: string | null
   /** The row's own amount (#73); compared against the ledger's. */
   amount: { toString(): string }
+  /** Vesting (D1): the link's confirmed parts. Empty for a single-payout link. */
+  tranches: TrancheRow[]
+}
+
+interface TrancheRow {
+  id: string
+  index: number
+  balanceId: string | null
+  status: string
+  amount: { toString(): string }
 }
 
 /** One link, against the ledger. Extracted so a failure can be isolated. */
@@ -229,6 +250,7 @@ async function reconcileLink(
   deps: ReconcileDeps,
   report: ReconcileReport,
 ): Promise<void> {
+  if (link.tranches.length > 0) return reconcileVestingLink(link, campaign, campaignId, deps, report)
   {
     const onLedger = await deps.loadBalance(link.balanceId!)
 
@@ -364,6 +386,122 @@ async function reconcileLink(
   }
 }
 
+/** Part numbers for a finding's detail: "part 2", "parts 2 and 3". */
+function partsWords(indexes: number[]): string {
+  const sorted = [...indexes].sort((a, b) => a - b)
+  if (sorted.length === 1) return `part ${sorted[0]}`
+  return `parts ${sorted.slice(0, -1).join(', ')} and ${sorted.at(-1)}`
+}
+
+/**
+ * Vesting (D1, #162): one link, part by part, against the ledger.
+ *
+ * Each part is judged exactly as a single-payout balance is: a part recorded
+ * as settled whose balance is still on the ledger is CRITICAL and left alone;
+ * a part whose ledger amount differs from its row is CRITICAL; a part gone
+ * from the ledger while ACTIVE here is corrected from its claim operation, to
+ * CLAIMED (anyone but the sender) or RECLAIMED (the sender), with the ledger's
+ * hash and time; and a part whose operation is not indexed yet is re-read next
+ * run. Findings stay one per link and kind, naming the parts.
+ *
+ * The link then follows its parts: once no part can still reach the
+ * recipient, it settles the way the claim and reclaim paths settle it
+ * (`settleVestingLinks`). A part claimed outside Kleym records the claimant
+ * the ledger names.
+ */
+async function reconcileVestingLink(
+  link: LinkRow,
+  campaign: { senderPublicKey: string },
+  campaignId: string,
+  deps: ReconcileDeps,
+  report: ReconcileReport,
+): Promise<void> {
+  const critical: number[] = []
+  const mismatched: { index: number; ledger: string; row: string }[] = []
+  const unresolved: number[] = []
+  const claimed: { index: number; hash: string }[] = []
+  const reclaimed: { index: number; hash: string }[] = []
+  const claimants = new Map<string, string>()
+
+  for (const part of link.tranches) {
+    const onLedger = await deps.loadBalance(part.balanceId!)
+    const settled = part.status === 'CLAIMED' || part.status === 'RECLAIMED'
+    if (onLedger) {
+      if (settled) { critical.push(part.index); continue }
+      const rowAmount = new Decimal(part.amount.toString())
+      if (!rowAmount.equals(new Decimal(onLedger.amount))) mismatched.push({ index: part.index, ledger: onLedger.amount, row: rowAmount.toFixed() })
+      continue
+    }
+    if (settled) continue
+
+    const disposal = await deps.readDisposal(part.balanceId!)
+    if (!disposal) { unresolved.push(part.index); continue }
+
+    const bySender = disposal.claimant === campaign.senderPublicKey
+    // Only a part still open here is rewritten: a concurrent claim or reclaim that recorded it first wins.
+    const { count } = await prisma.claimTranche.updateMany({
+      where: { id: part.id, status: { notIn: ['CLAIMED', 'RECLAIMED'] } },
+      data: bySender
+        ? { status: 'RECLAIMED', reclaimTxHash: disposal.transactionHash, reclaimedAt: disposal.claimedAt }
+        : { status: 'CLAIMED', claimTxHash: disposal.transactionHash, claimedAt: disposal.claimedAt },
+    })
+    if (!count) continue
+    report.corrected += 1
+    if (bySender) reclaimed.push({ index: part.index, hash: disposal.transactionHash })
+    else { claimed.push({ index: part.index, hash: disposal.transactionHash }); claimants.set(disposal.transactionHash, disposal.claimant) }
+    logger.warn(
+      { linkId: link.id, campaignId, tranche: part.index, status: bySender ? 'RECLAIMED' : 'CLAIMED', hash: disposal.transactionHash },
+      'tranche drift corrected in the chain’s favour',
+    )
+  }
+
+  // The link follows its parts. Both rules are idempotent and touch only ACTIVE or EXPIRED links.
+  if (claimed.length || reclaimed.length) {
+    await settleVestingLinks(campaignId, { linkIds: [link.id], claimants })
+    await settleVestingLinks(campaignId, { linkIds: [link.id], claimants, lapsed: true })
+  }
+
+  if (critical.length) {
+    report.critical += 1
+    logger.error({ linkId: link.id, campaignId, tranches: critical }, 'CRITICAL: tranche is recorded as settled but its balance is still on the ledger')
+  }
+  if (mismatched.length) {
+    report.critical += 1
+    logger.error({ linkId: link.id, campaignId, tranches: mismatched.map((m) => m.index) }, 'CRITICAL: ledger amount does not match the tranche row')
+  }
+  if (unresolved.length) {
+    report.unresolved += 1
+    logger.warn({ linkId: link.id, campaignId, tranches: unresolved }, 'tranche balance is gone from the ledger but its claim operation is not indexed yet')
+  }
+
+  const findings: { kind: FindingKind; severity: 'warn' | 'error'; detail: string }[] = []
+  if (critical.length) findings.push({ kind: 'critical_still_on_ledger', severity: 'error',
+    detail: `${partsWords(critical)} of this split prize ${critical.length === 1 ? 'is' : 'are'} recorded as settled but still on the ledger. Not corrected automatically — investigate before changing it.` })
+  if (mismatched.length) findings.push({ kind: 'amount_mismatch', severity: 'error',
+    detail: mismatched.map((m) => `The ledger holds ${m.ledger} for part ${m.index} but the row says ${m.row}.`).join(' ') + ' Not corrected automatically — the claim will fail until this is resolved.' })
+  if (unresolved.length) findings.push({ kind: 'unresolved', severity: 'warn',
+    detail: `${partsWords(unresolved)} of this split prize left the ledger but the claim operation is not indexed yet. Re-checked on the next run.` })
+  if (claimed.length) findings.push({ kind: 'claimed_on_chain', severity: 'warn',
+    detail: `The ledger shows ${partsWords(claimed.map((c) => c.index))} of this split prize claimed in ${[...new Set(claimed.map((c) => c.hash))].join(', ')}. The rows said ACTIVE and have been corrected.` })
+  if (reclaimed.length) findings.push({ kind: 'reclaimed_on_chain', severity: 'warn',
+    detail: `The ledger shows ${partsWords(reclaimed.map((c) => c.index))} of this split prize reclaimed by the sender in ${[...new Set(reclaimed.map((c) => c.hash))].join(', ')}. The rows said ACTIVE and have been corrected.` })
+
+  /*
+   * Close what no longer holds, keep what does. Unlike a single balance, one
+   * run can find several things about one link, so open findings of the kinds
+   * seen now stay open (refreshed) and only the others are resolved. A
+   * correction from an earlier run stays on the report until someone reads
+   * it, as for single-payout links, unless the link is now clean.
+   */
+  const current = findings.map((f) => f.kind)
+  const keep = findings.length === 0 ? [] : [...current, 'claimed_on_chain', 'reclaimed_on_chain']
+  await prisma.reconciliationFinding.updateMany({
+    where: { linkId: link.id, resolvedAt: null, kind: { notIn: keep } },
+    data: { resolvedAt: new Date() },
+  })
+  for (const finding of findings) await record(link.id, campaignId, finding.kind, finding.severity, finding.detail)
+}
+
 /**
  * Links one scheduled pass will read before stopping.
  *
@@ -402,7 +540,7 @@ export async function reconcileAll(
   deps: ReconcileDeps = LIVE,
   { limit = RECONCILE_PASS_LIMIT, cursor = cursorForScheduledPass, report: sink = recordPassReport }: PassOptions = {},
 ): Promise<ReconcileReport> {
-  const candidate: Prisma.ClaimLinkWhereInput = { campaign: LIVE_CAMPAIGN, balanceId: { not: null } }
+  const candidate: Prisma.ClaimLinkWhereInput = { campaign: LIVE_CAMPAIGN, ...ON_LEDGER }
   const page = (where: Prisma.ClaimLinkWhereInput) =>
     prisma.claimLink.findMany({
       where,
