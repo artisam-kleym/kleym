@@ -27,7 +27,7 @@ import { observedClaim } from '@/lib/observability/claims'
 import { trackClaim } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { policyFromRow, type ClaimPolicy } from './claim-policy'
-import type { ClaimPolicy as ClaimPolicyRow } from '@/generated/prisma/client'
+import type { ClaimPolicy as ClaimPolicyRow, Prisma } from '@/generated/prisma/client'
 import { recordAudit } from './audit'
 import { recordClaimValuation } from './valuations'
 import { feeChargedOf } from '@/lib/stellar/fees'
@@ -77,7 +77,8 @@ export const memoSchema = z
 export const claimSchema = z
   .object({
     ephemeralPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)'),
-    recipientPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)'),
+    recipientPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)')
+      .refine((key) => StrKey.isValidEd25519PublicKey(key), 'must be a valid Stellar public key'),
     receiveAs: receiveAsSchema.optional(),
     /** Present when claiming to an exchange or custodian account (#75). */
     memo: memoSchema.optional(),
@@ -1157,6 +1158,11 @@ async function submitClaimUnobserved(
   if (phase === 'claim' && vesting) {
     const recorded = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
     vestingDelivered = recorded.delivered
+    // A concurrent submit of the same round recorded it first and owns its side effects: answer as the replay it is.
+    if (!recorded.fresh) {
+      await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+      return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
+    }
     if (vestingDelivered === null) {
       // A round that leaves parts for later is still a successful claim; the last round is counted below.
       if (recorded.fresh) trackClaim('claim_succeeded', ephemeralPublicKey)
@@ -1174,29 +1180,42 @@ async function submitClaimUnobserved(
       : deliveredOf(transaction, result.resultXdr)
     const claimedAt = ledgerSettlementTime(result.settledAt)
     const observedAt = new Date()
-    const claimed = await prisma.claimLink.update({
-      where: { id: link.id },
-      data: {
-        status: 'CLAIMED',
-        claimedAt,
-        ledgerSettledAt: claimedAt,
-        observedAt,
-        claimTxHash: result.hash,
-        claimedBy: recipient,
-        // Beside the recipient, off the same envelope (#75).
-        claimMemoType: memo?.type ?? null,
-        claimMemo: memo?.value ?? null,
-        // What the recipient received (#81): the destination asset and the delivered amount, off the same envelope.
-        deliveredAsset: delivered?.asset ?? null,
-        deliveredAmount: delivered?.amount ?? null,
-        // The policy the gate held this claim to (#79), beside the claim itself.
-        claimedUnder: link.campaign.claimPolicy,
-      },
-      select: {
-        campaign: { select: { organizationId: true, emailReceipts: true, user: { select: { username: true } } } },
-        delivery: { select: { id: true, email: true } },
-      },
-    })
+    const claimData = {
+      status: 'CLAIMED',
+      claimedAt,
+      ledgerSettledAt: claimedAt,
+      observedAt,
+      claimTxHash: result.hash,
+      claimedBy: recipient,
+      // Beside the recipient, off the same envelope (#75).
+      claimMemoType: memo?.type ?? null,
+      claimMemo: memo?.value ?? null,
+      // What the recipient received (#81): the destination asset and the delivered amount, off the same envelope.
+      deliveredAsset: delivered?.asset ?? null,
+      deliveredAmount: delivered?.amount ?? null,
+      // The policy the gate held this claim to (#79), beside the claim itself.
+      claimedUnder: link.campaign.claimPolicy,
+    } satisfies Prisma.ClaimLinkUpdateManyMutationInput
+    const claimSelect = {
+      campaign: { select: { organizationId: true, emailReceipts: true, user: { select: { username: true } } } },
+      delivery: { select: { id: true, email: true } },
+    } satisfies Prisma.ClaimLinkSelect
+    /*
+     * Single payout: the transition to CLAIMED gates the side effects below,
+     * so a concurrent double-submit of the same TX2 records, audits, notifies
+     * and queues the receipt once. A vesting link moved to CLAIMED inside
+     * recordTrancheClaim, whose `fresh` flag gated this above.
+     */
+    if (!vesting) {
+      const transition = await prisma.claimLink.updateMany({ where: { id: link.id, status: { not: 'CLAIMED' } }, data: claimData })
+      if (transition.count === 0) {
+        await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+        return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
+      }
+    }
+    const claimed = vesting
+      ? await prisma.claimLink.update({ where: { id: link.id }, data: claimData, select: claimSelect })
+      : await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: claimSelect })
     logger.info({ linkId: link.id, campaignId: link.campaignId, hash: result.hash, policy: policyFromRow(link.campaign.claimPolicy) }, 'link claimed')
     // What this claim was worth at THIS ledger time (#80), captured once. Never fails the claim.
     await recordClaimValuation(link.id, result.feeCharged ?? null).catch((error: unknown) =>

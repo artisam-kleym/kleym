@@ -30,6 +30,11 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   `materialise:<linkId>:r<n>`, where `n` is the number of tranches already
   claimed. An earlier round's record is never overwritten, so replays answer
   from it.
+- Two submits of the same round at once (a double-click) both answer `ok`, but
+  only the one that records the tranches runs the round's side effects: the
+  audit row, the `link.claimed` webhook, the analytics count and the receipt
+  email. Single-payout links use the same rule, gated on the link's move to
+  `CLAIMED`.
 - Submit records the claim on the tranche rows (`status`, `claimTxHash`,
   `claimedAt` from the ledger). The link stays `ACTIVE` while any tranche can
   still reach the recipient. The round that leaves none marks the link

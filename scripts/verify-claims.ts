@@ -327,8 +327,13 @@ async function submitBindsToItsLink(): Promise<void> {
   check('and carries no hash or claimant', victim.claimTxHash === null && victim.claimedBy === null)
 
   // The attacker's own claim must still work — the check binds, it does not block.
-  const own = await submitClaim(a.key, await tx2For(a), 'claim', accept)
+  // Submitted twice at once (a double-click): both answer ok, the claim is recorded and audited once.
+  const ownTx = await tx2For(a)
+  const [own, ownTwin] = await Promise.all([submitClaim(a.key, ownTx, 'claim', accept), submitClaim(a.key, ownTx, 'claim', accept)])
   check("the holder's own envelope still succeeds", own.kind === 'ok', JSON.stringify(own).slice(0, 160))
+  check('a concurrent double-submit of it answers ok too', ownTwin.kind === 'ok', JSON.stringify(ownTwin).slice(0, 160))
+  const ownAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: a.id } })
+  check('and the link is audited as claimed exactly once', ownAudits === 1, `${ownAudits}`)
 
   const claimed = await prisma.claimLink.findUniqueOrThrow({
     where: { id: a.id },
@@ -523,8 +528,12 @@ async function vestingClaims(): Promise<void> {
   check('resolve shows tranche 1 claimed', resolvedMid.schedule[0]?.state === 'claimed', JSON.stringify(resolvedMid.schedule))
 
   const round2 = await tx2([link.balances[1]!], '1.2500000', 1)
-  const last = await submitClaim(link.key, round2, 'claim', accept)
+  // A double-click on the last round: both submits answer ok, the completion side effects happen once.
+  const [last, lastTwin] = await Promise.all([submitClaim(link.key, round2, 'claim', accept), submitClaim(link.key, round2, 'claim', accept)])
   check('the last round submits', last.kind === 'ok', JSON.stringify(last).slice(0, 160))
+  check('a concurrent double-submit of the last round answers ok too', lastTwin.kind === 'ok', JSON.stringify(lastTwin).slice(0, 160))
+  const lastAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: link.id } })
+  check('and the link is audited as claimed exactly once', lastAudits === 1, `${lastAudits}`)
   const done = await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: { status: true, claimTxHash: true, deliveredAmount: true, claimedBy: true } })
   check('the link is CLAIMED after its last tranche, for the whole amount', done.status === 'CLAIMED' && last.kind === 'ok' &&
     done.claimTxHash === last.value.hash && done.deliveredAmount?.toString() === '2.5' && done.claimedBy === recipient, JSON.stringify(done))
