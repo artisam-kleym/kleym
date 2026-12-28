@@ -31,6 +31,8 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Split prize reconciliation on Testnet, 28 December 2026](../qa/results/kleym-vesting-reconcile-2026-12-28/README.md)
+  — parts claimed outside Kleym recorded from the ledger, and the link completed from its parts.
 - [Split prize claims and reclaim on Testnet, 28 December 2026](../qa/results/kleym-vesting-claim-2026-12-28/README.md)
   — early claim refused, two claim rounds on one link, and a reclaim that returns only the unclaimed parts.
 - [Varial Wallet desktop claims, 23 December 2026](../qa/results/kleym-varial-desktop-claims-2026-12-23/README.md)

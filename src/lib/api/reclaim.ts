@@ -30,6 +30,8 @@ import { stellarContextProblem } from '@/lib/stellar/context'
 import { horizonResultCode } from './batches'
 import { recordClaimValuation, recordReclaimValuation } from './valuations'
 import { recipientOf } from './claims'
+import { trancheState } from '@/lib/campaign/tranches'
+import { readDisposal } from '@/lib/stellar/disposal'
 import { feeChargedOf } from '@/lib/stellar/fees'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
 import { executeAttempt, lookupAttempt, parseAttempt, prepareAttempt, type AttemptLookup } from '@/lib/stellar/attempts'
@@ -570,14 +572,30 @@ export async function submitReclaim(
  * settled; a link already completed by its last claim round keeps that
  * record. Called from `settleReclaimStatus`, so every reclaim path (first
  * record, replay, lost race, recovery) settles, and it is idempotent.
+ *
+ * Reconciliation (#162) also calls it, for the links it corrected:
+ * - `lapsed` settles a link with a claimed part once no part can still reach
+ *   the recipient, even while a lapsed part waits on the ledger for reclaim,
+ *   the same rule a claim's final round follows;
+ * - a part claimed outside Kleym has no prepared envelope to name its
+ *   claimant, so the claimant is read from the ledger (`claimantOf`; the
+ *   balance's claim operation by default). Unreadable, it stays null.
  */
-async function settleVestingLinks(campaignId: string): Promise<void> {
+export async function settleVestingLinks(
+  campaignId: string,
+  { linkIds, lapsed = false, claimantOf = ledgerClaimant }: { linkIds?: string[]; lapsed?: boolean; claimantOf?: (balanceId: string) => Promise<string | null> } = {},
+): Promise<void> {
+  const settledParts = { status: { in: ['CLAIMED' as const, 'RECLAIMED' as const] } }
   const links = await prisma.claimLink.findMany({
-    where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] }, tranches: { some: {}, every: { status: { in: ['CLAIMED', 'RECLAIMED'] } } } },
+    where: { campaignId, ...(linkIds ? { id: { in: linkIds } } : {}), status: { in: ['ACTIVE', 'EXPIRED'] },
+      tranches: lapsed ? { some: { status: 'CLAIMED' } } : { some: {}, every: settledParts } },
     select: { id: true, campaign: { select: { senderPublicKey: true, assetCode: true, assetIssuer: true, claimPolicy: true } },
-      tranches: { select: { status: true, amount: true, claimTxHash: true, claimedAt: true, reclaimTxHash: true, reclaimedAt: true } } },
+      tranches: { select: { status: true, amount: true, unlockAt: true, expiresAt: true, balanceId: true, claimTxHash: true, claimedAt: true, reclaimTxHash: true, reclaimedAt: true } } },
   })
+  const now = new Date()
   for (const link of links) {
+    // Lapsed mode: nothing may still be claimable by, or locked for, the recipient.
+    if (lapsed && link.tranches.some((t) => { const state = trancheState(t, now); return state === 'locked' || state === 'unlocked' })) continue
     const open = { id: link.id, status: { in: ['ACTIVE' as const, 'EXPIRED' as const] } }
     const claimed = link.tranches.filter((t) => t.status === 'CLAIMED')
     const observedAt = new Date()
@@ -589,7 +607,7 @@ async function settleVestingLinks(campaignId: string): Promise<void> {
     }
     const last = [...claimed].sort((a, b) => (a.claimedAt?.getTime() ?? 0) - (b.claimedAt?.getTime() ?? 0)).at(-1)!
     const round = last.claimTxHash ? await prisma.ledgerAttempt.findUnique({ where: { transactionHash: last.claimTxHash }, select: { preparedXdr: true } }) : null
-    const claimedBy = round ? recipientOf(parseAttempt(round.preparedXdr)) : null
+    const claimedBy = round ? recipientOf(parseAttempt(round.preparedXdr)) : last.balanceId ? await claimantOf(last.balanceId) : null
     const settled = await prisma.claimLink.updateMany({ where: open,
       data: { status: 'CLAIMED', claimTxHash: last.claimTxHash, claimedAt: last.claimedAt, ledgerSettledAt: last.claimedAt, observedAt, claimedBy,
         deliveredAsset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`,
@@ -597,6 +615,16 @@ async function settleVestingLinks(campaignId: string): Promise<void> {
     // What the recipient received, valued once (#80). Never fails the reclaim.
     if (settled.count) await recordClaimValuation(link.id, null).catch((error: unknown) =>
       logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'claim valuation could not be recorded'))
+  }
+}
+
+/** Who claimed a balance, per its claim operation on the ledger; null when that cannot be read now. */
+async function ledgerClaimant(balanceId: string): Promise<string | null> {
+  try {
+    return (await readDisposal(balanceId))?.claimant ?? null
+  } catch (error) {
+    logger.warn({ balanceId, reason: error instanceof Error ? error.message : 'unknown' }, 'claimant of a split-prize part could not be read')
+    return null
   }
 }
 
