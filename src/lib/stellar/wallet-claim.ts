@@ -1,6 +1,6 @@
 /** Ledger-enforced wallet claim. No link key can move this balance. */
 import { Operation, TransactionBuilder } from '@stellar/stellar-sdk'
-import type { ClaimContext, ClaimPlan, LedgerFacts } from './claim'
+import { claimedBalanceIds, type ClaimContext, type ClaimPlan, type LedgerFacts } from './claim'
 
 export function buildWalletClaim(context: ClaimContext, facts: LedgerFacts): ClaimPlan {
   if (context.conversion || context.memo) throw new Error('Wallet-bound claims receive the original asset in the assigned wallet.')
@@ -17,7 +17,7 @@ export function buildWalletClaim(context: ClaimContext, facts: LedgerFacts): Cla
     builder.addOperation(Operation.endSponsoringFutureReserves({ source: wallet }))
   }
   // Every unlocked tranche of a vesting link (D1), or the link's one balance.
-  for (const balanceId of context.balanceIds?.length ? context.balanceIds : [context.balanceId]) builder.addOperation(Operation.claimClaimableBalance({ balanceId, source: wallet }))
+  for (const balanceId of claimedBalanceIds(context)) builder.addOperation(Operation.claimClaimableBalance({ balanceId, source: wallet }))
   const tx = builder.setTimeout(180).build()
   return { xdr: tx.toXDR(), operations: tx.operations.length, needsRecipientSignature: true,
     recipientExists: facts.recipientExists, recipientTrusts: facts.recipientTrusts }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Asset, Keypair } from '@stellar/stellar-sdk'
 import Decimal from 'decimal.js'
-import { ACCOUNTS, JOURNAL_COLUMNS, buildAccountingExport, feeToXlm, fiatOf, journalLines, type ValuationRow } from '@/lib/api/valuations'
+import { ACCOUNTS, JOURNAL_COLUMNS, buildAccountingExport, feeToXlm, fiatOf, journalLines, valuedAmount, type ValuationRow } from '@/lib/api/valuations'
 import { parseAnchors, supportedCurrencies } from '@/lib/stellar/rates'
 import { verifyBytes } from '@/lib/api/audit-chain'
 
@@ -263,5 +263,16 @@ describe('accounting range', () => {
     const parsed = accountingQuerySchema.safeParse({ from: '2026-09-01', to: '2026-09-30' })
     expect(parsed.success && parsed.data.to?.toISOString()).toBe('2026-09-30T23:59:59.999Z')
     expect(accountingQuerySchema.safeParse({ to: 'nonsense' }).success).toBe(false)
+  })
+})
+
+describe('valuedAmount', () => {
+  it('values a single-payout link at its amount and a partly claimed split prize at its claimed parts (D1)', () => {
+    expect(valuedAmount({ amount: '10', status: 'CLAIMED' }).toFixed()).toBe('10')
+    expect(valuedAmount({ amount: '10', status: 'CLAIMED', tranches: [] }).toFixed()).toBe('10')
+    const tranches = [{ status: 'CLAIMED', amount: '2.5' }, { status: 'CLAIMED', amount: '2.5' }, { status: 'RECLAIMED', amount: '5' }]
+    expect(valuedAmount({ amount: '10', status: 'CLAIMED', tranches }).toFixed()).toBe('5')
+    // A wholly returned split prize is one reclaim of the whole amount.
+    expect(valuedAmount({ amount: '10', status: 'RECLAIMED', tranches: tranches.map((t) => ({ ...t, status: 'RECLAIMED' })) }).toFixed()).toBe('10')
   })
 })

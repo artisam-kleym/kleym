@@ -490,7 +490,8 @@ async function loadVestingClaim(link: VestingRow, loadBalance: BalanceLoader, le
    * Due: unlocked by the ledger's clock and not expiring inside the signing
    * window, so one tranche lapsing mid-signature cannot fail the whole round.
    */
-  const signingDeadline = new Date(ledgerTime.getTime() + SIGNING_WINDOW_MS)
+  // The envelope's maxTime runs from the server's clock, which leads the last ledger close by a few seconds.
+  const signingDeadline = new Date(Math.max(ledgerTime.getTime(), Date.now()) + SIGNING_WINDOW_MS + 10_000)
   const due = live.filter((t) => trancheState(t, ledgerTime) === 'unlocked' && t.expiresAt > signingDeadline)
   if (!due.length) {
     const next = live.filter((t) => trancheState(t, ledgerTime) === 'locked').map((t) => t.unlockAt!).sort((a, b) => a.getTime() - b.getTime())[0]
@@ -1104,10 +1105,11 @@ async function submitClaimUnobserved(
    */
   let vestingDelivered: string | null = null
   if (phase === 'claim' && vesting) {
-    vestingDelivered = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
+    const recorded = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
+    vestingDelivered = recorded.delivered
     if (vestingDelivered === null) {
       // A round that leaves parts for later is still a successful claim; the last round is counted below.
-      if (attempt.status !== 'SETTLED') trackClaim('claim_succeeded', ephemeralPublicKey)
+      if (recorded.fresh) trackClaim('claim_succeeded', ephemeralPublicKey)
       await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
       return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
     }
@@ -1255,18 +1257,19 @@ function envelopeBinding(
  * is the reclaim's business). The final round marks the link CLAIMED in the
  * SAME database transaction as its tranches, so a stop between the two can
  * never leave every tranche claimed under a link that is still ACTIVE.
- * Returns the amount delivered across all rounds when final, null otherwise.
+ * Returns the amount delivered across all rounds when final (null otherwise),
+ * and whether this call recorded the round (false when a concurrent submit had).
  */
 async function recordTrancheClaim(
   link: { id: string; campaignId: string; campaign: { organizationId: string | null; claimPolicy: ClaimPolicyRow; assetCode: string; assetIssuer: string | null } },
   transaction: Transaction,
   hash: string,
   claimedAt: Date | null,
-): Promise<string | null> {
+): Promise<{ delivered: string | null; fresh: boolean }> {
   const balanceIds = transaction.operations.flatMap((op) => (op.type === 'claimClaimableBalance' ? [op.balanceId] : []))
   const recipient = recipientOf(transaction)
-  const { claimed, remaining, delivered } = await prisma.$transaction(async (tx) => {
-    await tx.claimTranche.updateMany({
+  const { claimed, remaining, delivered, fresh } = await prisma.$transaction(async (tx) => {
+    const updated = await tx.claimTranche.updateMany({
       where: { linkId: link.id, balanceId: { in: balanceIds }, status: 'ACTIVE' },
       // Ledger time or nothing — never application time, as on the link.
       data: { status: 'CLAIMED', claimTxHash: hash, claimedAt },
@@ -1286,8 +1289,10 @@ async function recordTrancheClaim(
         },
       })
     }
-    return { claimed: rows.filter((t) => t.claimTxHash === hash).map((t) => t.index).sort((a, b) => a - b), remaining: open.length, delivered: total }
+    return { claimed: rows.filter((t) => t.claimTxHash === hash).map((t) => t.index).sort((a, b) => a - b), remaining: open.length, delivered: total, fresh: updated.count > 0 }
   })
+  // A concurrent submit of the same round already recorded it: no second audit or count.
+  if (!fresh) return { delivered: remaining === 0 ? delivered : null, fresh }
   logger.info({ linkId: link.id, campaignId: link.campaignId, hash, tranches: claimed, remaining }, 'vesting tranches claimed')
   if (remaining > 0) {
     await recordAudit({
@@ -1300,7 +1305,7 @@ async function recordTrancheClaim(
       ip: null,
     })
   }
-  return remaining === 0 ? delivered : null
+  return { delivered: remaining === 0 ? delivered : null, fresh }
 }
 
 /**
