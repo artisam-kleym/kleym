@@ -1,0 +1,72 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-28T06:24:57.095Z",
+  "commit": null,
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch -> confirmOne; prepareMaterialise(typed) -> submitClaim(materialise) -> prepareClaim(typed) -> submitClaim(claim), local database",
+  "sender": "GCJNHLP44Z7ZWRXLLKKRE34GHBQ7NUN6KNK5WGXG4YUTR6IDZWTOMDT3",
+  "sponsor": "GCALEEGSG5AL2BJBZIHBA5Q7VNDXFIOLCFLKZD5GHTDSKS4T64DPV7ZG",
+  "linkPublicKey": "GCEKTO7DDHRW2RQYREYHHWCPMMXGO7EBPIUT3WEDRNIEQPO44RA2HYUT",
+  "typedRecipient": "GAH553G6JQYKHQGVYKDJSYFU3YH6SFUHONP3M3XBDTNAJM5CMF2XBCKM",
+  "refusedNoTrustline": "GBKT4XCTCGPYRB3LWOXA3WR5AFIE37SOT5XQWXBDJHB5MVRQLLN5UGUM",
+  "refusedUnfunded": "GA7DRIFBA4QUN463LTEQP4REPBGESQBDFMXOCMHSFOHGA3V52ZJQH2F5",
+  "refusals": [
+    {
+      "stage": "typed address without a USDC trustline",
+      "reason": "recipient-unready",
+      "detail": "That account cannot receive USDC yet: it has no USDC trustline. Add USDC in that wallet first, or connect the wallet instead and Kleym sets it up for you."
+    },
+    {
+      "stage": "typed address that does not exist",
+      "reason": "recipient-unready",
+      "detail": "That account does not exist on this network yet. A typed address must be an active account that already holds USDC. Connect a wallet instead and Kleym sets it up for you."
+    }
+  ],
+  "claim": {
+    "hash": "70b1926af17b2483266aa40289845c88fe40401cf657b2ac47fdd516abb4be7e",
+    "operations": 4,
+    "recipientSigned": false,
+    "usdcBefore": "0.0000000",
+    "usdcAfter": "1.0000000",
+    "link": {
+      "status": "CLAIMED",
+      "claimedBy": "GAH553G6JQYKHQGVYKDJSYFU3YH6SFUHONP3M3XBDTNAJM5CMF2XBCKM",
+      "claimTxHash": "70b1926af17b2483266aa40289845c88fe40401cf657b2ac47fdd516abb4be7e"
+    }
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "793a98dcab1cd07b7a90cce20ef802525a1559e327384266dbc41364d824cd1a",
+      "ledger": 6483082,
+      "successful": true
+    },
+    {
+      "stage": "recipient adds the USDC trustline in its own wallet (before the claim)",
+      "hash": "52165bdbdda43252275f2a2b4537925ea777eebbeb7493c5fedf21a355f04b11",
+      "ledger": 6483083,
+      "successful": true
+    },
+    {
+      "stage": "funding (app path, sponsored)",
+      "hash": "55088519842d6a2874df4cf029160cbf00df58b10b657274a6f27db435c88972",
+      "ledger": 6483084,
+      "successful": true
+    },
+    {
+      "stage": "TX1 (temporary account)",
+      "hash": "86974f3b4cb08769d6d047cf84ee90c80555711f47b97f2139b896f8462808c5",
+      "ledger": 6483085,
+      "successful": true
+    },
+    {
+      "stage": "TX2 (claim to the typed address; sponsor and link key sign)",
+      "hash": "70b1926af17b2483266aa40289845c88fe40401cf657b2ac47fdd516abb4be7e",
+      "ledger": 6483087,
+      "successful": true
+    }
+  ]
+}
