@@ -17,6 +17,8 @@ export interface TypedAddressInput {
   ephemeralPublicKey: string
   /** The assigned wallet of an assigned-wallet link; null for open and claim-code links. */
   assignedWallet: string | null
+  /** The campaign's claim policy as stored (OPEN, CODE, EMAIL, PASSKEY, WALLET). */
+  policy: string
   assetCode: string
   amount: string
 }
@@ -29,6 +31,7 @@ export function typedAddressRefusal(input: TypedAddressInput, readiness: Recipie
       ? 'This link pays its assigned wallet, and that wallet must approve the claim. Connect it in Varial Wallet instead of typing it.'
       : 'This link can only be claimed by the wallet it was assigned to. A typed address cannot claim it.'
   }
+  if (input.policy !== 'OPEN' && input.policy !== 'CODE') return 'This link cannot be claimed to a typed address. Connect a wallet instead.'
   if (!readiness) return null
   if (!readiness.exists) {
     return 'That account does not exist on this network yet. A typed address must be an active account that already holds ' +

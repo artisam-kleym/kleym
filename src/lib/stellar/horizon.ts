@@ -143,16 +143,27 @@ export async function recipientReadiness(publicKey: string, asset: Asset, amount
     if (status === 404 || (error as { name?: string })?.name === 'NotFoundError') return { exists: false, trusts: false, authorized: false, room: false }
     throw error
   }
+  return readinessOf(account.balances as unknown as TrustlineRow[], asset, amount)
+}
+
+/** One balance line as Horizon returns it; only the fields readiness needs. */
+export interface TrustlineRow { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string; limit?: string; buying_liabilities?: string; is_authorized?: boolean }
+
+/**
+ * Readiness from an existing account's balance lines. A trustline is credited
+ * only while `balance + buying_liabilities + amount ≤ limit`, so open buy
+ * offers count against the room; a line authorized only to maintain
+ * liabilities cannot receive.
+ */
+export function readinessOf(balances: TrustlineRow[], asset: Asset, amount: string): RecipientReadiness {
   if (asset.isNative()) return { exists: true, trusts: true, authorized: true, room: true }
-  const line = account.balances.find((balance) =>
-    'asset_code' in balance && balance.asset_code === asset.getCode() && balance.asset_issuer === asset.getIssuer()) as
-    { balance: string; limit?: string; is_authorized?: boolean } | undefined
+  const line = balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())
   if (!line) return { exists: true, trusts: false, authorized: false, room: false }
   return {
     exists: true,
     trusts: true,
     authorized: line.is_authorized !== false,
-    room: line.limit === undefined || new Decimal(line.limit).minus(line.balance).gte(amount),
+    room: line.limit === undefined || new Decimal(line.limit).minus(line.balance).minus(line.buying_liabilities ?? '0').gte(amount),
   }
 }
 

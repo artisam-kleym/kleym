@@ -9,7 +9,7 @@
  * No seed arrives here. The client sends the ephemeral PUBLIC key, derived in
  * the browser from the URL fragment.
  */
-import { Account, Asset, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import { Account, Asset, StrKey, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import Decimal from 'decimal.js'
 import { z } from 'zod'
 import { prisma } from '@/lib/db/client'
@@ -45,7 +45,8 @@ export const materialiseSchema = z
   .object({
     ephemeralPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)'),
     /** Typed address (#163): checked against the ledger before TX1 is built. Covered by the prepare proof. */
-    recipientPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)').optional(),
+    recipientPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)')
+      .refine((key) => StrKey.isValidEd25519PublicKey(key), 'must be a valid Stellar public key').optional(),
   })
   .strict()
 
@@ -275,6 +276,8 @@ interface LinkForClaim {
   receiveAs: Asset[]
   /** Whether the sender allows claiming to an exchange address plus memo (#75). */
   exchangeDeposit: boolean
+  /** The campaign's claim policy (#79), for rules that depend on it (#163). */
+  claimPolicy: string
 }
 
 /**
@@ -456,6 +459,7 @@ export async function loadClaimable(
       sponsorPublicKey: sponsor.publicKey,
       receiveAs: receiveAsAssets(link.campaign.receiveAsAssets),
       exchangeDeposit: link.campaign.allowExchangeDeposit,
+      claimPolicy: link.campaign.claimPolicy,
     },
   }
 }
@@ -465,7 +469,7 @@ type VestingRow = {
   campaignId: string
   recipientPublicKey: string | null
   tranches: { index: number; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date; balanceId: string | null; status: string }[]
-  campaign: { assetCode: string; assetIssuer: string | null; expiresAt: Date; sponsorPublicKey: string | null; senderPublicKey: string; receiveAsAssets: string[]; allowExchangeDeposit: boolean }
+  campaign: { assetCode: string; assetIssuer: string | null; expiresAt: Date; sponsorPublicKey: string | null; senderPublicKey: string; receiveAsAssets: string[]; allowExchangeDeposit: boolean; claimPolicy: string }
 }
 
 /**
@@ -559,6 +563,7 @@ async function loadVestingClaim(link: VestingRow, loadBalance: BalanceLoader, le
       sponsorPublicKey: sponsor.publicKey,
       receiveAs: [],
       exchangeDeposit: false,
+      claimPolicy: link.campaign.claimPolicy,
     },
   }
 }
@@ -770,7 +775,7 @@ async function prepareMaterialiseUnobserved(ephemeralPublicKey: string, typedRec
  * it can.
  */
 async function typedRecipientProblem(link: LinkForClaim, ephemeralPublicKey: string, address: string): Promise<Outcome<never> | null> {
-  const input = { address, ephemeralPublicKey, assignedWallet: link.recipientPublicKey, assetCode: link.asset.isNative() ? 'XLM' : link.asset.getCode(), amount: link.amount }
+  const input = { address, ephemeralPublicKey, assignedWallet: link.recipientPublicKey, policy: link.claimPolicy, assetCode: link.asset.isNative() ? 'XLM' : link.asset.getCode(), amount: link.amount }
   const early = typedAddressRefusal(input, null)
   if (early) return conflict(early, 'recipient-unready')
   const readiness = await recipientReadiness(address, link.asset, link.amount)

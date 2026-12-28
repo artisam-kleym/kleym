@@ -616,9 +616,14 @@ function TypedAddressForm({ link, onTypedAddress, restore, disabled }: {
   const [address, setAddress] = useState(restore ?? '')
   const [step, setStep] = useState<'type' | 'confirm'>('type')
   const [confirmed, setConfirmed] = useState(false)
+  // The shape error waits for the recipient to leave the field or ask to review, not every keystroke.
+  const [touched, setTouched] = useState(false)
+  const confirmHeading = useRef<HTMLParagraphElement>(null)
   const trimmed = address.trim()
   const valid = StrKey.isValidEd25519PublicKey(trimmed)
   const amount = link.schedule.length ? unlockedAmount(link) : link.amount
+  const showError = touched && trimmed.length > 0 && !valid
+  useEffect(() => { if (step === 'confirm') confirmHeading.current?.focus() }, [step])
 
   if (!open) {
     return (
@@ -633,34 +638,37 @@ function TypedAddressForm({ link, onTypedAddress, restore, disabled }: {
     <div className="flex flex-col gap-md rounded-lg border border-outline-variant bg-surface-container-low p-md" data-testid="typed-form">
       <p className="text-label-md font-semibold text-on-surface">Claim to a Stellar address</p>
       <p className="text-body-md text-on-surface-variant">
-        For an account that already holds {link.assetCode}. Kleym checks the account on Stellar before anything is sent, and you do not sign anything.
+        For an account that already accepts {link.assetCode}. Kleym checks the account on Stellar before anything is sent, and you do not sign anything.
         A claim cannot be undone, so check the address carefully.
       </p>
       {step === 'type' ? (
         <>
           <label className="flex flex-col gap-xs">
             <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Your Stellar address</span>
-            <input value={address} onChange={(e) => { setAddress(e.target.value); setConfirmed(false) }} placeholder="G…" spellCheck={false}
-              autoComplete="off" autoCapitalize="characters" data-testid="typed-address"
+            <input value={address} onChange={(e) => { setAddress(e.target.value); setConfirmed(false) }} onBlur={() => setTouched(true)} placeholder="G…" spellCheck={false}
+              autoComplete="off" autoCapitalize="characters" data-testid="typed-address" aria-invalid={showError} aria-describedby={showError ? 'typed-address-error' : undefined}
               className="min-h-11 rounded-lg border border-outline bg-surface px-3 font-mono text-label-md text-on-surface" />
           </label>
-          {trimmed.length > 0 && !valid && (
-            <p role="alert" className="text-label-sm text-error">That is not a Stellar address. It starts with G and has 56 characters.</p>
+          {showError && (
+            <p id="typed-address-error" role="alert" className="text-label-sm text-error">That is not a Stellar address. It starts with G and has 56 characters.</p>
           )}
-          <Button variant="secondary" onClick={() => setStep('confirm')} disabled={!valid} data-testid="typed-review">Check this address</Button>
+          <Button variant="secondary" onClick={() => { setTouched(true); if (valid) setStep('confirm') }} disabled={trimmed.length === 0} data-testid="typed-review">Review this address</Button>
         </>
       ) : (
         <>
           <div className="flex flex-col gap-xs">
-            <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Confirm this address</span>
+            <p ref={confirmHeading} tabIndex={-1} className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Confirm this address</p>
             <p className="break-words rounded-lg border border-outline bg-surface p-sm font-mono text-label-md text-on-surface" data-testid="typed-full" data-address={trimmed}>
               {groupsOf4(trimmed)}
             </p>
           </div>
           <label className="flex items-start gap-sm text-body-md text-on-surface">
             <input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="typed-confirm" />
-            <span>I checked every character. This is my account, and it already holds {link.assetCode}.</span>
+            <span>I checked every character. This is my account, and it already accepts {link.assetCode} (it has a {link.assetCode} trustline).</span>
           </label>
+          {link.receiveAs.length > 0 && (
+            <p className="text-body-md text-on-surface-variant" data-testid="typed-as-sent">A typed address receives {link.assetCode}, as sent. To receive another currency, connect a wallet instead.</p>
+          )}
           <Button variant="claim" className="w-full" onClick={() => onTypedAddress(trimmed)} disabled={!confirmed || disabled} data-testid="typed-claim">
             Claim {amount} {link.assetCode} to this address
           </Button>

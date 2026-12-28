@@ -8,9 +8,9 @@ connecting a wallet.
 
 - Under the Connect button: **No wallet here? Type your Stellar address instead.**
 - They type the address (`G…`, 56 characters; anything else is refused as typed),
-  press **Check this address**, and see the full address in groups of four.
-- They tick **I checked every character. This is my account, and it already holds
-  USDC.** Only then is **Claim … to this address** enabled.
+  press **Review this address** (a malformed address is refused when they leave the field or press the button), and see the full address in groups of four.
+- They tick **I checked every character. This is my account, and it already accepts
+  USDC (it has a USDC trustline).** Only then is **Claim … to this address** enabled.
 - A refusal brings them back to the panel with the address still filled in and the
   reason in words; their funds are untouched.
 
@@ -18,7 +18,8 @@ connecting a wallet.
 
 - Nothing in a typed-address claim may need the recipient's signature. So the account
   must **already exist** and **already accept the campaign asset**: a trustline for it,
-  authorized by the issuer, with room for the amount (`recipientReadiness` in
+  authorized by the issuer, with room for the amount after any open buy offers (buying
+  liabilities) (`recipientReadiness` in
   `src/lib/stellar/horizon.ts`, one fresh ledger read).
 - The check runs at TX1's prepare (`POST /api/claims/prepare/materialise` with
   `recipientPublicKey`), **before** TX1 is built or anything is signed, and again at
@@ -26,7 +27,8 @@ connecting a wallet.
   is `409 conflict/recipient-unready`.
 - TX2 for a typed address is signed by the sponsor and the link key only; a plan that
   would need the recipient's signature is refused, not sent.
-- The typed address is covered by the link-key prepare proof, like a connected wallet's.
+- The typed address, and on TX2 the typed mode, are covered by the link-key prepare proof.
+- Only open and claim-code links: the server refuses a typed address on any other policy.
 - **Assigned-wallet links** accept only their own wallet, which must approve the claim:
   the page does not offer a typed address there, and the server refuses one, even the
   assigned address itself.

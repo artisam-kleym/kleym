@@ -280,6 +280,18 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
    * separate guess: `ready` runs the whole thing, `preparing` resumes at TX2
    * with the wallet and ephemeral account already in place.
    */
+  /**
+   * Typed address (#163): leaving the flow for `ready` (or a gate) without a
+   * claim. The panel re-opens with the address, and nothing typed is carried
+   * into whatever the recipient does next.
+   */
+  const keepTyped = () => {
+    if (!typed.current) return
+    setTypedRestore(typed.current)
+    typed.current = null
+    recipient.current = null
+  }
+
   const run = useCallback(async (from: ClaimState = 'ready') => {
     const secret = seed.current
     const ephemeralPublicKey = ephemeral.current
@@ -377,7 +389,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
             return setState('ready')
           }
           // Vesting (D1): nothing unlocked yet. Nothing was built; back to `ready`, which says when.
-          return setState(isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type))
+          const back = isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type)
+          if (back === 'ready' || back === 'otp_required' || back === 'code_required' || back === 'passkey_required') keepTyped()
+          return setState(back)
         }
         const body = await prepared.json()
 
@@ -467,7 +481,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
           return setState('ready')
         }
         setError(p.detail)
-        return setState(isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type))
+        const back = isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type)
+        if (back === 'ready' || back === 'otp_required' || back === 'code_required' || back === 'passkey_required') keepTyped()
+        return setState(back)
       }
       const plan = await prepared.json()
 

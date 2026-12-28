@@ -575,7 +575,12 @@ test.describe('typed-address claim (#163)', () => {
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ alreadyExists: true, xdr: null, operations: 0 }) })
     })
     await page.route('**/api/claims/prepare/claim', (route) => {
-      seen.claim = route.request().postDataJSON()
+      const request = route.request(), input = request.postDataJSON(), headers = request.headers()
+      seen.claim = input
+      // TX2's proof covers the typed mode as well as the address.
+      const message = prepareProofMessage(new URL(request.url()).origin, 'testnet', 'claim', Number(headers['x-kleym-proof-expires']), input)
+      expect(message).toContain('"typed":true')
+      expect(Keypair.fromPublicKey(PUBLIC_KEY).verify(Buffer.from(message), Buffer.from(headers['x-kleym-link-proof'], 'base64'))).toBe(true)
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...plan, xdr: envelope.toXDR(), conversion: null, memo: null, tranches: null }) })
     })
     let submitted = 0
@@ -589,7 +594,9 @@ test.describe('typed-address claim (#163)', () => {
     await page.goto(`/claim#s=${SEED}`)
     await page.getByTestId('typed-open').click()
     await page.getByTestId('typed-address').fill(recipient.publicKey().slice(0, 20))
-    await expect(page.getByTestId('typed-review')).toBeDisabled()
+    await page.getByTestId('typed-review').click()
+    await expect(page.getByText('That is not a Stellar address.')).toBeVisible()
+    await expect(page.getByTestId('typed-full')).toHaveCount(0)
     await page.getByTestId('typed-address').fill(recipient.publicKey())
     await page.getByTestId('typed-review').click()
     await expect(page.getByTestId('typed-full')).toHaveAttribute('data-address', recipient.publicKey())
