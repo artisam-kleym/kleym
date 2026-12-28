@@ -82,12 +82,24 @@ export type ValuationDb = Pick<typeof prisma, 'claimLink' | 'reclaimBatch' | 'va
  * The row is written even when no price came back, so "unpriced" is a row
  * the pass can find, not an absence.
  */
+/**
+ * What a settled link moved. A split prize (D1) that reads CLAIMED moved only
+ * its claimed parts: a part that lapsed returns through the reclaim batch,
+ * which is valued on its own, so counting the whole prize here would value
+ * the returned parts twice.
+ */
+export function valuedAmount(link: { amount: { toString(): string }; status: string; tranches?: { status: string; amount: { toString(): string } }[] }): Decimal {
+  if (link.status !== 'CLAIMED' || !link.tranches?.length) return new Decimal(link.amount.toString())
+  return link.tranches.filter((t) => t.status === 'CLAIMED').reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0))
+}
+
 export async function recordClaimValuation(linkId: string, feeCharged: string | number | null | undefined, rates: RateSource = dexRates, db: ValuationDb = prisma): Promise<void> {
   const link = await db.claimLink.findUnique({
     where: { id: linkId },
     select: {
       id: true, amount: true, status: true, ledgerSettledAt: true, claimTxHash: true,
       campaign: { select: { id: true, assetCode: true, assetIssuer: true, organization: { select: { id: true, reportingCurrency: true } } } },
+      tranches: { select: { status: true, amount: true } },
     },
   })
   if (!link || (link.status !== 'CLAIMED' && link.status !== 'RECLAIMED') || !link.ledgerSettledAt || !link.claimTxHash) return
@@ -99,7 +111,7 @@ export async function recordClaimValuation(linkId: string, feeCharged: string | 
     create: {
       organizationId: link.campaign.organization.id, campaignId: link.campaign.id, linkId: link.id, kind: link.status === 'CLAIMED' ? 'CLAIM' : 'RECLAIM',
       valuedAt: link.ledgerSettledAt, timeSource: 'ledger', feeKnown: feeCharged != null, assetCode: link.campaign.assetCode, assetIssuer: link.campaign.assetIssuer,
-      amount: new Decimal(link.amount.toString()).toFixed(), feeXlm: feeToXlm(feeCharged).toFixed(), currency,
+      amount: valuedAmount(link).toFixed(), feeXlm: feeToXlm(feeCharged).toFixed(), currency,
       rate: priced.rate, xlmRate: priced.xlmRate, rateSource: priced.rateSource, rateWindow: priced.rateWindow,
       xlmRateSource: priced.xlmRateSource, xlmRateWindow: priced.xlmRateWindow, transactionHash: link.claimTxHash,
     },

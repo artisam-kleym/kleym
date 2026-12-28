@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   CLAIM_STATES,
   TERMINAL_STATES,
+  isLocked,
   isNotReady,
   isTerminal,
   retryTarget,
@@ -127,5 +128,13 @@ describe('reading a problem response', () => {
     expect(stateFromProblem(notReady.status, notReady.type)).toBe('failed')
     expect(isNotReady(409, CLAIM_CONFLICT_TYPE.expired)).toBe(false)
     expect(isNotReady(200, CLAIM_CONFLICT_TYPE['not-ready'])).toBe(false)
+  })
+
+  // Vesting (D1): nothing unlocked yet is a wait, not a failure; the page returns to ready.
+  it('tells a locked refusal apart from a real conflict', async () => {
+    const locked = await emitted('locked')
+    expect(isLocked(locked.status, locked.type)).toBe(true)
+    expect(isLocked(409, CLAIM_CONFLICT_TYPE['not-ready'])).toBe(false)
+    expect(isLocked(200, CLAIM_CONFLICT_TYPE.locked)).toBe(false)
   })
 })

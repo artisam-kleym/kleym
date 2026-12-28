@@ -2,6 +2,7 @@ import { clsx } from 'clsx'
 import { LocalTime, StateBadge, StellarAddress } from '@/components/ui'
 import type { loadCampaignDetail } from '@/lib/api/campaign-detail'
 import { linkState } from '@/lib/campaign/plain-words'
+import { trancheState } from '@/lib/campaign/tranches'
 import { explorerTxUrl } from '@/lib/stellar/explorer'
 import { CopyLink } from './links-access'
 import { SuspendLinkButton } from './links/suspend-link-button'
@@ -16,6 +17,29 @@ const COLUMNS = {
   full: 'lg:grid-cols-[minmax(0,1fr)_150px_130px_170px_300px]',
 }
 const TEXT_LINK = 'inline-flex min-h-11 items-center text-label-md text-primary underline underline-offset-4'
+
+const PART_WORDS = { claimed: 'Claimed', unlocked: 'Ready to claim', locked: 'Locked', expired: 'Not claimed' } as const
+
+/** Vesting (D1): each part of a link, and what happened to it. Returned parts link to the refund. */
+function Parts({ tranches, assetCode, network }: { tranches: Link['tranches']; assetCode: string; network: string }) {
+  const now = new Date()
+  return (
+    <ol className="mt-xs flex flex-col text-label-md font-normal text-on-surface-variant" data-testid="link-parts">
+      {tranches.map((t) => {
+        const state = trancheState(t, now)
+        return (
+          <li key={t.index} data-state={t.status === 'RECLAIMED' ? 'returned' : state}>
+            Part {t.index}: {t.amount.toFixed()} {assetCode} · {t.status === 'RECLAIMED'
+              ? t.reclaimTxHash ? <a href={explorerTxUrl(network, t.reclaimTxHash)} target="_blank" rel="noopener noreferrer" className="underline">Returned</a> : 'Returned'
+              : state === 'locked' && t.unlockAt ? <>Unlocks <LocalTime iso={t.unlockAt.toISOString()} /></>
+              : state === 'claimed' && t.claimTxHash ? <a href={explorerTxUrl(network, t.claimTxHash)} target="_blank" rel="noopener noreferrer" className="underline">Claimed</a>
+              : PART_WORDS[state]}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 /** Everyone in a campaign: rows on a wide screen, stacked on a phone. `full` adds what only the complete list needs. */
 export function PeopleList({ campaign, links, full = false, canTurnOff = false }: {
@@ -42,6 +66,7 @@ export function PeopleList({ campaign, links, full = false, canTurnOff = false }
                 {name}
                 {note && <span className="block text-label-md font-normal text-on-surface-variant">{note}</span>}
                 {link.recipientPublicKey && <span className="block text-label-md font-normal text-on-surface-variant">Only for <StellarAddress value={link.recipientPublicKey} /></span>}
+                {link.tranches.length > 0 && <Parts tranches={link.tranches} assetCode={campaign.assetCode} network={campaign.network} />}
               </span>
               <span className="break-all text-right text-on-surface lg:text-left">{link.amount.toFixed()} {campaign.assetCode}</span>
               <span><StateBadge {...linkState({ status: link.status, suspendedAt: link.suspendedAt ?? campaign.suspendedAt }, campaign.expired)} /></span>
