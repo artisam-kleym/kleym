@@ -377,6 +377,21 @@ test.describe('states', () => {
     await expect(page.getByTestId('claim-connect')).toBeDisabled()
   })
 
+  // #179 F8: a page left open across an unlock enables Claim without reopening the link.
+  test('a page left open across an unlock enables Claim when the part unlocks', async ({ page }) => {
+    await page.clock.install({ time: new Date('2027-01-09T23:59:00.000Z') })
+    await stubResolve(page, { ...CLAIMABLE, amount: '10', schedule: [
+      { index: 1, amount: '5', unlockAt: '2027-01-10T00:00:00.000Z', state: 'locked' },
+      { index: 2, amount: '5', unlockAt: '2027-01-20T00:00:00.000Z', state: 'locked' },
+    ] })
+    await page.goto(`/claim#s=${SEED}`)
+    await expect(page.getByTestId('claim-state')).toHaveAttribute('data-state', 'ready')
+    await expect(page.getByTestId('claim-connect')).toBeDisabled()
+    await page.clock.runFor(70_000)
+    await expect(page.getByTestId('claim-locked')).toBeHidden()
+    await expect(page.getByTestId('claim-connect')).toBeEnabled()
+  })
+
   test('an unavailable link reaches invalid', async ({ page }) => {
     await stubResolve(page, UNAVAILABLE)
     await page.goto(`/claim#s=${SEED}`)

@@ -14,6 +14,7 @@ import { clearFragment, readFragment } from '@/lib/claim/fragment'
 import { claimTraceHeaders } from '@/lib/claim/trace'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
 import { claimProofClock } from '@/lib/claim/proof-clock'
+import { msUntilNextUnlock, unlockDue } from '@/lib/claim/schedule-clock'
 import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isLocked, isNotReady, isRecipientRefused, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
 import { ClaimScreen, type Deposit, type DepositDraft, type LinkDetails, type ReceiveAsOption, type ReceiveAsQuote } from './screens'
 import type { DepositMemo } from '@/lib/stellar/memo'
@@ -216,6 +217,26 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       cancelled = true
     }
   }, [resolveAttempt])
+
+  /*
+   * Vesting (#179 F8): a page left open across an unlock moves that part to
+   * unlocked when its time passes, so Claim enables without reopening the
+   * link. Prepare still checks the ledger's close time and refuses if early.
+   */
+  const schedule = link?.schedule
+  useEffect(() => {
+    if (!schedule) return
+    const wait = msUntilNextUnlock(schedule, Date.now())
+    if (wait === null) return
+    const timer = window.setTimeout(() => {
+      setLink((current) => {
+        if (!current) return current
+        const next = unlockDue(current.schedule, Date.now())
+        return next === current.schedule ? current : { ...current, schedule: next }
+      })
+    }, wait)
+    return () => window.clearTimeout(timer)
+  }, [schedule])
 
   /*
    * Another link opened in this tab changes only the fragment, which loads
