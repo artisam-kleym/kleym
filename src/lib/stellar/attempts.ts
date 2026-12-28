@@ -139,7 +139,8 @@ export async function executeAttempt(
     if (confirmed && confirmed.hash === saved.transactionHash && confirmed.successful) result = { ...result, ...confirmed }
   }
   await prisma.ledgerAttempt.updateMany({
-    where: { scope: saved.scope, transactionHash: saved.transactionHash },
+    // Never back from SETTLED: a concurrent submit of the same bytes may have completed it already, and SETTLED gates the claim's side effects.
+    where: { scope: saved.scope, transactionHash: saved.transactionHash, status: { not: 'SETTLED' } },
     data: { status: result.successful ? 'CONFIRMED' : 'FAILED', ledger: result.ledger ?? null,
       resultXdr: result.resultXdr ?? null, feeCharged: result.feeCharged == null ? null : String(result.feeCharged),
       ledgerSettledAt: ledgerSettlementTime(result.settledAt), observedAt: new Date() },

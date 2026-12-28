@@ -551,6 +551,78 @@ async function vestingClaims(): Promise<void> {
     done.claimTxHash === last.value.hash && done.deliveredAmount?.toString() === '2.5' && done.claimedBy === recipient, JSON.stringify(done))
   check('and resolve now answers like any claimed link', JSON.stringify(await resolveLink(link.key)) === JSON.stringify(unavailableLink()))
 
+  // #182 F2: reconciliation records the last round from the ledger, and settles the link, while its submit is in flight.
+  {
+    const { settleVestingLinks } = await import('../src/lib/api/reclaim')
+    const raced = await vestingLink()
+    const racedPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: raced.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: raced.balances[0]!,
+      balanceIds: raced.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const racedAttempt = await prepareAttempt(`claim:${raced.id}:r0`, raced.campaignId, 'CLAIM', racedPlan.xdr, { requiredSigners: [sponsor.publicKey(), raced.key] })
+    const racedTx = TransactionBuilder.fromXDR(racedAttempt.preparedXdr, Networks.TESTNET)
+    racedTx.sign(sponsor, raced.pair)
+    const reconcileDuringSubmit = async (t: { hash: () => Buffer; sequence: string }) => {
+      const landed = await accept(t)
+      // What reconcileVestingLink writes for parts it finds claimed on the ledger, then the settle it runs.
+      await prisma.claimTranche.updateMany({ where: { linkId: raced.id }, data: { status: 'CLAIMED', claimTxHash: landed.hash, claimedAt: new Date() } })
+      await settleVestingLinks(raced.campaignId, { linkIds: [raced.id], claimantOf: async () => recipient })
+      return landed
+    }
+    const racedSubmit = await submitClaim(raced.key, racedTx.toXDR(), 'claim', reconcileDuringSubmit)
+    const racedRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: raced.id }, select: { status: true, deliveredAmount: true } })
+    check('a last round reconciliation settled mid-submit still completes: ok, CLAIMED for the whole amount', racedSubmit.kind === 'ok' &&
+      racedRow.status === 'CLAIMED' && racedRow.deliveredAmount?.toString() === '2.5', JSON.stringify({ racedSubmit, racedRow }).slice(0, 200))
+    const racedAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: raced.id } })
+    check('and its submit still writes the link.claim audit row, once', racedAudits === 1, `${racedAudits}`)
+    const racedReplay = await submitClaim(raced.key, racedTx.toXDR(), 'claim', accept)
+    const racedAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: raced.id } })
+    check('a later replay of the same round adds nothing', racedReplay.kind === 'ok' && racedReplay.value.replay && racedAuditsAfter === 1, `${racedAuditsAfter}`)
+
+    // #184 F1: the last round is already recorded and the link settled, but its attempt is still CONFIRMED: the submit
+    // that recorded it stopped, or has not settled yet. A retry (or the attempt-recovery worker) completes it, once.
+    const stuck = await vestingLink()
+    const stuckPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: stuck.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: stuck.balances[0]!,
+      balanceIds: stuck.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const stuckAttempt = await prepareAttempt(`claim:${stuck.id}:r0`, stuck.campaignId, 'CLAIM', stuckPlan.xdr, { requiredSigners: [sponsor.publicKey(), stuck.key] })
+    const stuckTx = TransactionBuilder.fromXDR(stuckAttempt.preparedXdr, Networks.TESTNET)
+    stuckTx.sign(sponsor, stuck.pair)
+    const settledAt = new Date(Date.now() - 5_000)
+    await prisma.ledgerAttempt.update({ where: { scope: stuckAttempt.scope }, data: { status: 'CONFIRMED', submittedXdr: stuckTx.toXDR(), ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.updateMany({ where: { linkId: stuck.id }, data: { status: 'CLAIMED', claimTxHash: stuckAttempt.transactionHash, claimedAt: settledAt } })
+    await settleVestingLinks(stuck.campaignId, { linkIds: [stuck.id], claimantOf: async () => recipient })
+    const [retry, retryTwin] = await Promise.all([submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept), submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept)])
+    const stuckAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: stuck.id } })
+    const stuckRound = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: stuckAttempt.scope }, select: { status: true } })
+    check('a recorded last round whose attempt is still CONFIRMED is completed by a retry, once, even by two at once', retry.kind === 'ok' && retryTwin.kind === 'ok' &&
+      stuckAudits === 1 && stuckRound.status === 'SETTLED', JSON.stringify({ retry, retryTwin, stuckAudits, stuckRound }).slice(0, 240))
+    const stuckAgain = await submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept)
+    const stuckAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: stuck.id } })
+    check('and a later replay of it adds nothing', stuckAgain.kind === 'ok' && stuckAgain.value.replay && stuckAuditsAfter === 1, `${stuckAuditsAfter}`)
+
+    // #184 F5: every part recorded but the link not settled yet (reconciliation between its two writes): a retry there
+    // must leave the attempt CONFIRMED, so whoever settles it next still completes the link.
+    const gap = await vestingLink()
+    const gapPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: gap.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: gap.balances[0]!,
+      balanceIds: gap.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const gapAttempt = await prepareAttempt(`claim:${gap.id}:r0`, gap.campaignId, 'CLAIM', gapPlan.xdr, { requiredSigners: [sponsor.publicKey(), gap.key] })
+    const gapTx = TransactionBuilder.fromXDR(gapAttempt.preparedXdr, Networks.TESTNET)
+    gapTx.sign(sponsor, gap.pair)
+    await prisma.ledgerAttempt.update({ where: { scope: gapAttempt.scope }, data: { status: 'CONFIRMED', submittedXdr: gapTx.toXDR(), ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.updateMany({ where: { linkId: gap.id }, data: { status: 'CLAIMED', claimTxHash: gapAttempt.transactionHash, claimedAt: settledAt } })
+    const early = await submitClaim(gap.key, gapTx.toXDR(), 'claim', accept)
+    const gapRound = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: gapAttempt.scope }, select: { status: true } })
+    check('a retry before the link is settled answers as a replay and leaves the attempt CONFIRMED', early.kind === 'ok' && early.value.replay && gapRound.status === 'CONFIRMED', JSON.stringify({ early, gapRound }).slice(0, 200))
+    await settleVestingLinks(gap.campaignId, { linkIds: [gap.id], claimantOf: async () => recipient })
+    const gapDone = await submitClaim(gap.key, gapTx.toXDR(), 'claim', accept)
+    const gapAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: gap.id } })
+    check('and once the link is settled, the next retry completes it, once', gapDone.kind === 'ok' && !gapDone.value.replay && gapAudits === 1, `${gapAudits}`)
+  }
+
   // Another link's tranche envelope, posted under this link's key, is not this link's.
   const other = await vestingLink()
   const foreignPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),

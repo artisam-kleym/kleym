@@ -984,6 +984,16 @@ const submitToHorizon: Submitter = async (transaction) => {
   return { hash: response.hash, successful: true, ledger: response.ledger, feeCharged: feeChargedOf(response.result_xdr), resultXdr: response.result_xdr }
 }
 
+const submitLinkSelect = {
+  id: true, recipientPublicKey: true, amount: true, status: true, campaignId: true, claimTxHash: true, claimedBy: true, balanceId: true, suspendedAt: true, deliveredAmount: true,
+  tranches: { select: { index: true, balanceId: true, status: true, claimTxHash: true } },
+  campaign: { select: { network: true, sponsorPublicKey: true, suspendedAt: true, expiresAt: true, assetCode: true, assetIssuer: true, claimPolicy: true, organizationId: true } },
+} satisfies Prisma.ClaimLinkSelect
+type SubmitLink = Prisma.ClaimLinkGetPayload<{ select: typeof submitLinkSelect }>
+
+/** What the ledger did, from this submit's result or the attempt row that recorded it. */
+type Landed = { hash: string; resultXdr?: string; settledAt?: string; feeCharged?: string | number | null }
+
 async function submitClaimUnobserved(
   ephemeralPublicKey: string,
   signedXdr: string,
@@ -991,14 +1001,7 @@ async function submitClaimUnobserved(
   submit: Submitter = submitToHorizon,
   lookup: AttemptLookup = submit === submitToHorizon ? lookupAttempt : async () => null,
 ): Promise<Outcome<Submitted>> {
-  const link = await prisma.claimLink.findUnique({
-    where: { ephemeralPublicKey },
-    select: {
-      id: true, recipientPublicKey: true, amount: true, status: true, campaignId: true, claimTxHash: true, claimedBy: true, balanceId: true, suspendedAt: true,
-      tranches: { select: { index: true, balanceId: true, status: true, claimTxHash: true } },
-      campaign: { select: { network: true, sponsorPublicKey: true, suspendedAt: true, expiresAt: true, assetCode: true, assetIssuer: true, claimPolicy: true, organizationId: true } },
-    },
-  })
+  const link = await prisma.claimLink.findUnique({ where: { ephemeralPublicKey }, select: submitLinkSelect })
   if (!link) return { kind: 'not-found' }
 
   if ((link.campaign.claimPolicy === 'WALLET') !== !!link.recipientPublicKey) {
@@ -1068,6 +1071,33 @@ async function submitClaimUnobserved(
   const hash = transaction.hash().toString('hex')
   // A round already recorded: answer it as the replay it is, before the scope moves on.
   if (vesting && link.tranches.some((t) => t.claimTxHash === hash)) {
+    /*
+     * The link's LAST round, recorded but not completed: reconciliation
+     * recorded it from the ledger, or another submit recorded it and has not
+     * settled its attempt yet. Whoever settles the round's attempt completes
+     * the link, here as further down, so a retry or the attempt-recovery
+     * worker still sends its audit row, webhook and receipt email, once.
+     */
+    if (phase === 'claim' && link.status === 'CLAIMED' && link.claimTxHash === hash && link.deliveredAmount) {
+      const round = await prisma.ledgerAttempt.findUnique({ where: { transactionHash: hash } })
+      if (round && round.campaignId === link.campaignId && round.kind === 'CLAIM' && round.status === 'CONFIRMED') {
+        const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+        if (owned.count === 1) {
+          const landed = { hash, resultXdr: round.resultXdr ?? undefined, settledAt: round.ledgerSettledAt?.toISOString(), feeCharged: round.feeCharged }
+          await completeClaim(link, transaction, landed, ephemeralPublicKey, link.deliveredAmount.toFixed(), round.scope)
+          return { kind: 'ok', value: { hash, phase, replay: false } }
+        }
+      }
+    }
+    /*
+     * Every part is recorded but the link is not settled yet: reconciliation
+     * is between recording the parts and settling the link, or a submit is
+     * between its record and its gate. Leave the attempt CONFIRMED, so the
+     * submit's gate, or a later retry here, still completes the link.
+     */
+    if (phase === 'claim' && link.status !== 'CLAIMED' && link.tranches.every((t) => t.status !== 'ACTIVE')) {
+      return { kind: 'ok', value: { hash, phase, replay: true } }
+    }
     await prisma.ledgerAttempt.updateMany({ where: { campaignId: link.campaignId, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
     return { kind: 'ok', value: { hash, phase, replay: true } }
   }
@@ -1158,117 +1188,136 @@ async function submitClaimUnobserved(
   if (phase === 'claim' && vesting) {
     const recorded = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
     vestingDelivered = recorded.delivered
-    // A concurrent submit of the same round recorded it first and owns its side effects: answer as the replay it is.
-    if (!recorded.fresh) {
-      await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
-    }
     if (vestingDelivered === null) {
       // A round that leaves parts for later is still a successful claim; the last round is counted below.
+      // A concurrent submit of the same round recorded it first and owns its count: answer as the replay it is.
       if (recorded.fresh) trackClaim('claim_succeeded', ephemeralPublicKey)
       await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
+      return { kind: 'ok', value: { hash: result.hash, phase, replay: !recorded.fresh || attempt.status === 'SETTLED' } }
     }
+    /*
+     * The last round completes the link, once. The gate is this round's own
+     * attempt moving CONFIRMED -> SETTLED, which only a submit writes: not
+     * whoever recorded the parts, because reconciliation may have recorded
+     * them from the ledger while this submit was in flight, and the link
+     * still needs its audit row, webhook and receipt email (#182 F2). Of two
+     * submits at once, only the one that settles the attempt continues.
+     */
+    const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+    if (owned.count === 0) return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
   }
 
-  if (phase === 'claim') {
-    const recipient = recipientOf(transaction)
-    const memo = memoOf(transaction.memo)
-    // A wallet claim delivers the campaign asset, the link amount; the last round of a vesting link (D1), what every round delivered.
-    const delivered = link.recipientPublicKey || vesting
-      ? { asset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`, amount: vestingDelivered ?? link.amount.toString() }
-      : deliveredOf(transaction, result.resultXdr)
-    const claimedAt = ledgerSettlementTime(result.settledAt)
-    const observedAt = new Date()
-    const claimData = {
-      status: 'CLAIMED',
-      claimedAt,
-      ledgerSettledAt: claimedAt,
-      observedAt,
-      claimTxHash: result.hash,
-      claimedBy: recipient,
-      // Beside the recipient, off the same envelope (#75).
-      claimMemoType: memo?.type ?? null,
-      claimMemo: memo?.value ?? null,
-      // What the recipient received (#81): the destination asset and the delivered amount, off the same envelope.
-      deliveredAsset: delivered?.asset ?? null,
-      deliveredAmount: delivered?.amount ?? null,
-      // The policy the gate held this claim to (#79), beside the claim itself.
-      claimedUnder: link.campaign.claimPolicy,
-    } satisfies Prisma.ClaimLinkUpdateManyMutationInput
-    const claimSelect = {
-      campaign: { select: { organizationId: true, emailReceipts: true, user: { select: { username: true } } } },
-      delivery: { select: { id: true, email: true } },
-    } satisfies Prisma.ClaimLinkSelect
-    /*
-     * Single payout: recording the claim gates the side effects below, so a
-     * concurrent double-submit of the same TX2 records, audits, notifies and
-     * queues the receipt once. The gate is `claimedUnder`, which only this
-     * path writes for a single-payout link: reconciliation may already have
-     * moved the link to CLAIMED from the ledger, and this submit still
-     * completes it. A vesting link was gated by recordTrancheClaim above.
-     */
-    if (!vesting) {
-      const transition = await prisma.claimLink.updateMany({
-        where: { id: link.id, status: { in: ['ACTIVE', 'EXPIRED', 'CLAIMED'] }, claimedUnder: null },
-        data: claimData,
-      })
-      if (transition.count === 0) {
-        const current = await prisma.claimLink.findUnique({ where: { id: link.id }, select: { status: true } })
-        if (current?.status !== 'CLAIMED') logger.error({ linkId: link.id, status: current?.status, hash: result.hash }, 'a successful claim landed on a link that is not claimable; left for reconciliation')
-        await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-        return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
-      }
-    }
-    const claimed = vesting
-      ? await prisma.claimLink.update({ where: { id: link.id }, data: claimData, select: claimSelect })
-      : await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: claimSelect })
-    logger.info({ linkId: link.id, campaignId: link.campaignId, hash: result.hash, policy: policyFromRow(link.campaign.claimPolicy) }, 'link claimed')
-    // What this claim was worth at THIS ledger time (#80), captured once. Never fails the claim.
-    await recordClaimValuation(link.id, result.feeCharged ?? null).catch((error: unknown) =>
-      logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'claim valuation could not be recorded'),
-    )
-    /*
-     * The signed receipt (#81), issued now — while the inputs are exactly what
-     * the ledger just did — and never regenerated. A failure here must not
-     * fail the claim, which has already happened: it is logged and the
-     * receipt is issued on the next fetch instead.
-     */
-    const receipt = await issueReceipt(link.id).catch((error: unknown) => {
-      logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'receipt could not be issued at claim time')
-      return null
-    })
-    if (receipt && claimed.campaign.emailReceipts && claimed.delivery?.email && recipient) {
-      // The recipient's copy, only where an address exists. Nothing from the link in it.
-      await enqueueReceipt({
-        kind: 'receipt', deliveryId: claimed.delivery.id, linkId: link.id, email: claimed.delivery.email,
-        senderName: claimed.campaign.user.username, amount: receipt.contents.claim.amount, assetCode: receipt.contents.claim.assetCode,
-        recipient, claimedAt: receipt.contents.claim.claimedAt, transactionHash: result.hash,
-        receiptId: receipt.receiptId, canonical: receipt.canonical, signature: receipt.signature, publicKey: receipt.publicKey,
-      }).catch((error: unknown) => logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'receipt email could not be queued'))
-    }
-    // The audit trail names the policy (#79). No user: the recipient is anonymous by design.
-    await recordAudit({
-      userId: null,
-      organizationId: link.campaign.organizationId,
-      action: 'link.claim',
-      entityType: 'link',
-      entityId: link.id,
-      metadata: { campaignId: link.campaignId, policy: policyFromRow(link.campaign.claimPolicy), claimTxHash: result.hash, claimedBy: recipient ?? '' },
-      ip: null,
-    })
-    trackClaim('claim_succeeded', ephemeralPublicKey)
-    // The ephemeral PUBLIC key and the claimant — what the ledger shows. Never the link (#51).
-    await emitWebhook(claimed.campaign.organizationId, 'link.claimed', {
-      campaignId: link.campaignId, linkId: link.id, ephemeralPublicKey, claimedBy: recipient ?? '', claimTxHash: result.hash,
-      claimedAt: claimedAt?.toISOString() ?? null, observedAt: observedAt.toISOString(), timeSource: claimedAt ? 'ledger' : 'unavailable',
-      claimMemoType: memo?.type ?? null, claimMemo: memo?.value ?? null,
-      receiptId: receipt?.receiptId ?? null,
-    })
+  if (phase === 'claim' && !(await completeClaim(link, transaction, result, ephemeralPublicKey, vestingDelivered, attempt.scope))) {
+    return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
   }
 
   await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
   return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
+}
+
+/**
+ * Completes a claim that landed: records it on the link and runs its side
+ * effects once (audit row, valuation, receipt and its email, analytics count,
+ * webhook). False when another submit already completed it. A vesting link's
+ * last round arrives here only after its caller settled the round's attempt,
+ * which is the gate; a single payout is gated on its claim record below.
+ */
+async function completeClaim(link: SubmitLink, transaction: Transaction, landed: Landed, ephemeralPublicKey: string, vestingDelivered: string | null, scope: string): Promise<boolean> {
+  const vesting = link.tranches.length > 0
+  const recipient = recipientOf(transaction)
+  const memo = memoOf(transaction.memo)
+  // A wallet claim delivers the campaign asset, the link amount; the last round of a vesting link (D1), what every round delivered.
+  const delivered = link.recipientPublicKey || vesting
+    ? { asset: link.campaign.assetCode === 'XLM' ? 'XLM' : `${link.campaign.assetCode}:${link.campaign.assetIssuer}`, amount: vestingDelivered ?? link.amount.toString() }
+    : deliveredOf(transaction, landed.resultXdr)
+  const claimedAt = ledgerSettlementTime(landed.settledAt)
+  const observedAt = new Date()
+  const claimData = {
+    status: 'CLAIMED',
+    claimedAt,
+    ledgerSettledAt: claimedAt,
+    observedAt,
+    claimTxHash: landed.hash,
+    claimedBy: recipient,
+    // Beside the recipient, off the same envelope (#75).
+    claimMemoType: memo?.type ?? null,
+    claimMemo: memo?.value ?? null,
+    // What the recipient received (#81): the destination asset and the delivered amount, off the same envelope.
+    deliveredAsset: delivered?.asset ?? null,
+    deliveredAmount: delivered?.amount ?? null,
+    // The policy the gate held this claim to (#79), beside the claim itself.
+    claimedUnder: link.campaign.claimPolicy,
+  } satisfies Prisma.ClaimLinkUpdateManyMutationInput
+  const claimSelect = {
+    campaign: { select: { organizationId: true, emailReceipts: true, user: { select: { username: true } } } },
+    delivery: { select: { id: true, email: true } },
+  } satisfies Prisma.ClaimLinkSelect
+  /*
+   * Single payout: recording the claim gates the side effects below, so a
+   * concurrent double-submit of the same TX2 records, audits, notifies and
+   * queues the receipt once. The gate is `claimedUnder`, which only this
+   * path writes for a single-payout link: reconciliation may already have
+   * moved the link to CLAIMED from the ledger, and this submit still
+   * completes it. A vesting link's last round is gated by settling its attempt first.
+   */
+  if (!vesting) {
+    const transition = await prisma.claimLink.updateMany({
+      where: { id: link.id, status: { in: ['ACTIVE', 'EXPIRED', 'CLAIMED'] }, claimedUnder: null },
+      data: claimData,
+    })
+    if (transition.count === 0) {
+      const current = await prisma.claimLink.findUnique({ where: { id: link.id }, select: { status: true } })
+      if (current?.status !== 'CLAIMED') logger.error({ linkId: link.id, status: current?.status, hash: landed.hash }, 'a successful claim landed on a link that is not claimable; left for reconciliation')
+      await prisma.ledgerAttempt.updateMany({ where: { scope: scope, transactionHash: landed.hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+      return false
+    }
+  }
+  const claimed = vesting
+    ? await prisma.claimLink.update({ where: { id: link.id }, data: claimData, select: claimSelect })
+    : await prisma.claimLink.findUniqueOrThrow({ where: { id: link.id }, select: claimSelect })
+  logger.info({ linkId: link.id, campaignId: link.campaignId, hash: landed.hash, policy: policyFromRow(link.campaign.claimPolicy) }, 'link claimed')
+  // What this claim was worth at THIS ledger time (#80), captured once. Never fails the claim.
+  await recordClaimValuation(link.id, landed.feeCharged ?? null).catch((error: unknown) =>
+    logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'claim valuation could not be recorded'),
+  )
+  /*
+   * The signed receipt (#81), issued now — while the inputs are exactly what
+   * the ledger just did — and never regenerated. A failure here must not
+   * fail the claim, which has already happened: it is logged and the
+   * receipt is issued on the next fetch instead.
+   */
+  const receipt = await issueReceipt(link.id).catch((error: unknown) => {
+    logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'receipt could not be issued at claim time')
+    return null
+  })
+  if (receipt && claimed.campaign.emailReceipts && claimed.delivery?.email && recipient) {
+    // The recipient's copy, only where an address exists. Nothing from the link in it.
+    await enqueueReceipt({
+      kind: 'receipt', deliveryId: claimed.delivery.id, linkId: link.id, email: claimed.delivery.email,
+      senderName: claimed.campaign.user.username, amount: receipt.contents.claim.amount, assetCode: receipt.contents.claim.assetCode,
+      recipient, claimedAt: receipt.contents.claim.claimedAt, transactionHash: landed.hash,
+      receiptId: receipt.receiptId, canonical: receipt.canonical, signature: receipt.signature, publicKey: receipt.publicKey,
+    }).catch((error: unknown) => logger.error({ linkId: link.id, reason: error instanceof Error ? error.message : 'unknown' }, 'receipt email could not be queued'))
+  }
+  // The audit trail names the policy (#79). No user: the recipient is anonymous by design.
+  await recordAudit({
+    userId: null,
+    organizationId: link.campaign.organizationId,
+    action: 'link.claim',
+    entityType: 'link',
+    entityId: link.id,
+    metadata: { campaignId: link.campaignId, policy: policyFromRow(link.campaign.claimPolicy), claimTxHash: landed.hash, claimedBy: recipient ?? '' },
+    ip: null,
+  })
+  trackClaim('claim_succeeded', ephemeralPublicKey)
+  // The ephemeral PUBLIC key and the claimant — what the ledger shows. Never the link (#51).
+  await emitWebhook(claimed.campaign.organizationId, 'link.claimed', {
+    campaignId: link.campaignId, linkId: link.id, ephemeralPublicKey, claimedBy: recipient ?? '', claimTxHash: landed.hash,
+    claimedAt: claimedAt?.toISOString() ?? null, observedAt: observedAt.toISOString(), timeSource: claimedAt ? 'ledger' : 'unavailable',
+    claimMemoType: memo?.type ?? null, claimMemo: memo?.value ?? null,
+    receiptId: receipt?.receiptId ?? null,
+  })
+  return true
 }
 
 /**
