@@ -28,7 +28,7 @@ connecting a wallet.
 - TX2 for a typed address is signed by the sponsor and the link key only; a plan that
   would need the recipient's signature is refused, not sent.
 - The typed address, and on TX2 the typed mode, are covered by the link-key prepare proof.
-- Only open and claim-code links: the server refuses a typed address on any other policy.
+- Only open and claim-code links: the claim page offers the typed option on no other policy, and the server refuses a request marked as typed on any other policy. That refusal is a user-experience rule, not a security boundary: the server cannot tell a typed address from a connected wallet. What protects each policy is its own gate (claim code, email code, passkey) on every prepare and submit, and, for assigned-wallet links, the ledger claimant and the wallet-sourced envelope described below.
 - **Assigned-wallet links** accept only their own wallet, which must approve the claim:
   the page does not offer a typed address there, and the server refuses one, even the
   assigned address itself.
