@@ -61,7 +61,8 @@ async function submit(stage: string, signer: Keypair, build: (b: TransactionBuil
 async function waitForLedgerTime(at: Date) {
   for (;;) {
     const latest = (await server.ledgers().order('desc').limit(1).call()).records[0]!
-    if (Date.parse(latest.closed_at) >= Math.floor(at.getTime() / 1000) * 1000) return
+    // The app judges by the exact stored time, so wait for a ledger at or past it, not just its second.
+    if (Date.parse(latest.closed_at) >= Math.ceil(at.getTime() / 1000) * 1000) return
     await sleep(5000)
   }
 }
