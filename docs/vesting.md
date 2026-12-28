@@ -94,7 +94,8 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   with its locked reserve; with every open part already gone, the claim
   succeeded and the campaign goes to reconciliation.
 - `verify:reconcile` (sections 14 to 20) and `verify:stranded` (sections 12
-  and 13) cover these cases against real Postgres.
+  and 13) cover these cases against real Postgres;
+  `verify:vesting-reconcile-testnet` runs the outside-claim case on Testnet.
 
 ## Still to come in Month 1
 

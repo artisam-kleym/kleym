@@ -29,6 +29,7 @@
     "verify:vesting-testnet": "tsx scripts/verify-vesting-testnet.ts",
     "verify:vesting-claim-testnet": "tsx scripts/verify-vesting-claim-testnet.ts",
     "verify:vesting-reclaim-testnet": "tsx scripts/verify-vesting-reclaim-testnet.ts",
+    "verify:vesting-reconcile-testnet": "tsx scripts/verify-vesting-reconcile-testnet.ts",
     "verify:sponsored-funding": "tsx scripts/verify-sponsored-funding.ts",
     "verify:app-lifecycle": "tsx scripts/verify-app-lifecycle.ts",
     "verify:source-coordination": "tsx scripts/verify-source-coordination.ts",

@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-28T00:45:57.819Z",
+  "commit": "d91c842b9cd840a3148141f7614f64ae182a5a79",
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch -> confirmOne; claims outside Kleym signed by the link key; reconcileCampaign with the live ledger readers, local database",
+  "sender": "GBXX3RYGE3CY73TKC4CHDWX5Y6FC3WGQKTTWPECEUP3XCRMZ7HX35NPS",
+  "sponsor": "GCAROEZJE42ZCK5C7TCMF2NJMHLZ2KATT5IOGVRVWXPI6TPNGV6E2FKU",
+  "linkPublicKey": "GDVBD25B3A7MPQARMPBAM53477FV26MH6MB4WWBEJRPR53VHAX5CSUDA",
+  "parts": [
+    {
+      "part": 1,
+      "balanceId": "00000000de35f346fb65bc85e43c524b398dc5064e1de14e29d046c185e33ebaf495953e",
+      "amount": "1"
+    },
+    {
+      "part": 2,
+      "balanceId": "00000000efb9a268e76f98dde09366118a3090a584da916ec5aced127214e8c7dc9ef8bc",
+      "amount": "0.5"
+    }
+  ],
+  "reconcile": {
+    "afterPart1": {
+      "corrected": 1,
+      "part1": {
+        "status": "CLAIMED",
+        "claimTxHash": "872e96e3f1f2c517267586210f76ec5aa1fdd9201c10ad32f8714138a77c687b",
+        "claimedAt": "2026-12-28T00:42:55.000Z"
+      },
+      "link": "ACTIVE",
+      "finding": "The ledger shows part 1 of this split prize claimed in 872e96e3f1f2c517267586210f76ec5aa1fdd9201c10ad32f8714138a77c687b. The rows said ACTIVE and have been corrected."
+    },
+    "afterPart2": {
+      "link": "CLAIMED",
+      "claimTxHash": "d6abd69e6fa0c79b6e69f12722b1b073b89bac51eb56de191fcd36c925079862",
+      "claimedBy": "GDVBD25B3A7MPQARMPBAM53477FV26MH6MB4WWBEJRPR53VHAX5CSUDA",
+      "deliveredAmount": "1.5",
+      "claimedAt": "2026-12-28T00:45:55.000Z"
+    },
+    "rerun": {
+      "corrected": 0
+    }
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "0c279cb83342fe3a96f70c02cff92461d52306210f9d1b794cdff332a9a82fef",
+      "ledger": 6478980,
+      "successful": true
+    },
+    {
+      "stage": "link key account trusts USDC (outside Kleym)",
+      "hash": "e97a039b72bbf8bfc4aa4ce328d5dff9936556dfc033f884f9bf34ff701b0a88",
+      "ledger": 6478981,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "607c37ef09101ae0629bf31bb5ccb810789d594998145807266aaba9e0f8748a",
+      "ledger": 6478982,
+      "successful": true
+    },
+    {
+      "stage": "part 1 claimed outside Kleym (link key signs claimClaimableBalance)",
+      "hash": "872e96e3f1f2c517267586210f76ec5aa1fdd9201c10ad32f8714138a77c687b",
+      "ledger": 6478983,
+      "successful": true
+    },
+    {
+      "stage": "part 2 claimed outside Kleym (link key signs claimClaimableBalance)",
+      "hash": "d6abd69e6fa0c79b6e69f12722b1b073b89bac51eb56de191fcd36c925079862",
+      "ledger": 6479019,
+      "successful": true
+    }
+  ]
+}
