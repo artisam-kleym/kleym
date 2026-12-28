@@ -601,6 +601,26 @@ async function vestingClaims(): Promise<void> {
     const stuckAgain = await submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept)
     const stuckAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: stuck.id } })
     check('and a later replay of it adds nothing', stuckAgain.kind === 'ok' && stuckAgain.value.replay && stuckAuditsAfter === 1, `${stuckAuditsAfter}`)
+
+    // #184 F5: every part recorded but the link not settled yet (reconciliation between its two writes): a retry there
+    // must leave the attempt CONFIRMED, so whoever settles it next still completes the link.
+    const gap = await vestingLink()
+    const gapPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: gap.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: gap.balances[0]!,
+      balanceIds: gap.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const gapAttempt = await prepareAttempt(`claim:${gap.id}:r0`, gap.campaignId, 'CLAIM', gapPlan.xdr, { requiredSigners: [sponsor.publicKey(), gap.key] })
+    const gapTx = TransactionBuilder.fromXDR(gapAttempt.preparedXdr, Networks.TESTNET)
+    gapTx.sign(sponsor, gap.pair)
+    await prisma.ledgerAttempt.update({ where: { scope: gapAttempt.scope }, data: { status: 'CONFIRMED', submittedXdr: gapTx.toXDR(), ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.updateMany({ where: { linkId: gap.id }, data: { status: 'CLAIMED', claimTxHash: gapAttempt.transactionHash, claimedAt: settledAt } })
+    const early = await submitClaim(gap.key, gapTx.toXDR(), 'claim', accept)
+    const gapRound = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: gapAttempt.scope }, select: { status: true } })
+    check('a retry before the link is settled answers as a replay and leaves the attempt CONFIRMED', early.kind === 'ok' && early.value.replay && gapRound.status === 'CONFIRMED', JSON.stringify({ early, gapRound }).slice(0, 200))
+    await settleVestingLinks(gap.campaignId, { linkIds: [gap.id], claimantOf: async () => recipient })
+    const gapDone = await submitClaim(gap.key, gapTx.toXDR(), 'claim', accept)
+    const gapAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: gap.id } })
+    check('and once the link is settled, the next retry completes it, once', gapDone.kind === 'ok' && !gapDone.value.replay && gapAudits === 1, `${gapAudits}`)
   }
 
   // Another link's tranche envelope, posted under this link's key, is not this link's.

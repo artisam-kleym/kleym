@@ -1084,10 +1084,19 @@ async function submitClaimUnobserved(
         const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
         if (owned.count === 1) {
           const landed = { hash, resultXdr: round.resultXdr ?? undefined, settledAt: round.ledgerSettledAt?.toISOString(), feeCharged: round.feeCharged }
-          await completeClaim(link, transaction, landed, ephemeralPublicKey, link.deliveredAmount.toString(), round.scope)
+          await completeClaim(link, transaction, landed, ephemeralPublicKey, link.deliveredAmount.toFixed(), round.scope)
           return { kind: 'ok', value: { hash, phase, replay: false } }
         }
       }
+    }
+    /*
+     * Every part is recorded but the link is not settled yet: reconciliation
+     * is between recording the parts and settling the link, or a submit is
+     * between its record and its gate. Leave the attempt CONFIRMED, so the
+     * submit's gate, or a later retry here, still completes the link.
+     */
+    if (phase === 'claim' && link.status !== 'CLAIMED' && link.tranches.every((t) => t.status !== 'ACTIVE')) {
+      return { kind: 'ok', value: { hash, phase, replay: true } }
     }
     await prisma.ledgerAttempt.updateMany({ where: { campaignId: link.campaignId, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
     return { kind: 'ok', value: { hash, phase, replay: true } }

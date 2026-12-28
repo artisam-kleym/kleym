@@ -41,6 +41,8 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   stopped, is still completed: by that submit, by a retry of it, or by the
   attempt-recovery worker, whichever settles the attempt first. A late
   confirmation of the same bytes never moves a `SETTLED` attempt back.
+  While every part is recorded but the link is not settled yet, a retry
+  answers as a replay and leaves the attempt `CONFIRMED` for that rule.
   Single-payout links use the same rule, gated on the claim record that only
   the submit path writes.
 - Remaining case: the attempt is settled before the side effects run, so a
