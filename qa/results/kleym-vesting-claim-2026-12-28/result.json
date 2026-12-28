@@ -1,0 +1,101 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-28T00:11:02.763Z",
+  "commit": "cfc89e6e791285e924a536d953b7b0de66c0de22",
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch -> confirmOne; then prepareMaterialise -> submitClaim(materialise) -> prepareClaim -> submitClaim(claim), local database",
+  "sender": "GAE2DJVAZP7QQEHAT6CGQNALIZ4YLGLIYJSYOBDBPDP2X7TL5RUTPOUV",
+  "sponsor": "GAS2ZE4ZPV7ZC7S7VC76EQHQGOSE3MUOEOLDWGM6J2XBVESCUYQ4PRHQ",
+  "recipient": "GCJJLDS322AITCHIRLVPFRGUC6RFBIXT4U3EOHJ3LJXMDIZEDYHAPMMY",
+  "linkPublicKey": "GD27XCRVK3BP4PXQ7EDV5W3DUXO2NVPOIHPCRHSC6LETEXG7OTWK6HU3",
+  "tranches": [
+    {
+      "tranche": 1,
+      "balanceId": "000000002c909b2cdf069455a82f7ed0093f010499ed23fac3e5689ce2c73c7e258aa8c4",
+      "amount": "1.25",
+      "unlockAt": "2026-12-28T00:08:37.470Z"
+    },
+    {
+      "tranche": 2,
+      "balanceId": "000000004ff048ee755ad9401c27f3b20aeaebc5c87b2211bc43e9d602342b5a67b7f91f",
+      "amount": "0.75",
+      "unlockAt": "2026-12-28T00:10:37.470Z"
+    }
+  ],
+  "refusals": [
+    {
+      "stage": "prepare before tranche 1 unlocks",
+      "reason": "locked",
+      "detail": "The next part of this prize unlocks on 2026-12-28 00:08 UTC. Nothing was sent. Open this same link again after that time."
+    },
+    {
+      "stage": "prepare after round 1, before tranche 2 unlocks",
+      "reason": "locked",
+      "detail": "The next part of this prize unlocks on 2026-12-28 00:10 UTC. Nothing was sent. Open this same link again after that time."
+    }
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "hash": "8ee7a1dc826a61445c5af9c00cd5e7349bec75971c3248c93151b2e93947fe83",
+      "tranches": [
+        1
+      ],
+      "operations": 7
+    },
+    {
+      "round": 2,
+      "hash": "64cd39f82c9e1e7138f18516a08554e15b7f2083414288c3ea99f7c3fd2950b2",
+      "tranches": [
+        2
+      ],
+      "operations": 4
+    }
+  ],
+  "sponsorReserve": {
+    "numSponsoringAfterFunding": 4,
+    "numSponsoringAfterClaims": 1,
+    "stillSponsored": "recipient USDC trustline (opened by round 1)"
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "8929cca8b5d4a00461c37fb13b0d8959b970ba2aa9ac736c2fbf730a96b2e43c",
+      "ledger": 6478535,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "569462b151ebdc2d516fb2fe9b6008cc19cfad686cc31ef4d2b358943b730aed",
+      "ledger": 6478536,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX1 (temporary account)",
+      "hash": "d397ef7d4576cd2ab4897a9e9f83f751c0ef67f9b8e94639aa5714b0ef189bda",
+      "ledger": 6478573,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX2 (claims tranches 1)",
+      "hash": "8ee7a1dc826a61445c5af9c00cd5e7349bec75971c3248c93151b2e93947fe83",
+      "ledger": 6478575,
+      "successful": true
+    },
+    {
+      "stage": "round 2 TX1 (temporary account)",
+      "hash": "7ac8838b42392e5217b4cfc280bc1e2dba54571225dce61c9ff68554a82d26ee",
+      "ledger": 6478598,
+      "successful": true
+    },
+    {
+      "stage": "round 2 TX2 (claims tranches 2)",
+      "hash": "64cd39f82c9e1e7138f18516a08554e15b7f2083414288c3ea99f7c3fd2950b2",
+      "ledger": 6478600,
+      "successful": true
+    }
+  ]
+}

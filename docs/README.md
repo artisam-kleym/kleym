@@ -31,6 +31,8 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Split prize claims and reclaim on Testnet, 28 December 2026](../qa/results/kleym-vesting-claim-2026-12-28/README.md)
+  — early claim refused, two claim rounds on one link, and a reclaim that returns only the unclaimed parts.
 - [Varial Wallet desktop claims, 23 December 2026](../qa/results/kleym-varial-desktop-claims-2026-12-23/README.md)
   — funded claims for open, secret-code and specific-wallet links, refused cases, account switch, wrong network, and which email-verification evidence carries forward.
 - [Vesting funding recheck on Testnet, 23 December 2026](../qa/results/kleym-vesting-recheck-2026-12-23/README.md)
