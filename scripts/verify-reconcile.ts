@@ -461,7 +461,8 @@ async function aPassIsBoundedAndResumes(): Promise<void> {
   const cursor = memoryPassCursor()
 
   const candidates = await prisma.claimLink.count({
-    where: { balanceId: { not: null }, campaign: { status: { in: ['ACTIVE', 'PARTIAL', 'EXPIRED'] } } },
+    // The pass's own candidate set: a confirmed balance, or a split prize's confirmed parts (#162).
+    where: { OR: [{ balanceId: { not: null } }, { tranches: { some: { balanceId: { not: null } } } }], campaign: { status: { in: ['ACTIVE', 'PARTIAL', 'EXPIRED'] } } },
   })
   const limit = 2
   const passes = Math.ceil(candidates / limit)
@@ -673,7 +674,7 @@ async function vestingSweepAndOutstanding(): Promise<void> {
 }
 
 async function vestingInTheScheduledPass(): Promise<void> {
-  console.log('\n18. Vesting: the scheduled pass reads split prizes')
+  console.log('\n20. Vesting: the scheduled pass reads split prizes')
   const f = await vestingFixture([{ amount: '1', status: 'ACTIVE' }])
   const recipient = Keypair.random().publicKey()
   const h = hashOf()
@@ -685,6 +686,40 @@ async function vestingInTheScheduledPass(): Promise<void> {
   check('the part was read', seen, JSON.stringify(report))
   const link = await prisma.claimLink.findUniqueOrThrow({ where: { id: f.linkId }, select: { status: true } })
   check('and the link completed from the ledger', link.status === 'CLAIMED', link.status)
+}
+
+async function vestingSettleGuards(): Promise<void> {
+  console.log('\n19. Vesting: no settle on a critical part, no lapsed settle while a part is unresolved, and a settle that heals later')
+
+  // Part 1 says CLAIMED but is still on the ledger; part 2 was claimed elsewhere.
+  const crit = await vestingFixture([{ amount: '1', status: 'CLAIMED' }, { amount: '2', status: 'ACTIVE' }])
+  const recipient = Keypair.random().publicKey()
+  const h = hashOf()
+  await reconcileCampaign(crit.campaignId, { loadBalance: holdingParts([crit.parts[0]!]), readDisposal: disposals(new Map([[crit.parts[1]!.balanceId, { claimant: recipient, hash: h }]])) })
+  const critLink = await prisma.claimLink.findUniqueOrThrow({ where: { id: crit.linkId }, select: { status: true } })
+  const critPart = await prisma.claimTranche.findUniqueOrThrow({ where: { id: crit.parts[1]!.id }, select: { status: true } })
+  check('the corrected part is recorded', critPart.status === 'CLAIMED', critPart.status)
+  check('but the link is not settled on money the ledger still holds', critLink.status === 'ACTIVE', critLink.status)
+  check('and no valuation is written', (await prisma.valuation.count({ where: { linkId: crit.linkId } })) === 0)
+
+  // Part 1 claimed elsewhere; part 2 past its expiry, gone, operation not indexed yet (it may have been claimed in time).
+  const pending = await vestingFixture([{ amount: '1', status: 'ACTIVE' }, { amount: '2', status: 'ACTIVE', expiresAt: new Date(Date.now() - 60_000) }])
+  await reconcileCampaign(pending.campaignId, { loadBalance: holdingParts([]), readDisposal: disposals(new Map([[pending.parts[0]!.balanceId, { claimant: recipient, hash: hashOf() }]])) })
+  const pendingLink = await prisma.claimLink.findUniqueOrThrow({ where: { id: pending.linkId }, select: { status: true } })
+  check('the lapsed rule waits while a part is unresolved', pendingLink.status === 'ACTIVE', pendingLink.status)
+
+  // Once indexed, it was the recipient's: the link completes with both parts and the claimant read from the ledger.
+  const h2 = hashOf()
+  await reconcileCampaign(pending.campaignId, { loadBalance: holdingParts([]),
+    readDisposal: disposals(new Map([[pending.parts[0]!.balanceId, { claimant: recipient, hash: hashOf() }], [pending.parts[1]!.balanceId, { claimant: recipient, hash: h2 }]])) })
+  const done = await prisma.claimLink.findUniqueOrThrow({ where: { id: pending.linkId }, select: { status: true, deliveredAmount: true, claimedBy: true } })
+  check('then it completes for both parts, by the ledger\'s claimant', done.status === 'CLAIMED' && new Decimal(done.deliveredAmount ?? '0').equals('3') && done.claimedBy === recipient, JSON.stringify(done))
+
+  // Parts already corrected on an earlier run, link left ACTIVE (a stop between part and link): the next run settles it.
+  const healed = await vestingFixture([{ amount: '1', status: 'CLAIMED', claimTxHash: hashOf() }, { amount: '1', status: 'CLAIMED' }])
+  await reconcileCampaign(healed.campaignId, { loadBalance: holdingParts([]), readDisposal: async () => ({ claimant: recipient, transactionHash: hashOf(), claimedAt: DISPOSAL_TIME }) })
+  const healedLink = await prisma.claimLink.findUniqueOrThrow({ where: { id: healed.linkId }, select: { status: true, claimedBy: true } })
+  check('a link whose parts are all settled is settled on a run that corrects nothing', healedLink.status === 'CLAIMED' && healedLink.claimedBy === recipient, JSON.stringify(healedLink))
 }
 
 async function main(): Promise<void> {
@@ -706,6 +741,7 @@ async function main(): Promise<void> {
     await vestingSenderReclaimAndCritical()
     await vestingLapsedPart()
     await vestingSweepAndOutstanding()
+    await vestingSettleGuards()
     await vestingInTheScheduledPass()
   } finally {
     await prisma.$disconnect()

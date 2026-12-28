@@ -72,11 +72,16 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   the ledger, or holding a different amount, is critical and left alone; a part
   whose operation is not indexed yet is re-read next run. Findings stay one per
   link and kind, and name the parts.
-- The link then follows its parts with the same rules as the claim and reclaim
-  paths: once no part can still reach the recipient it reads CLAIMED (for the
-  sum claimed, under the last claim, with the claimant the ledger named) or,
-  with every part returned, RECLAIMED. A lapsed part stays on the ledger for
-  the sender's reclaim.
+- Every read happens before any write. The link then follows its parts, on
+  every run, with the same rules as the claim and reclaim paths: once no part
+  can still reach the recipient it reads CLAIMED (for the sum claimed, under
+  the last claim, with the claimant the ledger names) or, with every part
+  returned, RECLAIMED. A lapsed part stays on the ledger for the sender's
+  reclaim. The link is never settled while one of its parts is critical, and
+  the lapsed rule waits while a part is unresolved (it may yet prove claimed).
+- If a part proves claimed after its link was completed (it looked lapsed),
+  the link's delivered amount is updated and the finding says that the
+  valuation still shows the amount at completion.
 - The expiry sweep needs nothing per part: a part's state follows from its own
   times and the sweep only moves ACTIVE links to EXPIRED, so a partly claimed
   link becomes reclaimable and a finished one is untouched. Part rows keep
@@ -88,10 +93,14 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   after a round's TX1 while any open part is still on the ledger is reported
   with its locked reserve; with every open part already gone, the claim
   succeeded and the campaign goes to reconciliation.
-- `verify:reconcile` (sections 14 to 18) and `verify:stranded` (sections 12
+- `verify:reconcile` (sections 14 to 20) and `verify:stranded` (sections 12
   and 13) cover these cases against real Postgres.
 
 ## Still to come in Month 1
 
 - The receipt and valuation of a vesting link cite the final round's
   transaction; per-round receipts are not built yet.
+- Valuation of a part the sender took back outside Kleym: one valuation row
+  per link means such a part is not valued on its own (a partly claimed link
+  is valued for its claimed parts; returned parts are valued by Kleym's
+  reclaim batch only).

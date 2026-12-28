@@ -321,7 +321,8 @@ async function aPassIsBoundedAndResumes(): Promise<void> {
   const limit = 2
 
   const candidates = await prisma.claimLink.count({
-    where: { status: { in: ['ACTIVE', 'EXPIRED'] }, balanceId: { not: null } },
+    // The monitor's own candidate set: a confirmed balance, or a split prize's confirmed parts (#162).
+    where: { status: { in: ['ACTIVE', 'EXPIRED'] }, OR: [{ balanceId: { not: null } }, { tranches: { some: { balanceId: { not: null } } } }] },
   })
   const passes = Math.ceil(candidates / limit)
 
@@ -374,6 +375,13 @@ async function vestingRoundInterrupted(): Promise<void> {
   const row = await prisma.strandedAccount.findUnique({ where: { linkId: f.linkId }, select: { lockedReserve: true, critical: true, detail: true } })
   check('it is reported as stranded, not critical', !!row && !row.critical, JSON.stringify(row))
   check('with (2 + subentries) × base locked', row?.lockedReserve.toString() === '1.5', row?.lockedReserve.toString())
+  check('and the detail names the interrupted round', !!row?.detail.includes('claim round of this split prize'), row?.detail)
+
+  // Only parts still open count: a part already recorded CLAIMED whose balance is (wrongly) on the ledger does not keep the account "stranded".
+  const ahead = await vestingFixture(['CLAIMED', 'ACTIVE'])
+  const da = deps({ [ahead.key]: { subentries: 1 } }, [ahead.balanceIds[0]!])
+  await watchEphemerals(da, new Date(), { limit: 100_000, cursor: memoryPassCursor(), report: async () => {} })
+  check('a recorded part on the ledger does not count as open', da.reconciled.includes(ahead.campaignId) && (await prisma.strandedAccount.count({ where: { linkId: ahead.linkId } })) === 0)
 
   // A recent round is a recipient still signing, not an abandoned one.
   const recent = await vestingFixture(['CLAIMED', 'ACTIVE'])

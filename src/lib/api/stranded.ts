@@ -319,7 +319,9 @@ async function inspect(
 
   const detail = critical
     ? `This ephemeral account holds ${held.map((h) => `${h.balance} ${h.asset}`).join(', ')}. A claim applied partially — the funds moved but the account was not merged. This needs a person.`
-    : `TX1 landed and TX2 never followed. ${reserve.toFixed()} XLM of sponsor reserve is locked here until this link is claimed. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
+    : link.balanceId
+      ? `TX1 landed and TX2 never followed. ${reserve.toFixed()} XLM of sponsor reserve is locked here until this link is claimed. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
+      : `A claim round of this split prize stopped after TX1. ${reserve.toFixed()} XLM of sponsor reserve is locked here until the recipient completes a round with the same link; if its remaining parts lapse first, it stays locked. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
 
   if (critical) {
     logger.error(
