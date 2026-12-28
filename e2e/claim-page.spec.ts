@@ -551,3 +551,84 @@ test.describe('wallet-bound recipient flow with simulated Varial Wallet bridge',
     await expect(page.getByTestId('ready-error')).toHaveCount(0)
   })
 })
+
+test.describe('typed-address claim (#163)', () => {
+  const OPEN = { ...CLAIMABLE, policy: 'open', exchangeDeposit: false, receiveAs: [], schedule: [] }
+
+  test('the full address is confirmed, TX1 carries it for the ledger check, and TX2 needs no recipient signature', async ({ page }) => {
+    const recipient = Keypair.random(), sponsor = Keypair.random()
+    const plan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), '100'), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: PUBLIC_KEY, recipientPublicKey: recipient.publicKey(), asset: new Asset('USDC', CLAIMABLE.assetIssuer),
+      amount: '500', balanceId: '00000000' + 'b'.repeat(64), networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    expect(plan.needsRecipientSignature).toBe(false)
+    const envelope = TransactionBuilder.fromXDR(plan.xdr, Networks.TESTNET) as Transaction
+    envelope.sign(sponsor)
+    const seen: { materialise?: Record<string, unknown>; claim?: Record<string, unknown> } = {}
+    await stubResolve(page, OPEN)
+    await page.route('**/api/claims/prepare/materialise', (route) => {
+      const request = route.request(), input = request.postDataJSON(), headers = request.headers()
+      seen.materialise = input
+      // The typed address is covered by the link-key proof, not just sent beside it.
+      const message = prepareProofMessage(new URL(request.url()).origin, 'testnet', 'materialise', Number(headers['x-kleym-proof-expires']), input)
+      expect(Keypair.fromPublicKey(PUBLIC_KEY).verify(Buffer.from(message), Buffer.from(headers['x-kleym-link-proof'], 'base64'))).toBe(true)
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ alreadyExists: true, xdr: null, operations: 0 }) })
+    })
+    await page.route('**/api/claims/prepare/claim', (route) => {
+      seen.claim = route.request().postDataJSON()
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...plan, xdr: envelope.toXDR(), conversion: null, memo: null, tranches: null }) })
+    })
+    let submitted = 0
+    await page.route('**/api/claims/submit', (route) => {
+      const tx = TransactionBuilder.fromXDR(route.request().postDataJSON().signedXdr, Networks.TESTNET) as Transaction
+      expect(tx.signatures.some((sig) => recipient.verify(tx.hash(), sig.signature()))).toBe(false)
+      expect(tx.signatures.some((sig) => Keypair.fromPublicKey(PUBLIC_KEY).verify(tx.hash(), sig.signature()))).toBe(true)
+      submitted++
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ hash: 'c'.repeat(64), phase: 'claim', replay: false }) })
+    })
+    await page.goto(`/claim#s=${SEED}`)
+    await page.getByTestId('typed-open').click()
+    await page.getByTestId('typed-address').fill(recipient.publicKey().slice(0, 20))
+    await expect(page.getByTestId('typed-review')).toBeDisabled()
+    await page.getByTestId('typed-address').fill(recipient.publicKey())
+    await page.getByTestId('typed-review').click()
+    await expect(page.getByTestId('typed-full')).toHaveAttribute('data-address', recipient.publicKey())
+    await expect(page.getByTestId('typed-full')).toHaveText(recipient.publicKey().replace(/(.{4})/g, '$1 ').trim())
+    await expect(page.getByTestId('typed-claim')).toBeDisabled()
+    expect(seen.materialise).toBeUndefined()
+    await page.getByTestId('typed-confirm').check()
+    await expect(page.getByTestId('typed-claim')).toHaveText('Claim 500 USDC to this address')
+    await page.getByTestId('typed-claim').click()
+    await expect(page.getByRole('paragraph').filter({ hasText: /^Claimed$/ })).toBeVisible()
+    await expect(page.getByTestId('typed-made')).toContainText(recipient.publicKey())
+    expect(seen.materialise).toEqual({ ephemeralPublicKey: PUBLIC_KEY, recipientPublicKey: recipient.publicKey() })
+    expect(seen.claim).toEqual({ ephemeralPublicKey: PUBLIC_KEY, recipientPublicKey: recipient.publicKey(), typed: true })
+    expect(submitted).toBe(1)
+  })
+
+  test('an account that cannot receive is refused before TX1; the panel keeps the address', async ({ page }) => {
+    const address = Keypair.random().publicKey()
+    await stubResolve(page, OPEN)
+    await page.route('**/api/claims/prepare/materialise', (route) => route.fulfill({ status: 409, contentType: 'application/problem+json',
+      body: JSON.stringify({ type: 'https://kleym.app/problems/conflict/recipient-unready', status: 409,
+        detail: 'That account cannot receive USDC yet: it has no USDC trustline. Add USDC in that wallet first, or connect the wallet instead and Kleym sets it up for you.' }) }))
+    const posts: string[] = []
+    page.on('request', (r) => { if (r.method() === 'POST') posts.push(new URL(r.url()).pathname) })
+    await page.goto(`/claim#s=${SEED}`)
+    await page.getByTestId('typed-open').click()
+    await page.getByTestId('typed-address').fill(address)
+    await page.getByTestId('typed-review').click()
+    await page.getByTestId('typed-confirm').check()
+    await page.getByTestId('typed-claim').click()
+    await expect(page.getByTestId('ready-error')).toContainText('no USDC trustline')
+    await expect(page.getByTestId('typed-address')).toHaveValue(address)
+    expect(posts).toEqual(['/api/claims/prepare/materialise'])
+  })
+
+  test('an assigned-wallet link does not offer a typed address', async ({ page }) => {
+    await stubResolve(page, { ...OPEN, policy: 'wallet', recipientPublicKey: Keypair.random().publicKey() })
+    await page.goto(`/claim#s=${SEED}`)
+    await expect(page.getByTestId('assigned-wallet')).toBeVisible()
+    await expect(page.getByTestId('typed-open')).toHaveCount(0)
+  })
+})
