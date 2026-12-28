@@ -59,9 +59,9 @@ describe('typed-address claim, refused at TX2 after TX1 landed', () => {
     const result = await prepareClaim(ephemeral, recipient, undefined, undefined, undefined, true)
     expect(result).toMatchObject({ kind: 'conflict', reason: 'recipient-unready' })
     if (result.kind === 'conflict') expect(result.detail).toMatch(/no USDC trustline/)
+    // One read, of the typed account: the sponsor is never read, so nothing was built or signed.
+    expect(loadAccount).toHaveBeenCalledTimes(1)
     expect(loadAccount).toHaveBeenCalledWith(recipient)
-    expect(db.ledgerAttempt.create).not.toHaveBeenCalled()
-    expect(db.ledgerAttempt.upsert).not.toHaveBeenCalled()
   })
 
   it('refuses when the account was merged away after TX1 (Horizon 404)', async () => {
@@ -100,7 +100,7 @@ describe('typed-address claim, refused at TX2 after TX1 landed', () => {
     loadAccount.mockResolvedValue(account([]))
     const result = await prepareMaterialise(ephemeral, recipient)
     expect(result).toMatchObject({ kind: 'conflict', reason: 'recipient-unready' })
-    expect(db.ledgerAttempt.create).not.toHaveBeenCalled()
+    expect(loadAccount).toHaveBeenCalledTimes(1)
   })
 })
 

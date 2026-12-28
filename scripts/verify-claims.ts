@@ -578,6 +578,29 @@ async function vestingClaims(): Promise<void> {
     const racedReplay = await submitClaim(raced.key, racedTx.toXDR(), 'claim', accept)
     const racedAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: raced.id } })
     check('a later replay of the same round adds nothing', racedReplay.kind === 'ok' && racedReplay.value.replay && racedAuditsAfter === 1, `${racedAuditsAfter}`)
+
+    // #184 F1: the last round is already recorded and the link settled, but its attempt is still CONFIRMED: the submit
+    // that recorded it stopped, or has not settled yet. A retry (or the attempt-recovery worker) completes it, once.
+    const stuck = await vestingLink()
+    const stuckPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: stuck.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: stuck.balances[0]!,
+      balanceIds: stuck.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const stuckAttempt = await prepareAttempt(`claim:${stuck.id}:r0`, stuck.campaignId, 'CLAIM', stuckPlan.xdr, { requiredSigners: [sponsor.publicKey(), stuck.key] })
+    const stuckTx = TransactionBuilder.fromXDR(stuckAttempt.preparedXdr, Networks.TESTNET)
+    stuckTx.sign(sponsor, stuck.pair)
+    const settledAt = new Date(Date.now() - 5_000)
+    await prisma.ledgerAttempt.update({ where: { scope: stuckAttempt.scope }, data: { status: 'CONFIRMED', submittedXdr: stuckTx.toXDR(), ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.updateMany({ where: { linkId: stuck.id }, data: { status: 'CLAIMED', claimTxHash: stuckAttempt.transactionHash, claimedAt: settledAt } })
+    await settleVestingLinks(stuck.campaignId, { linkIds: [stuck.id], claimantOf: async () => recipient })
+    const [retry, retryTwin] = await Promise.all([submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept), submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept)])
+    const stuckAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: stuck.id } })
+    const stuckRound = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: stuckAttempt.scope }, select: { status: true } })
+    check('a recorded last round whose attempt is still CONFIRMED is completed by a retry, once, even by two at once', retry.kind === 'ok' && retryTwin.kind === 'ok' &&
+      stuckAudits === 1 && stuckRound.status === 'SETTLED', JSON.stringify({ retry, retryTwin, stuckAudits, stuckRound }).slice(0, 240))
+    const stuckAgain = await submitClaim(stuck.key, stuckTx.toXDR(), 'claim', accept)
+    const stuckAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: stuck.id } })
+    check('and a later replay of it adds nothing', stuckAgain.kind === 'ok' && stuckAgain.value.replay && stuckAuditsAfter === 1, `${stuckAuditsAfter}`)
   }
 
   // Another link's tranche envelope, posted under this link's key, is not this link's.

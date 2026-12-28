@@ -37,16 +37,16 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   attempt from `CONFIRMED` to `SETTLED` completes the link: the `link.claim`
   audit row, the `link.claimed` webhook, the analytics count and the receipt
   email. Reconciliation never writes that attempt, so a last round it
-  recorded from the ledger while the submit was in flight is still completed
-  by the submit. A late confirmation of the same bytes never moves a
-  `SETTLED` attempt back. Single-payout links use the same rule, gated on the
-  claim record that only the submit path writes.
-- Remaining case: if the submit process stops after the ledger result and
-  before its own record, and reconciliation then records the last round, a
-  retried submit answers as a replay. The link is still settled `CLAIMED`
-  with its valuation (`settleVestingLinks`) and the receipt is issued on its
-  first fetch, but that round's `link.claim` audit row, webhook and receipt
-  email are not sent.
+  recorded from the ledger, while the submit was in flight or after a submit
+  stopped, is still completed: by that submit, by a retry of it, or by the
+  attempt-recovery worker, whichever settles the attempt first. A late
+  confirmation of the same bytes never moves a `SETTLED` attempt back.
+  Single-payout links use the same rule, gated on the claim record that only
+  the submit path writes.
+- Remaining case: the attempt is settled before the side effects run, so a
+  process that stops between the two leaves that round without its audit
+  row, webhook and email. The link is still `CLAIMED` with its valuation, and
+  the receipt is issued on its first fetch.
 - Submit records the claim on the tranche rows (`status`, `claimTxHash`,
   `claimedAt` from the ledger). The link stays `ACTIVE` while any tranche can
   still reach the recipient. The round that leaves none marks the link
