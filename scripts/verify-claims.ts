@@ -347,6 +347,38 @@ async function submitBindsToItsLink(): Promise<void> {
   check('a link reconciliation marks CLAIMED mid-submit is still completed by that submit', afterReconcile.kind === 'ok' &&
     rRow.status === 'CLAIMED' && rRow.claimedUnder !== null && rRow.deliveredAmount !== null && rAudits === 1, JSON.stringify({ afterReconcile, rRow, rAudits }).slice(0, 200))
 
+  // Reconciliation records the claim from the ledger while the submit is in flight, and that submit stops before it
+  // completes (deploy, crash): the attempt is left SUBMITTED. A retry, or the attempt-recovery worker, confirms the exact
+  // hash by lookup (never a resubmit) and completes the link, once.
+  {
+    const s = await linkWith('s')
+    const sXdr = await tx2For(s)
+    const sHash = TransactionBuilder.fromXDR(sXdr, Networks.TESTNET).hash().toString('hex')
+    await prisma.ledgerAttempt.update({ where: { scope: `claim:${s.id}` }, data: { status: 'SUBMITTED', submittedXdr: sXdr } })
+    const settledAt = new Date(Date.now() - 5_000)
+    await prisma.claimLink.update({ where: { id: s.id }, data: { status: 'CLAIMED', claimTxHash: sHash, claimedBy: attacker.publicKey(), claimedAt: settledAt, ledgerSettledAt: settledAt } })
+    let resubmits = 0
+    const neverResubmit = async (t: { hash: () => Buffer; sequence: string }) => { resubmits += 1; return accept(t) }
+    const notIndexed = async () => null
+    const waiting = await submitClaim(s.key, sXdr, 'claim', neverResubmit, notIndexed)
+    const waitingAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: s.id } })
+    check('a reconciled single payout whose hash is not indexed yet answers unavailable, resubmits nothing and completes nothing',
+      waiting.kind === 'unavailable' && resubmits === 0 && waitingAudits === 0, JSON.stringify({ waiting, resubmits, waitingAudits }).slice(0, 200))
+    const indexed = async (hash: string) => ({ hash, successful: true, settledAt: settledAt.toISOString() })
+    const [sRetry, sTwin] = await Promise.all([submitClaim(s.key, sXdr, 'claim', neverResubmit, indexed), submitClaim(s.key, sXdr, 'claim', neverResubmit, indexed)])
+    const sRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: s.id }, select: { claimedUnder: true, deliveredAmount: true } })
+    const sAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: s.id } })
+    const sAttempt = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: `claim:${s.id}` }, select: { status: true } })
+    check('once indexed, a retry completes it, once, even by two at once, without a resubmit', sRetry.kind === 'ok' && sTwin.kind === 'ok' &&
+      resubmits === 0 && sRow.claimedUnder !== null && sRow.deliveredAmount !== null && sAudits === 1 && sAttempt.status === 'SETTLED',
+    JSON.stringify({ sRetry, sTwin, resubmits, sRow, sAudits, sAttempt }).slice(0, 260))
+    const sAgain = await submitClaim(s.key, sXdr, 'claim', neverResubmit, indexed)
+    const sAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: s.id } })
+    check('and a later replay of it adds nothing', sAgain.kind === 'ok' && sAgain.value.replay && sAuditsAfter === 1, `${sAuditsAfter}`)
+    // Never leave an open attempt on the sponsor source for the checks after this one, pass or fail.
+    await prisma.ledgerAttempt.updateMany({ where: { scope: `claim:${s.id}`, status: 'SUBMITTED' }, data: { status: 'FAILED' } })
+  }
+
   const claimed = await prisma.claimLink.findUniqueOrThrow({
     where: { id: a.id },
     select: { status: true, claimedBy: true },
@@ -621,6 +653,62 @@ async function vestingClaims(): Promise<void> {
     const gapDone = await submitClaim(gap.key, gapTx.toXDR(), 'claim', accept)
     const gapAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: gap.id } })
     check('and once the link is settled, the next retry completes it, once', gapDone.kind === 'ok' && !gapDone.value.replay && gapAudits === 1, `${gapAudits}`)
+  }
+
+  // Reconciliation records the last round and settles the link while its attempt is still SUBMITTED (Horizon timed out on
+  // the submit, and the submit stopped). A retry, or the attempt-recovery worker, confirms the exact hash by lookup
+  // (never a resubmit) and completes the link, once, keeping the ledger time reconciliation recorded.
+  {
+    const { settleVestingLinks } = await import('../src/lib/api/reclaim')
+    const signedRound = async (l: Awaited<ReturnType<typeof vestingLink>>, balances: string[], amount: string, scope: string) => {
+      const plan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+        ephemeralPublicKey: l.key, recipientPublicKey: recipient, asset: Asset.native(), amount, balanceId: balances[0]!,
+        balanceIds: balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+      { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+      const prepared = await prepareAttempt(scope, l.campaignId, 'CLAIM', plan.xdr, { requiredSigners: [sponsor.publicKey(), l.key] })
+      const tx = TransactionBuilder.fromXDR(prepared.preparedXdr, Networks.TESTNET)
+      tx.sign(sponsor, l.pair)
+      return { xdr: tx.toXDR(), hash: prepared.transactionHash, scope: prepared.scope }
+    }
+    let resubmits = 0
+    const neverResubmit = async (t: { hash: () => Buffer; sequence: string }) => { resubmits += 1; return accept(t) }
+    const settledAt = new Date(Date.now() - 5_000)
+
+    const pending = await vestingLink()
+    const round = await signedRound(pending, pending.balances, '2.5000000', `claim:${pending.id}:r0`)
+    await prisma.ledgerAttempt.update({ where: { scope: round.scope }, data: { status: 'SUBMITTED', submittedXdr: round.xdr } })
+    await prisma.claimTranche.updateMany({ where: { linkId: pending.id }, data: { status: 'CLAIMED', claimTxHash: round.hash, claimedAt: settledAt } })
+    await settleVestingLinks(pending.campaignId, { linkIds: [pending.id], claimantOf: async () => recipient })
+    const before = await prisma.claimLink.findUniqueOrThrow({ where: { id: pending.id }, select: { status: true, ledgerSettledAt: true } })
+    const waiting = await submitClaim(pending.key, round.xdr, 'claim', neverResubmit, async () => null)
+    check('a recorded last round whose hash is not indexed yet answers unavailable and resubmits nothing',
+      before.status === 'CLAIMED' && waiting.kind === 'unavailable' && resubmits === 0, JSON.stringify({ before, waiting, resubmits }).slice(0, 200))
+    // Indexed without a ledger time: the link keeps the one reconciliation recorded.
+    const indexed = async (hash: string) => ({ hash, successful: true })
+    const [retry, twin] = await Promise.all([submitClaim(pending.key, round.xdr, 'claim', neverResubmit, indexed), submitClaim(pending.key, round.xdr, 'claim', neverResubmit, indexed)])
+    const audits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: pending.id } })
+    const attemptRow = await prisma.ledgerAttempt.findUniqueOrThrow({ where: { scope: round.scope }, select: { status: true } })
+    const after = await prisma.claimLink.findUniqueOrThrow({ where: { id: pending.id }, select: { ledgerSettledAt: true, claimedAt: true } })
+    check('once indexed, a retry completes it, once, even by two at once, without a resubmit', retry.kind === 'ok' && twin.kind === 'ok' &&
+      resubmits === 0 && audits === 1 && attemptRow.status === 'SETTLED', JSON.stringify({ retry, twin, resubmits, audits, attemptRow }).slice(0, 240))
+    check('and completing keeps the ledger time reconciliation recorded', before.ledgerSettledAt !== null &&
+      after.ledgerSettledAt?.getTime() === before.ledgerSettledAt.getTime() && after.claimedAt !== null, JSON.stringify({ before, after }))
+    await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, status: 'SUBMITTED' }, data: { status: 'FAILED' } })
+
+    // A link whose recorded round was NOT its last: that round recorded part 1 (and counted it), then the sender took
+    // back part 2 and the link settled under part 1's hash. A retry of that round must not complete the link again.
+    const partial = await vestingLink()
+    const first = await signedRound(partial, [partial.balances[0]!], '1.2500000', `claim:${partial.id}:r0`)
+    await prisma.ledgerAttempt.update({ where: { scope: first.scope }, data: { status: 'CONFIRMED', submittedXdr: first.xdr, ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.update({ where: { linkId_index: { linkId: partial.id, index: 1 } }, data: { status: 'CLAIMED', claimTxHash: first.hash, claimedAt: settledAt } })
+    await prisma.claimTranche.update({ where: { linkId_index: { linkId: partial.id, index: 2 } }, data: { status: 'RECLAIMED' } })
+    await settleVestingLinks(partial.campaignId, { linkIds: [partial.id], claimantOf: async () => recipient })
+    const partialLink = await prisma.claimLink.findUniqueOrThrow({ where: { id: partial.id }, select: { status: true, claimTxHash: true } })
+    const partialRetry = await submitClaim(partial.key, first.xdr, 'claim', accept)
+    const partialAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: partial.id } })
+    check('a retry of a non-final round on a link a take-back finished answers as a replay and completes nothing',
+      partialLink.status === 'CLAIMED' && partialLink.claimTxHash === first.hash && partialRetry.kind === 'ok' && partialRetry.value.replay && partialAudits === 0,
+    JSON.stringify({ partialLink, partialRetry, partialAudits }).slice(0, 240))
   }
 
   // Another link's tranche envelope, posted under this link's key, is not this link's.

@@ -27,7 +27,7 @@ import { observedClaim } from '@/lib/observability/claims'
 import { trackClaim } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { policyFromRow, type ClaimPolicy } from './claim-policy'
-import type { ClaimPolicy as ClaimPolicyRow, Prisma } from '@/generated/prisma/client'
+import type { ClaimPolicy as ClaimPolicyRow, LedgerAttempt, Prisma } from '@/generated/prisma/client'
 import { recordAudit } from './audit'
 import { recordClaimValuation } from './valuations'
 import { feeChargedOf } from '@/lib/stellar/fees'
@@ -985,8 +985,8 @@ const submitToHorizon: Submitter = async (transaction) => {
 }
 
 const submitLinkSelect = {
-  id: true, recipientPublicKey: true, amount: true, status: true, campaignId: true, claimTxHash: true, claimedBy: true, balanceId: true, suspendedAt: true, deliveredAmount: true,
-  tranches: { select: { index: true, balanceId: true, status: true, claimTxHash: true } },
+  id: true, recipientPublicKey: true, amount: true, status: true, campaignId: true, claimTxHash: true, claimedBy: true, balanceId: true, suspendedAt: true, deliveredAmount: true, claimedUnder: true,
+  tranches: { select: { index: true, balanceId: true, status: true, claimTxHash: true, claimedAt: true, expiresAt: true } },
   campaign: { select: { network: true, sponsorPublicKey: true, suspendedAt: true, expiresAt: true, assetCode: true, assetIssuer: true, claimPolicy: true, organizationId: true } },
 } satisfies Prisma.ClaimLinkSelect
 type SubmitLink = Prisma.ClaimLinkGetPayload<{ select: typeof submitLinkSelect }>
@@ -1078,15 +1078,11 @@ async function submitClaimUnobserved(
      * the link, here as further down, so a retry or the attempt-recovery
      * worker still sends its audit row, webhook and receipt email, once.
      */
-    if (phase === 'claim' && link.status === 'CLAIMED' && link.claimTxHash === hash && link.deliveredAmount) {
+    if (phase === 'claim' && link.status === 'CLAIMED' && link.claimTxHash === hash && link.deliveredAmount && roundWasFinal(link, hash)) {
       const round = await prisma.ledgerAttempt.findUnique({ where: { transactionHash: hash } })
-      if (round && round.campaignId === link.campaignId && round.kind === 'CLAIM' && round.status === 'CONFIRMED') {
-        const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-        if (owned.count === 1) {
-          const landed = { hash, resultXdr: round.resultXdr ?? undefined, settledAt: round.ledgerSettledAt?.toISOString(), feeCharged: round.feeCharged }
-          await completeClaim(link, transaction, landed, ephemeralPublicKey, link.deliveredAmount.toFixed(), round.scope)
-          return { kind: 'ok', value: { hash, phase, replay: false } }
-        }
+      if (round && round.campaignId === link.campaignId && round.kind === 'CLAIM') {
+        const finished = await finishRecordedClaim(link, transaction, round, ephemeralPublicKey, link.deliveredAmount.toFixed(), submit, lookup)
+        if (finished) return finished
       }
     }
     /*
@@ -1120,6 +1116,16 @@ async function submitClaimUnobserved(
 
   // Already recorded: return what happened rather than submitting again.
   if (link.claimTxHash === hash) {
+    /*
+     * A single payout reconciliation recorded from the ledger (it writes the
+     * hash, never `claimedUnder`) while this attempt was still open: the
+     * submit that owned it stopped before completing. Complete it here, once,
+     * so a retry or the attempt-recovery worker still sends its side effects.
+     */
+    if (phase === 'claim' && !vesting && link.claimedUnder === null && attempt.status !== 'SETTLED') {
+      const finished = await finishRecordedClaim(link, transaction, attempt, ephemeralPublicKey, null, submit, lookup)
+      if (finished) return finished
+    }
     await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
     return { kind: 'ok', value: { hash, phase, replay: true } }
   }
@@ -1216,6 +1222,59 @@ async function submitClaimUnobserved(
 }
 
 /**
+ * Whether the link's recorded round `hash` was its final round: no part left
+ * unclaimed was still open when that round reached the ledger. A link that a
+ * reclaim or lapse finished after a non-final round already counted that
+ * round, and is not completed again from it. Unknown round time: final.
+ */
+function roundWasFinal(link: SubmitLink, hash: string): boolean {
+  const times = link.tranches.filter((t) => t.claimTxHash === hash && t.claimedAt).map((t) => t.claimedAt!.getTime())
+  if (times.length === 0) return true
+  const at = Math.max(...times)
+  return link.tranches.every((t) => t.status === 'CLAIMED' || t.expiresAt.getTime() <= at)
+}
+
+/**
+ * Completes a claim that is already recorded on the link (by reconciliation,
+ * or by a submit that stopped before completing), from a retry or the
+ * attempt-recovery worker. A SUBMITTED attempt is confirmed by looking up
+ * its exact hash, never resubmitted. Null when there is nothing to complete
+ * here, so the caller answers the replay.
+ */
+async function finishRecordedClaim(
+  link: SubmitLink, transaction: Transaction, round: LedgerAttempt, ephemeralPublicKey: string,
+  vestingDelivered: string | null, submit: Submitter, lookup: AttemptLookup,
+): Promise<Outcome<Submitted> | null> {
+  const hash = round.transactionHash
+  if (round.status === 'SUBMITTED') {
+    if (await stellarContextProblem(link.campaign)) return { kind: 'unavailable', detail: 'Claims are temporarily unavailable. Try again shortly.' }
+    try {
+      const confirmed = await executeAttempt(round, transaction, submit, lookup, false)
+      if (!confirmed.successful) return null
+    } catch (error) {
+      logger.warn({ linkId: link.id, hash, reason: error instanceof Error ? error.message : 'unknown' }, 'recorded claim could not be confirmed yet')
+      return { kind: 'unavailable', detail: 'The transaction is awaiting confirmation. Try again to check the same transaction.' }
+    }
+    const current = await prisma.ledgerAttempt.findUnique({ where: { scope: round.scope } })
+    if (!current || current.transactionHash !== hash) return null
+    round = current
+  }
+  if (round.status !== 'CONFIRMED') return null
+  const landed = { hash, resultXdr: round.resultXdr ?? undefined, settledAt: round.ledgerSettledAt?.toISOString(), feeCharged: round.feeCharged }
+  if (vestingDelivered !== null) {
+    // The gate for a vesting link: this round's attempt moving CONFIRMED -> SETTLED, once.
+    const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+    if (owned.count !== 1) return null
+    await completeClaim(link, transaction, landed, ephemeralPublicKey, vestingDelivered, round.scope)
+    return { kind: 'ok', value: { hash, phase: 'claim', replay: false } }
+  }
+  // A single payout is gated on its claim record (`claimedUnder`) inside completeClaim.
+  if (!(await completeClaim(link, transaction, landed, ephemeralPublicKey, null, round.scope))) return null
+  await prisma.ledgerAttempt.updateMany({ where: { scope: round.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+  return { kind: 'ok', value: { hash, phase: 'claim', replay: false } }
+}
+
+/**
  * Completes a claim that landed: records it on the link and runs its side
  * effects once (audit row, valuation, receipt and its email, analytics count,
  * webhook). False when another submit already completed it. A vesting link's
@@ -1234,8 +1293,8 @@ async function completeClaim(link: SubmitLink, transaction: Transaction, landed:
   const observedAt = new Date()
   const claimData = {
     status: 'CLAIMED',
-    claimedAt,
-    ledgerSettledAt: claimedAt,
+    // Ledger time or nothing, and never erase one reconciliation already recorded.
+    ...(claimedAt ? { claimedAt, ledgerSettledAt: claimedAt } : {}),
     observedAt,
     claimTxHash: landed.hash,
     claimedBy: recipient,
