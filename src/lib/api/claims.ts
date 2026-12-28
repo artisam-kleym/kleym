@@ -1158,17 +1158,23 @@ async function submitClaimUnobserved(
   if (phase === 'claim' && vesting) {
     const recorded = await recordTrancheClaim(link, transaction, result.hash, ledgerSettlementTime(result.settledAt))
     vestingDelivered = recorded.delivered
-    // A concurrent submit of the same round recorded it first and owns its side effects: answer as the replay it is.
-    if (!recorded.fresh) {
-      await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
-    }
     if (vestingDelivered === null) {
       // A round that leaves parts for later is still a successful claim; the last round is counted below.
+      // A concurrent submit of the same round recorded it first and owns its count: answer as the replay it is.
       if (recorded.fresh) trackClaim('claim_succeeded', ephemeralPublicKey)
       await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: attempt.status === 'SETTLED' } }
+      return { kind: 'ok', value: { hash: result.hash, phase, replay: !recorded.fresh || attempt.status === 'SETTLED' } }
     }
+    /*
+     * The last round completes the link, once. The gate is this round's own
+     * attempt moving CONFIRMED -> SETTLED, which only a submit writes: not
+     * whoever recorded the parts, because reconciliation may have recorded
+     * them from the ledger while this submit was in flight, and the link
+     * still needs its audit row, webhook and receipt email (#182 F2). Of two
+     * submits at once, only the one that settles the attempt continues.
+     */
+    const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+    if (owned.count === 0) return { kind: 'ok', value: { hash: result.hash, phase, replay: true } }
   }
 
   if (phase === 'claim') {

@@ -31,16 +31,22 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   claimed. An earlier round's record is never overwritten, so replays answer
   from it.
 - Two submits of the same round at once (a double-click) both answer `ok`, but
-  only the one that records the tranches runs the round's side effects: the
+  the round's side effects run once. For an earlier round, the submit that
+  records the tranches counts it and writes the `link.tranche_claim` audit
+  row. For the last round, the submit that moves the round's own claim
+  attempt from `CONFIRMED` to `SETTLED` completes the link: the `link.claim`
   audit row, the `link.claimed` webhook, the analytics count and the receipt
-  email. Single-payout links use the same rule, gated on the claim record
-  that only the submit path writes, so a link reconciliation already moved
-  to `CLAIMED` is still completed by its submit.
-- Known window (vesting only): if reconciliation records the last round's
-  parts from the ledger in the seconds between the ledger result and the
-  submit's own record, the link is still settled `CLAIMED` with its valuation
-  (`settleVestingLinks`), but that round's `link.claim` audit row, webhook and
-  receipt email are not sent; the receipt is issued on its first fetch.
+  email. Reconciliation never writes that attempt, so a last round it
+  recorded from the ledger while the submit was in flight is still completed
+  by the submit. A late confirmation of the same bytes never moves a
+  `SETTLED` attempt back. Single-payout links use the same rule, gated on the
+  claim record that only the submit path writes.
+- Remaining case: if the submit process stops after the ledger result and
+  before its own record, and reconciliation then records the last round, a
+  retried submit answers as a replay. The link is still settled `CLAIMED`
+  with its valuation (`settleVestingLinks`) and the receipt is issued on its
+  first fetch, but that round's `link.claim` audit row, webhook and receipt
+  email are not sent.
 - Submit records the claim on the tranche rows (`status`, `claimTxHash`,
   `claimedAt` from the ledger). The link stays `ACTIVE` while any tranche can
   still reach the recipient. The round that leaves none marks the link

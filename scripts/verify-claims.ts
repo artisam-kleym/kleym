@@ -551,6 +551,35 @@ async function vestingClaims(): Promise<void> {
     done.claimTxHash === last.value.hash && done.deliveredAmount?.toString() === '2.5' && done.claimedBy === recipient, JSON.stringify(done))
   check('and resolve now answers like any claimed link', JSON.stringify(await resolveLink(link.key)) === JSON.stringify(unavailableLink()))
 
+  // #182 F2: reconciliation records the last round from the ledger, and settles the link, while its submit is in flight.
+  {
+    const { settleVestingLinks } = await import('../src/lib/api/reclaim')
+    const raced = await vestingLink()
+    const racedPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
+      ephemeralPublicKey: raced.key, recipientPublicKey: recipient, asset: Asset.native(), amount: '2.5000000', balanceId: raced.balances[0]!,
+      balanceIds: raced.balances, networkPassphrase: Networks.TESTNET, baseFee: '1000' },
+    { ephemeralExists: true, ephemeralTrusts: false, recipientExists: true, recipientTrusts: true })
+    const racedAttempt = await prepareAttempt(`claim:${raced.id}:r0`, raced.campaignId, 'CLAIM', racedPlan.xdr, { requiredSigners: [sponsor.publicKey(), raced.key] })
+    const racedTx = TransactionBuilder.fromXDR(racedAttempt.preparedXdr, Networks.TESTNET)
+    racedTx.sign(sponsor, raced.pair)
+    const reconcileDuringSubmit = async (t: { hash: () => Buffer; sequence: string }) => {
+      const landed = await accept(t)
+      // What reconcileVestingLink writes for parts it finds claimed on the ledger, then the settle it runs.
+      await prisma.claimTranche.updateMany({ where: { linkId: raced.id }, data: { status: 'CLAIMED', claimTxHash: landed.hash, claimedAt: new Date() } })
+      await settleVestingLinks(raced.campaignId, { linkIds: [raced.id], claimantOf: async () => recipient })
+      return landed
+    }
+    const racedSubmit = await submitClaim(raced.key, racedTx.toXDR(), 'claim', reconcileDuringSubmit)
+    const racedRow = await prisma.claimLink.findUniqueOrThrow({ where: { id: raced.id }, select: { status: true, deliveredAmount: true } })
+    check('a last round reconciliation settled mid-submit still completes: ok, CLAIMED for the whole amount', racedSubmit.kind === 'ok' &&
+      racedRow.status === 'CLAIMED' && racedRow.deliveredAmount?.toString() === '2.5', JSON.stringify({ racedSubmit, racedRow }).slice(0, 200))
+    const racedAudits = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: raced.id } })
+    check('and its submit still writes the link.claim audit row, once', racedAudits === 1, `${racedAudits}`)
+    const racedReplay = await submitClaim(raced.key, racedTx.toXDR(), 'claim', accept)
+    const racedAuditsAfter = await prisma.auditLog.count({ where: { action: 'link.claim', entityId: raced.id } })
+    check('a later replay of the same round adds nothing', racedReplay.kind === 'ok' && racedReplay.value.replay && racedAuditsAfter === 1, `${racedAuditsAfter}`)
+  }
+
   // Another link's tranche envelope, posted under this link's key, is not this link's.
   const other = await vestingLink()
   const foreignPlan = buildClaim({ sponsorAccount: new Account(sponsor.publicKey(), sourceAccount.sequence), sponsorPublicKey: sponsor.publicKey(),
