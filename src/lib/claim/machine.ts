@@ -176,3 +176,13 @@ export function isNotReady(status: number, type: string | null): boolean {
 export function isLocked(status: number, type: string | null): boolean {
   return status === 409 && type === CLAIM_CONFLICT_TYPE.locked
 }
+
+/**
+ * Typed address (#163): the account cannot be paid without a signature (it
+ * does not exist, or does not accept the asset), or the link does not allow a
+ * typed address. Nothing was built; back to `ready` with the address panel
+ * open so the recipient can correct it or connect a wallet.
+ */
+export function isRecipientRefused(status: number, type: string | null): boolean {
+  return status === 409 && type === CLAIM_CONFLICT_TYPE['recipient-unready']
+}

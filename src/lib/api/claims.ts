@@ -9,14 +9,14 @@
  * No seed arrives here. The client sends the ephemeral PUBLIC key, derived in
  * the browser from the URL fragment.
  */
-import { Account, Asset, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
+import { Account, Asset, StrKey, Transaction, TransactionBuilder, xdr } from '@stellar/stellar-sdk'
 import Decimal from 'decimal.js'
 import { z } from 'zod'
 import { prisma } from '@/lib/db/client'
 import { env } from '@/lib/config/env'
 import { campaignContextProblem, stellarContextProblem } from '@/lib/stellar/context'
 import { logger } from '@/lib/config/logger'
-import { assetOf, hasTrustline, horizon, accountExists, loadClaimableBalance, sponsorSpendable } from '@/lib/stellar/horizon'
+import { assetOf, hasTrustline, horizon, accountExists, loadClaimableBalance, sponsorSpendable, recipientReadiness } from '@/lib/stellar/horizon'
 import { buildClaim, buildMaterialise, deliveredAsset, signAsSponsor, type ClaimContext, type Conversion } from '@/lib/stellar/claim'
 import { QUOTE_MISSED_CODES, assetFields, parseAssetRef, quoteStrictSend, type Quote, type QuoteReader } from '@/lib/stellar/receive-as'
 import { checkMemo, memoOf, type DepositMemo } from '@/lib/stellar/memo'
@@ -37,11 +37,17 @@ import { executeAttempt, hasSignature, lookupAttempt, parseAttempt, prepareAttem
 import { SourceCoordinationError } from '@/lib/stellar/source-coordination'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
 import { scheduleView, trancheState, type ScheduleEntry } from '@/lib/campaign/tranches'
+import { typedAddressRefusal } from '@/lib/claim/typed-address'
 
 const PUBLIC_KEY = /^G[A-Z2-7]{55}$/
 
 export const materialiseSchema = z
-  .object({ ephemeralPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)') })
+  .object({
+    ephemeralPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)'),
+    /** Typed address (#163): checked against the ledger before TX1 is built. Covered by the prepare proof. */
+    recipientPublicKey: z.string().regex(PUBLIC_KEY, 'must be a Stellar public key (G…)')
+      .refine((key) => StrKey.isValidEd25519PublicKey(key), 'must be a valid Stellar public key').optional(),
+  })
   .strict()
 
 /** Receive-as (#74): the asset the recipient chose, by code and issuer — never a price. */
@@ -75,6 +81,8 @@ export const claimSchema = z
     receiveAs: receiveAsSchema.optional(),
     /** Present when claiming to an exchange or custodian account (#75). */
     memo: memoSchema.optional(),
+    /** Typed address (#163): the recipient cannot sign, so the account is re-checked and nothing may need its signature. */
+    typed: z.literal(true).optional(),
   })
   .strict()
 
@@ -268,6 +276,8 @@ interface LinkForClaim {
   receiveAs: Asset[]
   /** Whether the sender allows claiming to an exchange address plus memo (#75). */
   exchangeDeposit: boolean
+  /** The campaign's claim policy (#79), for rules that depend on it (#163). */
+  claimPolicy: string
 }
 
 /**
@@ -449,6 +459,7 @@ export async function loadClaimable(
       sponsorPublicKey: sponsor.publicKey,
       receiveAs: receiveAsAssets(link.campaign.receiveAsAssets),
       exchangeDeposit: link.campaign.allowExchangeDeposit,
+      claimPolicy: link.campaign.claimPolicy,
     },
   }
 }
@@ -458,7 +469,7 @@ type VestingRow = {
   campaignId: string
   recipientPublicKey: string | null
   tranches: { index: number; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date; balanceId: string | null; status: string }[]
-  campaign: { assetCode: string; assetIssuer: string | null; expiresAt: Date; sponsorPublicKey: string | null; senderPublicKey: string; receiveAsAssets: string[]; allowExchangeDeposit: boolean }
+  campaign: { assetCode: string; assetIssuer: string | null; expiresAt: Date; sponsorPublicKey: string | null; senderPublicKey: string; receiveAsAssets: string[]; allowExchangeDeposit: boolean; claimPolicy: string }
 }
 
 /**
@@ -552,6 +563,7 @@ async function loadVestingClaim(link: VestingRow, loadBalance: BalanceLoader, le
       sponsorPublicKey: sponsor.publicKey,
       receiveAs: [],
       exchangeDeposit: false,
+      claimPolicy: link.campaign.claimPolicy,
     },
   }
 }
@@ -722,9 +734,15 @@ export interface MaterialisePrepared {
  * is already on the ledger — the retry path SPEC.md §3.3.3 step 2 describes,
  * and the reason this is its own endpoint rather than a phase discriminator.
  */
-async function prepareMaterialiseUnobserved(ephemeralPublicKey: string): Promise<Outcome<MaterialisePrepared>> {
+async function prepareMaterialiseUnobserved(ephemeralPublicKey: string, typedRecipient?: string): Promise<Outcome<MaterialisePrepared>> {
   const loaded = await loadClaimable(ephemeralPublicKey)
   if (loaded.kind !== 'ok') return loaded
+
+  // Typed address (#163): refused here, before TX1 exists, if it cannot be paid without a signature.
+  if (typedRecipient) {
+    const refused = await typedRecipientProblem(loaded.value, ephemeralPublicKey, typedRecipient)
+    if (refused) return refused
+  }
 
   const sponsor = await guardSponsor(loaded.value.sponsorPublicKey)
   if (sponsor.kind !== 'ok') return sponsor
@@ -751,6 +769,24 @@ async function prepareMaterialiseUnobserved(ephemeralPublicKey: string): Promise
   }
 }
 
+/**
+ * Typed address (#163): the claim-policy rules, then one fresh ledger read of
+ * the account and its trustline. A conflict when it cannot be paid; null when
+ * it can.
+ */
+async function typedRecipientProblem(link: LinkForClaim, ephemeralPublicKey: string, address: string): Promise<Outcome<never> | null> {
+  const input = { address, ephemeralPublicKey, assignedWallet: link.recipientPublicKey, policy: link.claimPolicy, assetCode: link.asset.isNative() ? 'XLM' : link.asset.getCode(), amount: link.amount }
+  const early = typedAddressRefusal(input, null)
+  if (early) return conflict(early, 'recipient-unready')
+  const readiness = await recipientReadiness(address, link.asset, link.amount)
+  const refused = typedAddressRefusal(input, readiness)
+  if (refused) {
+    logger.info({ linkId: link.id, campaignId: link.campaignId, ...readiness }, 'typed-address claim refused before anything was built')
+    return conflict(refused, 'recipient-unready')
+  }
+  return null
+}
+
 export interface ClaimPrepared {
   xdr: string
   needsRecipientSignature: boolean
@@ -774,6 +810,7 @@ async function prepareClaimUnobserved(
   receiveAs?: { assetCode: string; assetIssuer: string | null; destMin?: string },
   memoInput?: { type: string; value: string },
   quote: QuoteReader = quoteStrictSend,
+  typed = false,
 ): Promise<Outcome<ClaimPrepared>> {
   if (recipientPublicKey === ephemeralPublicKey) {
     return conflict('The destination cannot be the link’s own key.')
@@ -781,6 +818,17 @@ async function prepareClaimUnobserved(
 
   const loaded = await loadClaimable(ephemeralPublicKey)
   if (loaded.kind !== 'ok') return loaded
+
+  /*
+   * Typed address (#163): checked again, fresh, right before TX2 — the account
+   * may have changed since TX1 — and the asset as sent only: a conversion or
+   * an exchange memo is a different claim.
+   */
+  if (typed) {
+    if (receiveAs || memoInput) return conflict('A typed address receives the asset as sent. Connect a wallet to receive another asset.', 'recipient-unready')
+    const refused = await typedRecipientProblem(loaded.value, ephemeralPublicKey, recipientPublicKey)
+    if (refused) return refused
+  }
 
   if (loaded.value.recipientPublicKey) {
     if (recipientPublicKey !== loaded.value.recipientPublicKey) return conflict('Connect the wallet assigned to this link. A different wallet cannot claim it.')
@@ -869,6 +917,8 @@ async function prepareClaimUnobserved(
     recipientExists: recipientLive,
     recipientTrusts: recipientLive && recipientTrusts,
   })
+  // Typed address (#163): nobody can sign for the recipient. The checks above make this unreachable; it stays a refusal, not an envelope.
+  if (typed && plan.needsRecipientSignature) return conflict('That account would have to sign this claim, which a typed address cannot. Connect the wallet instead.', 'recipient-unready')
 
   const value = {
       xdr: signAsSponsor(plan.xdr, env.NETWORK_PASSPHRASE, sponsorSecret(loaded.value.sponsorPublicKey)),

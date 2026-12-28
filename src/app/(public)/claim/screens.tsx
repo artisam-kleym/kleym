@@ -248,6 +248,9 @@ export function ClaimScreen({
   lookupFederation,
   depositMade = null,
   claimedTranches = null,
+  onTypedAddress,
+  typedRestore = null,
+  typedMade = null,
 }: {
   state: ClaimState
   link: LinkDetails | null
@@ -296,6 +299,12 @@ export function ClaimScreen({
   lookupFederation?: (address: string) => Promise<{ accountId: string; memo: DepositMemo | null }>
   /** The deposit that was made, for the success screen. */
   depositMade?: Deposit | null
+  /** Typed address (#163): claim to this account without a wallet. Offered on open and claim-code links. */
+  onTypedAddress?: (publicKey: string) => void
+  /** The address last typed; present after a refusal, so the panel re-opens with it. */
+  typedRestore?: string | null
+  /** The typed address the claim was paid to, for the success screen. */
+  typedMade?: string | null
 }) {
   const usePhoneFreighter = phoneBrowser && !lanternWallet
   switch (state) {
@@ -386,6 +395,15 @@ export function ClaimScreen({
           {usePhoneFreighter && !connectedRecipient && <Button variant="claim" onClick={onConnectMobile} disabled={!onConnectMobile} data-testid="claim-connect-mobile">Connect Varial Wallet on phone</Button>}
           {usePhoneFreighter && !onConnectMobile && !connectedRecipient && <p role="alert" className="text-body-md text-error">Phone wallet connections are unavailable here. Ask the sender to check Kleym’s phone connection setup.</p>}
 
+          {link && (link.policy === 'open' || link.policy === 'code') && onTypedAddress && !connectedRecipient && (
+            <TypedAddressForm
+              link={link}
+              onTypedAddress={onTypedAddress}
+              restore={typedRestore ?? null}
+              disabled={quote?.status === 'loading' || (link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked'))}
+            />
+          )}
+
           {link?.exchangeDeposit && onDeposit && (
             <DepositForm
               link={link}
@@ -475,6 +493,11 @@ export function ClaimScreen({
           <Centred>
             <Icon name="check_circle" size={32} filled className="text-secondary" />
             <p className="text-headline-sm text-on-surface">Claimed</p>
+            {typedMade && (
+              <p className="break-all text-body-md text-on-surface-variant" data-testid="typed-made">
+                Sent to <span className="font-mono text-on-surface">{typedMade}</span>, the address you typed.
+              </p>
+            )}
             {depositMade && (
               <p className="text-body-md text-on-surface-variant" data-testid="deposit-made">
                 Sent to <span className="font-mono text-on-surface">{depositMade.publicKey.slice(0, 8)}…</span> with memo{' '}
@@ -568,6 +591,92 @@ export function ClaimScreen({
         </Centred>
       )
   }
+}
+
+/** An address in groups of four, so a person can check it character by character. */
+function groupsOf4(address: string): string {
+  return address.replace(/(.{4})/g, '$1 ').trim()
+}
+
+/**
+ * Typed address (#163, SOW feature 9). For a recipient with a Stellar account
+ * but no wallet in this browser: they type the address, see it in full, and
+ * confirm it before anything is sent. Kleym then checks on the ledger that
+ * the account exists and already accepts the asset, because nothing in the
+ * claim may need its signature, and refuses in words if it does not.
+ */
+function TypedAddressForm({ link, onTypedAddress, restore, disabled }: {
+  link: LinkDetails
+  onTypedAddress: (publicKey: string) => void
+  /** The address refused last time, so the panel re-opens with it. */
+  restore: string | null
+  disabled: boolean
+}) {
+  const [open, setOpen] = useState(restore !== null)
+  const [address, setAddress] = useState(restore ?? '')
+  const [step, setStep] = useState<'type' | 'confirm'>('type')
+  const [confirmed, setConfirmed] = useState(false)
+  // The shape error waits for the recipient to leave the field or ask to review, not every keystroke.
+  const [touched, setTouched] = useState(false)
+  const confirmHeading = useRef<HTMLParagraphElement>(null)
+  const trimmed = address.trim()
+  const valid = StrKey.isValidEd25519PublicKey(trimmed)
+  const amount = link.schedule.length ? unlockedAmount(link) : link.amount
+  const showError = touched && trimmed.length > 0 && !valid
+  useEffect(() => { if (step === 'confirm') confirmHeading.current?.focus() }, [step])
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} data-testid="typed-open"
+        className="min-h-11 text-center font-mono text-label-md text-primary underline-offset-4 hover:underline">
+        No wallet here? Type your Stellar address instead
+      </button>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-md rounded-lg border border-outline-variant bg-surface-container-low p-md" data-testid="typed-form">
+      <p className="text-label-md font-semibold text-on-surface">Claim to a Stellar address</p>
+      <p className="text-body-md text-on-surface-variant">
+        For an account that already accepts {link.assetCode}. Kleym checks the account on Stellar before anything is sent, and you do not sign anything.
+        A claim cannot be undone, so check the address carefully.
+      </p>
+      {step === 'type' ? (
+        <>
+          <label className="flex flex-col gap-xs">
+            <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Your Stellar address</span>
+            <input value={address} onChange={(e) => { setAddress(e.target.value); setConfirmed(false) }} onBlur={() => setTouched(true)} placeholder="G…" spellCheck={false}
+              autoComplete="off" autoCapitalize="characters" data-testid="typed-address" aria-invalid={showError} aria-describedby={showError ? 'typed-address-error' : undefined}
+              className="min-h-11 rounded-lg border border-outline bg-surface px-3 font-mono text-label-md text-on-surface" />
+          </label>
+          {showError && (
+            <p id="typed-address-error" role="alert" className="text-label-sm text-error">That is not a Stellar address. It starts with G and has 56 characters.</p>
+          )}
+          <Button variant="secondary" onClick={() => { setTouched(true); if (valid) setStep('confirm') }} disabled={trimmed.length === 0} data-testid="typed-review">Review this address</Button>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col gap-xs">
+            <p ref={confirmHeading} tabIndex={-1} className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Confirm this address</p>
+            <p className="break-words rounded-lg border border-outline bg-surface p-sm font-mono text-label-md text-on-surface" data-testid="typed-full" data-address={trimmed}>
+              {groupsOf4(trimmed)}
+            </p>
+          </div>
+          <label className="flex items-start gap-sm text-body-md text-on-surface">
+            <input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="typed-confirm" />
+            <span>I checked every character. This is my account, and it already accepts {link.assetCode} (it has a {link.assetCode} trustline).</span>
+          </label>
+          {link.receiveAs.length > 0 && (
+            <p className="text-body-md text-on-surface-variant" data-testid="typed-as-sent">A typed address receives {link.assetCode}, as sent. To receive another currency, connect a wallet instead.</p>
+          )}
+          <Button variant="claim" className="w-full" onClick={() => onTypedAddress(trimmed)} disabled={!confirmed || disabled} data-testid="typed-claim">
+            Claim {amount} {link.assetCode} to this address
+          </Button>
+          <Button variant="tertiary" onClick={() => { setStep('type'); setConfirmed(false) }}>Change the address</Button>
+        </>
+      )}
+    </div>
+  )
 }
 
 /**

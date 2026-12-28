@@ -10,6 +10,7 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 | [Campaign funding](app-sending.md) | Sponsor-paid USDC campaigns and recovery |
 | [Claim codes](claim-code-distribution.md) | Additional verification and private exports |
 | [Assigned wallets](wallet-bound-distribution.md) | Importing recipients and restricting claims |
+| [Typed-address claims](typed-address-claims.md) | Claiming to a typed Stellar address without a wallet |
 | [Split prizes](vesting.md) | Parts that unlock over time, claiming them and taking back the rest |
 | [Email verification](zender-email-verification.md) | OTP delivery through Zender |
 | [Mobile claims](mobile-claims.md) | Phone wallet connection and app return |
@@ -31,6 +32,8 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Typed-address claim on Testnet, 28 December 2026](../qa/results/kleym-typed-claim-2026-12-28/README.md)
+  — refusals before TX1 and one claim to a typed address with no recipient signature.
 - [Split prize reconciliation on Testnet, 28 December 2026](../qa/results/kleym-vesting-reconcile-2026-12-28/README.md)
   — parts claimed outside Kleym recorded from the ledger, and the link completed from its parts.
 - [Split prize claims and reclaim on Testnet, 28 December 2026](../qa/results/kleym-vesting-claim-2026-12-28/README.md)
