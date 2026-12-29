@@ -1,0 +1,43 @@
+{
+  "status": "PASS",
+  "reclaim": {
+    "hash": "f70ed1a68bf9627badbcee08c712907d59b9569044eee30b428612250426c9e0",
+    "balances": 2,
+    "amount": "2",
+    "replay": "answered from the record",
+    "earlyPrepare": "refused not-expired",
+    "afterwards": "nothing-left"
+  },
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "b4169f5289ad0ea0c3ffaabf3256a30966c55b8245c9133945a92fed93939a94",
+      "ledger": 6495930,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "815af8f289d4d63402f424b822ce38ed2534fc39398a658a7eac50ff62a01519",
+      "ledger": 6495931,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX1 (temporary account)",
+      "hash": "3d1ae5ea4032a9396143693a39466aa0657e44511faebb405682d351943dfc50",
+      "ledger": 6495932,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX2 (claims tranches 1)",
+      "hash": "7c983b35f8d888c7b25ff7f4195516e810c5beb1efae241ca9ae964227bcc2a3",
+      "ledger": 6495934,
+      "successful": true
+    },
+    {
+      "stage": "reclaim of tranches 2 and 3 (sender signs, sponsor pays the fee)",
+      "hash": "f70ed1a68bf9627badbcee08c712907d59b9569044eee30b428612250426c9e0",
+      "ledger": 6496005,
+      "successful": true
+    }
+  ]
+}
