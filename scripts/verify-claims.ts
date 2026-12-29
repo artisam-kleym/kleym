@@ -732,7 +732,22 @@ async function vestingClaims(): Promise<void> {
     check('a SUBMITTED attempt of an earlier round reconciliation recorded is confirmed by a retry and settled, without a resubmit',
       earlyRetry.kind === 'ok' && earlyRetry.value.replay && earlyAttempt.status === 'SETTLED' && earlyLink.status === 'ACTIVE' && resubmits === 0,
     JSON.stringify({ earlyRetry, earlyAttempt, earlyLink, resubmits }).slice(0, 240))
+    // That round's audit row (#189): written by the retry that settled the attempt, once, however many follow.
+    await submitClaim(early.key, earlyRound.xdr, 'claim', neverResubmit)
+    const earlyAudits = await prisma.auditLog.findMany({ where: { action: 'link.tranche_claim', entityId: early.id }, select: { metadata: true } })
+    const noted = earlyAudits[0]?.metadata as { tranches?: string; remaining?: number; claimTxHash?: string; claimedBy?: string } | undefined
+    check('and the round gets its audit row, once, naming its part and hash', earlyAudits.length === 1 && noted?.tranches === '1' &&
+      noted.remaining === 1 && noted.claimTxHash === earlyRound.hash && noted.claimedBy === recipient, JSON.stringify(earlyAudits))
     await prisma.ledgerAttempt.updateMany({ where: { scope: earlyRound.scope, status: 'SUBMITTED' }, data: { status: 'FAILED' } })
+
+    // The same recorded round retried by two at once: only the one that settles the attempt writes the row.
+    const raced = await vestingLink()
+    const racedRound = await signedRound(raced, [raced.balances[0]!], '1.2500000', `claim:${raced.id}:r0`)
+    await prisma.ledgerAttempt.update({ where: { scope: racedRound.scope }, data: { status: 'CONFIRMED', submittedXdr: racedRound.xdr, ledgerSettledAt: settledAt } })
+    await prisma.claimTranche.update({ where: { linkId_index: { linkId: raced.id, index: 1 } }, data: { status: 'CLAIMED', claimTxHash: racedRound.hash, claimedAt: settledAt } })
+    await Promise.all([1, 2, 3].map(() => submitClaim(raced.key, racedRound.xdr, 'claim', neverResubmit)))
+    const racedAudits = await prisma.auditLog.count({ where: { action: 'link.tranche_claim', entityId: raced.id } })
+    check('three retries at once write one audit row', racedAudits === 1, `${racedAudits}`)
   }
 
   // Another link's tranche envelope, posted under this link's key, is not this link's.

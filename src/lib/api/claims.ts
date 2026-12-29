@@ -1101,7 +1101,19 @@ async function submitClaimUnobserved(
     if (phase === 'claim' && link.status !== 'CLAIMED' && link.tranches.every((t) => t.status !== 'ACTIVE')) {
       return { kind: 'ok', value: { hash, phase, replay: true } }
     }
-    await prisma.ledgerAttempt.updateMany({ where: { campaignId: link.campaignId, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+    /*
+     * An earlier round recorded by reconciliation, or by a submit that stopped
+     * before settling its attempt: settling it here owns the round's audit row
+     * and count, as below. The final round was completed above instead.
+     */
+    const owned = await prisma.ledgerAttempt.updateMany({ where: { campaignId: link.campaignId, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+    if (owned.count === 1 && phase === 'claim') {
+      const now = Date.now()
+      await noteTrancheRound(link, transaction, hash, ephemeralPublicKey, {
+        claimed: link.tranches.filter((t) => t.claimTxHash === hash).map((t) => t.index).sort((a, b) => a - b),
+        remaining: link.tranches.filter((t) => t.status === 'ACTIVE' && t.expiresAt.getTime() > now).length,
+      })
+    }
     return { kind: 'ok', value: { hash, phase, replay: true } }
   }
 
@@ -1203,10 +1215,10 @@ async function submitClaimUnobserved(
     vestingDelivered = recorded.delivered
     if (vestingDelivered === null) {
       // A round that leaves parts for later is still a successful claim; the last round is counted below.
-      // A concurrent submit of the same round recorded it first and owns its count: answer as the replay it is.
-      if (recorded.fresh) trackClaim('claim_succeeded', ephemeralPublicKey)
-      await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
-      return { kind: 'ok', value: { hash: result.hash, phase, replay: !recorded.fresh || attempt.status === 'SETTLED' } }
+      // Whoever settles the round's attempt owns its audit row and count, once, even when reconciliation recorded the parts (#189).
+      const owned = await prisma.ledgerAttempt.updateMany({ where: { scope: attempt.scope, transactionHash: hash, status: 'CONFIRMED' }, data: { status: 'SETTLED' } })
+      if (owned.count === 1) await noteTrancheRound(link, transaction, result.hash, ephemeralPublicKey, recorded)
+      return { kind: 'ok', value: { hash: result.hash, phase, replay: owned.count === 0 } }
     }
     /*
      * The last round completes the link, once. The gate is this round's own
@@ -1461,14 +1473,14 @@ function envelopeBinding(
  * SAME database transaction as its tranches, so a stop between the two can
  * never leave every tranche claimed under a link that is still ACTIVE.
  * Returns the amount delivered across all rounds when final (null otherwise),
- * and whether this call recorded the round (false when a concurrent submit had).
+ * the parts this round claimed, and how many are still open.
  */
 async function recordTrancheClaim(
   link: { id: string; campaignId: string; campaign: { organizationId: string | null; claimPolicy: ClaimPolicyRow; assetCode: string; assetIssuer: string | null } },
   transaction: Transaction,
   hash: string,
   claimedAt: Date | null,
-): Promise<{ delivered: string | null; fresh: boolean }> {
+): Promise<{ delivered: string | null; claimed: number[]; remaining: number }> {
   const balanceIds = transaction.operations.flatMap((op) => (op.type === 'claimClaimableBalance' ? [op.balanceId] : []))
   const recipient = recipientOf(transaction)
   const { claimed, remaining, delivered, fresh } = await prisma.$transaction(async (tx) => {
@@ -1494,21 +1506,26 @@ async function recordTrancheClaim(
     }
     return { claimed: rows.filter((t) => t.claimTxHash === hash).map((t) => t.index).sort((a, b) => a - b), remaining: open.length, delivered: total, fresh: updated.count > 0 }
   })
-  // A concurrent submit of the same round already recorded it: no second audit or count.
-  if (!fresh) return { delivered: remaining === 0 ? delivered : null, fresh }
-  logger.info({ linkId: link.id, campaignId: link.campaignId, hash, tranches: claimed, remaining }, 'vesting tranches claimed')
-  if (remaining > 0) {
-    await recordAudit({
-      userId: null,
-      organizationId: link.campaign.organizationId,
-      action: 'link.tranche_claim',
-      entityType: 'link',
-      entityId: link.id,
-      metadata: { campaignId: link.campaignId, tranches: claimed.join(','), remaining, claimTxHash: hash, claimedBy: recipient ?? '' },
-      ip: null,
-    })
-  }
-  return { delivered: remaining === 0 ? delivered : null, fresh }
+  if (fresh) logger.info({ linkId: link.id, campaignId: link.campaignId, hash, tranches: claimed, remaining }, 'vesting tranches claimed')
+  return { delivered: remaining === 0 ? delivered : null, claimed, remaining }
+}
+
+/**
+ * The audit row and count of a round that left parts for later. The caller has
+ * just moved the round's attempt CONFIRMED -> SETTLED, which happens once, so
+ * these are written once whoever recorded the parts.
+ */
+async function noteTrancheRound(link: SubmitLink, transaction: Transaction, hash: string, ephemeralPublicKey: string, round: { claimed: number[]; remaining: number }): Promise<void> {
+  await recordAudit({
+    userId: null,
+    organizationId: link.campaign.organizationId,
+    action: 'link.tranche_claim',
+    entityType: 'link',
+    entityId: link.id,
+    metadata: { campaignId: link.campaignId, tranches: round.claimed.join(','), remaining: round.remaining, claimTxHash: hash, claimedBy: recipientOf(transaction) ?? '' },
+    ip: null,
+  })
+  trackClaim('claim_succeeded', ephemeralPublicKey)
 }
 
 /**
