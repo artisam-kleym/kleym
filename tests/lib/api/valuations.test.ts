@@ -18,7 +18,7 @@ const row = (over: Partial<ValuationRow> = {}): ValuationRow => ({
   id: 'v1', kind: 'CLAIM', valuedAt: AT, timeSource: 'ledger', feeKnown: true, assetCode: 'USDC', assetIssuer: ISSUER,
   amount: new Decimal('250') as never, feeXlm: new Decimal('0.00001') as never, currency: 'USD',
   rate: new Decimal('1') as never, xlmRate: new Decimal('0.1234567') as never, rateSource: 'identity', rateWindow: null, xlmRateSource: 'stellar-dex', xlmRateWindow: '1h',
-  transactionHash: 'ab'.repeat(32), campaignId: 'c1', campaignName: 'March contractors', linkId: 'l1', reclaimBatchId: null,
+  transactionHash: 'ab'.repeat(32), campaignId: 'c1', campaignName: 'March contractors', linkId: 'l1', reclaimBatchId: null, trancheId: null, tranche: null,
   link: { label: 'alice', reference: 'INV-7', claimedBy: Keypair.random().publicKey() }, reclaimBatch: null,
   ...over,
 })
@@ -140,7 +140,7 @@ describe('rate anchors', () => {
  * what they WRITE is the contract, and a database is not needed to pin it.
  */
 import { vi } from 'vitest'
-import { PRICE_TIMEOUT_MS, accountingQuerySchema, rangeBound, recordClaimValuation, revalueUnpriced, type ValuationDb } from '@/lib/api/valuations'
+import { PRICE_TIMEOUT_MS, accountingQuerySchema, rangeBound, recordClaimValuation, recordPartReclaimValuation, revalueUnpriced, type ValuationDb } from '@/lib/api/valuations'
 import type { RateSource } from '@/lib/stellar/rates'
 
 const rates = (table: Record<string, string | null>, delayMs = 0): RateSource => ({
@@ -154,7 +154,9 @@ const rates = (table: Record<string, string | null>, delayMs = 0): RateSource =>
 const campaign = { id: 'c1', assetCode: 'USDC', assetIssuer: ISSUER, organization: { id: 'o1', reportingCurrency: 'USD' } }
 const claimedLink = { id: 'l1', amount: new Decimal('250'), status: 'CLAIMED', ledgerSettledAt: AT, claimedAt: new Date('2030-01-01T00:00:00Z'), claimTxHash: 'ab'.repeat(32), campaign }
 
-function stub(over: Partial<{ links: unknown[]; batches: unknown[]; reclaimedLinks: unknown[]; rows: unknown[] }> = {}) {
+const returnedPart = { id: 't2', linkId: 'l1', amount: new Decimal('100'), status: 'RECLAIMED', reclaimTxHash: 'cd'.repeat(32), reclaimedAt: AT, link: { campaign } }
+
+function stub(over: Partial<{ links: unknown[]; batches: unknown[]; reclaimedLinks: unknown[]; reclaimedParts: unknown[]; rows: unknown[] }> = {}) {
   const writes: Record<string, unknown[]> = { upsert: [], update: [], updateMany: [] }
   const db = {
     claimLink: {
@@ -163,8 +165,11 @@ function stub(over: Partial<{ links: unknown[]; batches: unknown[]; reclaimedLin
     },
     reclaimBatch: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => over.batches ?? []) },
     // The corrected-reclaim query is raw SQL (its exclusion joins on a hash Prisma cannot express); the stand-in answers ids.
-    $queryRaw: vi.fn(async () => over.reclaimedLinks ?? []),
+    $queryRaw: vi.fn(async (sql: { sql: string }) => (sql.sql.includes('FROM "ClaimTranche" t\n') ? over.reclaimedParts : over.reclaimedLinks) ?? []),
+    claimTranche: { findUnique: vi.fn(async (args: { where: { id: string } }) => ({ ...returnedPart, id: args.where.id })) },
+    ledgerAttempt: { findUnique: vi.fn(async () => null) },
     valuation: {
+      findUnique: vi.fn(async () => null),
       findMany: vi.fn(async () => over.rows ?? []),
       upsert: vi.fn(async (args: unknown) => { writes.upsert!.push(args) }),
       update: vi.fn(async (args: unknown) => { writes.update!.push(args) }),
@@ -251,6 +256,49 @@ describe('recordClaimValuation', () => {
     await recordClaimValuation('l1', null, rates({ USDC: '1', XLM: '0.1' }), db)
     const create = (writes.upsert![0] as { create: Record<string, unknown> }).create
     expect(create).toMatchObject({ kind: 'RECLAIM', rate: '1', rateSource: 'test', xlmRate: '0.1', xlmRateSource: 'test', xlmRateWindow: '1h', feeXlm: '0' })
+  })
+})
+
+describe('recordPartReclaimValuation', () => {
+  const at = rates({ USDC: '1', XLM: '0.1' })
+
+  it('values one returned part of a split prize at its own time and amount, with no invented fee', async () => {
+    const { db, writes } = stub({ reclaimedParts: [{ id: 't2' }] })
+    expect((await revalueUnpriced(at, 50, db)).created).toBe(1)
+    expect(writes.upsert![0]).toMatchObject({ where: { trancheId: 't2' }, update: {},
+      create: { kind: 'RECLAIM', trancheId: 't2', amount: '100', valuedAt: AT, timeSource: 'ledger', feeKnown: false, feeXlm: '0', transactionHash: 'cd'.repeat(32) } })
+  })
+
+  it('leaves a part to its refund batch, recorded or still in flight, and to a link valued whole before', async () => {
+    const batched = stub()
+    vi.mocked(batched.db.reclaimBatch.findUnique).mockResolvedValue({ id: 'b1' } as never)
+    const valuedWhole = stub()
+    vi.mocked(valuedWhole.db.valuation.findUnique).mockResolvedValue({ kind: 'RECLAIM' } as never)
+    const claimed = stub()
+    vi.mocked(claimed.db.claimTranche.findUnique).mockResolvedValue({ ...returnedPart, status: 'CLAIMED' } as never)
+    const stubs = [batched, valuedWhole, claimed]
+    for (const status of ['SUBMITTED', 'CONFIRMED']) {
+      const flying = stub()
+      vi.mocked(flying.db.ledgerAttempt.findUnique).mockResolvedValue({ status } as never)
+      stubs.push(flying)
+    }
+    for (const s of stubs) {
+      expect(await recordPartReclaimValuation('t2', at, s.db)).toBe(false)
+      expect(s.writes.upsert).toHaveLength(0)
+    }
+  })
+
+  it('writes no row for the link of a wholly returned split prize', async () => {
+    const { db, writes } = stub()
+    vi.mocked(db.claimLink.findUnique).mockResolvedValue({ ...claimedLink, status: 'RECLAIMED', tranches: [{ status: 'RECLAIMED', amount: '250' }] } as never)
+    await recordClaimValuation('l1', null, at, db)
+    expect(writes.upsert).toHaveLength(0)
+  })
+
+  it('exports as a reversal naming the part and its link', () => {
+    const [line] = journalLines([row({ kind: 'RECLAIM', linkId: null, link: null, feeKnown: false, trancheId: 't2', tranche: { index: 2, linkId: 'l1' }, amount: new Decimal('100') as never })])
+    expect(line).toMatchObject({ entryId: 'reclaim:part:t2', linkId: 'l1', kind: 'reclaim', debitAccount: ACCOUNTS.asset('USDC'), creditAccount: ACCOUNTS.expense, fiatAmount: '100.00' })
+    expect(line!.description).toMatch(/part 2 of link l1/)
   })
 })
 

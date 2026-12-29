@@ -115,6 +115,10 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 - If a part proves claimed after its link was completed (it looked lapsed),
   the link's delivered amount is updated and the finding says that the
   valuation still shows the amount at completion.
+- A part the sender took back outside Kleym gets its own reversal in the
+  accounting export, valued at that part's ledger time. A part returned through
+  Kleym stays in its refund batch's entry, and a wholly returned split prize has
+  no entry for the link itself, so no part is counted twice.
 - The expiry sweep needs nothing per part: a part's state follows from its own
   times and the sweep only moves ACTIVE links to EXPIRED, so a partly claimed
   link becomes reclaimable and a finished one is untouched. Part rows keep
@@ -126,7 +130,7 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   after a round's TX1 while any open part is still on the ledger is reported
   with its locked reserve; with every open part already gone, the claim
   succeeded and the campaign goes to reconciliation.
-- `verify:reconcile` (sections 14 to 20) and `verify:stranded` (sections 12
+- `verify:reconcile` (sections 14 to 21) and `verify:stranded` (sections 12
   and 13) cover these cases against real Postgres;
   `verify:vesting-reconcile-testnet` runs the outside-claim case on Testnet.
 
@@ -134,7 +138,3 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
 
 - The receipt and valuation of a vesting link cite the final round's
   transaction; per-round receipts are not built yet.
-- Valuation of a part the sender took back outside Kleym: one valuation row
-  per link means such a part is not valued on its own (a partly claimed link
-  is valued for its claimed parts; returned parts are valued by Kleym's
-  reclaim batch only).

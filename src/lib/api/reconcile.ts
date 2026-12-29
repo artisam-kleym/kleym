@@ -26,7 +26,7 @@ import { logger } from '@/lib/config/logger'
 import { loadClaimableBalance } from '@/lib/stellar/horizon'
 import { readDisposal, type BalanceDisposal, type DisposalReader } from '@/lib/stellar/disposal'
 import { announceDueReclaims } from './suspend'
-import { recordClaimValuation } from './valuations'
+import { recordClaimValuation, recordPartReclaimValuation } from './valuations'
 import { settleVestingLinks } from './reclaim'
 
 export type FindingKind =
@@ -413,6 +413,9 @@ async function reconcileVestingLink(
       { linkId: link.id, campaignId, tranche: part.index, status: bySender ? 'RECLAIMED' : 'CLAIMED', hash: disposal.transactionHash },
       'tranche drift corrected in the chain’s favour',
     )
+    // Its reversal (#80), valued at the ledger's time. Never fails the correction; the hourly pass creates a missing row.
+    if (bySender) await recordPartReclaimValuation(part.id).catch((error: unknown) =>
+      logger.error({ linkId: link.id, tranche: part.index, reason: error instanceof Error ? error.message : 'unknown' }, 'part reclaim valuation could not be recorded'))
   }
 
   const claimantOf = async (balanceId: string) => (await deps.readDisposal(balanceId))?.claimant ?? null
