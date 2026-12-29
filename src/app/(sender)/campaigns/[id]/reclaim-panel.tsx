@@ -36,6 +36,7 @@ export function ReclaimPanel({
   alreadyReclaimed,
   sponsored = false,
   canRenew = false,
+  split = false,
 }: {
   campaignId: string
   network: 'testnet' | 'public'
@@ -54,6 +55,8 @@ export function ReclaimPanel({
   sponsored?: boolean
   /** The returned money can fund a new round (#78); the renewal page checks the ledger itself. */
   canRenew?: boolean
+  /** Prizes paid in parts: what comes back is counted in parts. */
+  split?: boolean
 }) {
   const expired = useExpired(expiresAt, serverExpired)
   const router = useRouter()
@@ -150,7 +153,7 @@ export function ReclaimPanel({
           <div className="min-w-0">
             <h2 id="returned-heading" className="text-body-md font-bold text-on-surface">{reclaimedTotal} {assetCode} came back to your wallet</h2>
             <p className="text-label-md text-on-surface-variant">
-              From {returned} {returned === 1 ? 'link' : 'links'} that nobody claimed.{' '}
+              From {returned} {split ? 'part' : 'link'}{returned === 1 ? '' : 's'} that nobody claimed.{' '}
               {done.map((d, index) => (
                 <a key={d.transactionHash} href={explorerTxUrl(network, d.transactionHash)} target="_blank" rel="noopener noreferrer" className="mr-sm inline-flex min-h-11 items-center text-primary underline underline-offset-4">
                   See payment{done.length > 1 ? ` ${index + 1}` : ''}
@@ -185,8 +188,8 @@ export function ReclaimPanel({
           {phase === 'confirming' && (
             <div className="mt-md flex flex-col gap-md">
               <WarningPanel
-                heading={`${outstanding === 1 ? 'The unclaimed link stops' : `The ${outstanding} unclaimed links stop`} working`}
-                consequence="Anyone who still has one will not be able to claim."
+                heading={split ? 'The unclaimed parts come back to you' : `${outstanding === 1 ? 'The unclaimed link stops' : `The ${outstanding} unclaimed links stop`} working`}
+                consequence={split ? 'Parts already claimed stay with the people who claimed them.' : 'Anyone who still has one will not be able to claim.'}
               >
                 The money goes back to the wallet that paid, {senderPublicKey.slice(0, 4)}…{senderPublicKey.slice(-4)}. If someone claimed
                 in the last few minutes, you get back the rest.

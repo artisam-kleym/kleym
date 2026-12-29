@@ -69,7 +69,7 @@ export function PeopleList({ campaign, links, full = false, canTurnOff = false }
                 {link.tranches.length > 0 && <Parts tranches={link.tranches} assetCode={campaign.assetCode} network={campaign.network} />}
               </span>
               <span className="break-all text-right text-on-surface lg:text-left">{link.amount.toFixed()} {campaign.assetCode}</span>
-              <span><StateBadge {...linkState({ status: link.status, suspendedAt: link.suspendedAt ?? campaign.suspendedAt }, campaign.expired)} /></span>
+              <span><StateBadge {...linkState({ status: link.status, suspendedAt: link.suspendedAt ?? campaign.suspendedAt, tranches: link.tranches }, campaign.expired)} /></span>
               <span className={link.claimedBy ? 'text-right text-label-md text-on-surface-variant lg:text-left' : 'hidden lg:block'}>
                 {link.claimedBy && link.status === 'CLAIMED' && <><span className="sr-only">Claimed by </span><StellarAddress value={link.claimedBy} /></>}
                 {full && link.claimMemo && <span className="block" title={`memo ${link.claimMemoType}`}>memo {link.claimMemo}</span>}

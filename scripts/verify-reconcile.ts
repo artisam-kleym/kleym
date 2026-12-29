@@ -25,6 +25,9 @@ const { reconcileCampaign, reconcileAll, sweepExpired, openFindings, findingsVal
   '../src/lib/api/reconcile'
 )
 const { outstandingLinks } = await import('../src/lib/api/suspend')
+const { loadDashboard } = await import('../src/lib/api/dashboard')
+const { loadOutstanding } = await import('../src/lib/api/outstanding')
+const { settleReclaimStatus } = await import('../src/lib/api/reclaim')
 const { revalueUnpriced } = await import('../src/lib/api/valuations')
 
 /** The valuation pass without a network: every row stays unpriced. */
@@ -701,6 +704,28 @@ async function vestingLapsedPart(): Promise<void> {
   check('the link is CLAIMED for part 1 only', link.status === 'CLAIMED' && link.claimTxHash === h && new Decimal(link.deliveredAmount ?? '0').equals('1'), JSON.stringify(link))
   const lapsed = await prisma.claimTranche.findUniqueOrThrow({ where: { id: f.parts[1]!.id }, select: { status: true } })
   check('the lapsed part is left for reclaim', lapsed.status === 'ACTIVE', lapsed.status)
+
+  // The whole campaign is past its deadline: the sender must still see the unclaimed part and be able to take it back.
+  const past = new Date(Date.now() - 60_000)
+  const x = await vestingFixture([{ amount: '1', status: 'CLAIMED' }, { amount: '1', status: 'CLAIMED' }, { amount: '0.5', status: 'ACTIVE' }], { linkStatus: 'EXPIRED', expiresAt: past, campaignStatus: 'EXPIRED' })
+  await reconcileCampaign(x.campaignId, { loadBalance: holdingParts([x.parts[2]!]), readDisposal: disposals(new Map()) })
+  const settled = await prisma.claimLink.findUniqueOrThrow({ where: { id: x.linkId }, select: { status: true } })
+  check('after the deadline the link reads CLAIMED for the parts taken', settled.status === 'CLAIMED', settled.status)
+  const open = await outstandingLinks(x.campaignId)
+  check('and its unclaimed part is still outstanding', open.count === 1 && new Decimal(open.amount).equals('0.5'), JSON.stringify(open))
+  const { organizationId } = await prisma.campaign.findUniqueOrThrow({ where: { id: x.campaignId }, select: { organizationId: true } })
+  const home = await loadDashboard(organizationId, 'active')
+  const row = home.campaigns.rows[0]
+  check('Home keeps it in Active, with its parts counted', home.totals.active === 1 && home.totals.finished === 0 && row?.finished === false && row.parts?.claimed === 2 && row.parts.total === 3, JSON.stringify({ row, totals: home.totals }))
+  check('and the claimed total is the parts taken, not the whole prize', home.distributed[0]?.amount === '2', JSON.stringify(home.distributed))
+  const ledger = await loadOutstanding(x.campaignId, organizationId, async () => new Map([[x.parts[2]!.balanceId, '0.5000000']]))
+  check('the ledger view finds the part’s own balance', ledger?.count === 1 && ledger.amount === '0.5' && ledger.rowsUnclaimed === 1, JSON.stringify(ledger))
+  const waiting = await settleReclaimStatus(x.campaignId)
+  check('the campaign is not settled while the part waits', waiting.remaining === 1 && waiting.status === 'EXPIRED', JSON.stringify(waiting))
+
+  await prisma.claimTranche.update({ where: { id: x.parts[2]!.id }, data: { status: 'RECLAIMED', reclaimTxHash: hashOf(), reclaimedAt: new Date() } })
+  const returned = await settleReclaimStatus(x.campaignId)
+  check('once the part is returned the campaign is RECLAIMED and finished', returned.status === 'RECLAIMED' && (await loadDashboard(organizationId, 'finished')).totals.finished === 1, JSON.stringify(returned))
 }
 
 async function vestingSweepAndOutstanding(): Promise<void> {

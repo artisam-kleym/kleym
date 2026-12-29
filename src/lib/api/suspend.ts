@@ -21,6 +21,7 @@ import { logger } from '@/lib/config/logger'
 import { trackCampaign } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { recordAudit } from './audit'
+import { HOLDS_MONEY } from '@/lib/campaign/tranches'
 import { owned } from './session-guard'
 
 export type SuspendRefusal = 'draft' | 'settled' | 'expired'
@@ -101,7 +102,7 @@ export async function outstandingLinks(campaignId: string): Promise<Outstanding>
   // ACTIVE and EXPIRED both mean "a balance was created and nothing says it
   // moved" — the same reading settleReclaimStatus uses. The value is the SUM
   // of each link's own amount (#73): the campaign figure is only the default.
-  const open = { campaignId, status: { in: ['ACTIVE' as const, 'EXPIRED' as const] } }
+  const open = { campaignId, ...HOLDS_MONEY }
   // Vesting (D1, #162): a split prize still open counts only the parts not yet claimed or returned.
   const [single, parts] = await Promise.all([
     prisma.claimLink.aggregate({ where: { ...open, tranches: { none: {} } }, _count: { id: true }, _sum: { amount: true } }),

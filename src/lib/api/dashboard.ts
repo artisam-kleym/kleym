@@ -27,7 +27,7 @@ export interface DistributedRow {
   network: string
   assetCode: string
   assetIssuer: string | null
-  /** Sum of each CLAIMED link's own `amount` (#73), as a fixed-point string. */
+  /** Sum of each CLAIMED link's own `amount` (#73), or of its claimed parts when split, as a fixed-point string. */
   amount: string
   claimed: number
 }
@@ -52,11 +52,12 @@ export async function distributedByAsset(organizationId: string): Promise<Distri
       SELECT c."network" AS "network",
              c."assetCode" AS "assetCode",
              c."assetIssuer" AS "assetIssuer",
-             SUM(l."amount") AS "amount",
-             COUNT(l."id") AS "claimed"
+             SUM(COALESCE(t."amount", l."amount")) AS "amount",
+             COUNT(DISTINCT l."id") AS "claimed"
       FROM "ClaimLink" l
       JOIN "Campaign" c ON c."id" = l."campaignId"
-      WHERE c."organizationId" = ${organizationId} AND l."status" = 'CLAIMED'
+      LEFT JOIN "ClaimTranche" t ON t."linkId" = l."id"
+      WHERE c."organizationId" = ${organizationId} AND COALESCE(t."status", l."status") = 'CLAIMED'
       GROUP BY c."network", c."assetCode", c."assetIssuer"
       ORDER BY c."assetCode" ASC, c."network" DESC, c."assetIssuer" ASC NULLS FIRST
     `,
@@ -73,7 +74,8 @@ export async function distributedByAsset(organizationId: string): Promise<Distri
 /** Links with money in them that somebody can still claim. */
 export function outstandingCount(organizationId: string, now: Date = new Date()): Promise<number> {
   return prisma.claimLink.count({
-    where: { campaign: { organizationId, expiresAt: { gt: now } }, status: 'ACTIVE', balanceId: { not: null } },
+    where: { campaign: { organizationId, expiresAt: { gt: now } }, status: 'ACTIVE',
+      OR: [{ balanceId: { not: null } }, { tranches: { some: { status: 'ACTIVE' } } }] },
   })
 }
 
