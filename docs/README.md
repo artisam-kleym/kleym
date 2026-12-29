@@ -32,6 +32,10 @@ New to Kleym? Start with the [product overview](../README.md) or open the
 
 ## Testing and release
 
+- [Varial Wallet runs for Week 2, 29 December 2026](../qa/results/kleym-varial-week-2-2026-12-29/README.md)
+  — split prizes of 1 and 400 USDC, a part taken back, a 25 USDC secret-code claim and a typed-address claim.
+- [Week 2 features on the final build, Testnet, 29 December 2026](../qa/results/kleym-week-2-final-build-2026-12-29/README.md)
+  — scripted runs of the claim schedule, per-part reclaim, reconciliation and typed-address claims.
 - [Typed-address claim on Testnet, 28 December 2026](../qa/results/kleym-typed-claim-2026-12-28/README.md)
   — refusals before TX1 and one claim to a typed address with no recipient signature.
 - [Split prize reconciliation on Testnet, 28 December 2026](../qa/results/kleym-vesting-reconcile-2026-12-28/README.md)
