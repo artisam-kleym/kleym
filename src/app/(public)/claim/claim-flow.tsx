@@ -296,11 +296,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     [problem],
   )
 
-  /*
-   * `from` is where the flow starts, and it is `retryTarget`'s answer, not a
-   * separate guess: `ready` runs the whole thing, `preparing` resumes at TX2
-   * with the wallet and ephemeral account already in place.
-   */
   /**
    * Typed address (#163): leaving the flow for `ready` (or a gate) without a
    * claim. The panel re-opens with the address, and nothing typed is carried
@@ -313,6 +308,11 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     recipient.current = null
   }
 
+  /*
+   * `from` is where the flow starts, and it is `retryTarget`'s answer, not a
+   * separate guess: `ready` runs the whole thing, `preparing` resumes at TX2
+   * with the wallet and ephemeral account already in place.
+   */
   const run = useCallback(async (from: ClaimState = 'ready') => {
     const secret = seed.current
     const ephemeralPublicKey = ephemeral.current
@@ -586,7 +586,6 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     void run(target)
   }, [run, link])
 
-  /** Exchange deposit (#75): commit to an address and memo, then run the same flow with no wallet. */
   /** Typed address (#163): the recipient typed and confirmed an account; run the same flow with no wallet. */
   const onTypedAddress = useCallback(
     (publicKey: string) => {
@@ -599,6 +598,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     [run],
   )
 
+  /** Exchange deposit (#75): commit to an address and memo, then run the same flow with no wallet. */
   const onDeposit = useCallback(
     (chosen: Deposit) => {
       typed.current = null
@@ -761,7 +761,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       })
       if (!response.ok) {
         const p = await problem(response)
-        setCodeError(p.detail ?? 'That code did not work.')
+        // A 400 is a code of the wrong shape: it was never checked and used up no attempt.
+        setCodeError(p.detail ?? (response.status === 400 ? 'That is not a claim code. A code is 13 letters and numbers, with no symbols and no letter U.' : 'That code did not work.'))
         return
       }
       const body = await response.json()

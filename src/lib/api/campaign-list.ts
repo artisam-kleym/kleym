@@ -17,6 +17,7 @@ import { prisma } from '@/lib/db/client'
 import type { HomeTab } from '@/lib/campaign/plain-words'
 import { HOLDS_MONEY } from '@/lib/campaign/tranches'
 import { serialiseAmount } from './campaigns'
+import { valuedAmount } from './valuations'
 
 export const CAMPAIGN_STATUSES = [
   'DRAFT', 'CREATING', 'ACTIVE', 'PARTIAL', 'EXPIRED', 'RECLAIMED', 'CANCELLED',
@@ -255,6 +256,7 @@ export async function claimHistory(organizationId: string, query: HistoryQuery) 
       take: query.perPage,
       select: {
         id: true, status: true, claimedAt: true, claimedBy: true, claimTxHash: true, amount: true, label: true,
+        tranches: { select: { status: true, amount: true } },
         campaign: { select: { id: true, name: true, network: true, assetCode: true } },
       },
     }),
@@ -267,8 +269,8 @@ export async function claimHistory(organizationId: string, query: HistoryQuery) 
     network: link.campaign.network,
     label: link.label,
     assetCode: link.campaign.assetCode,
-    // What THIS link paid (#73), not the campaign default.
-    amount: serialiseAmount(link.amount),
+    // What THIS link moved (#73), not the campaign default: for a split prize, only its claimed parts.
+    amount: serialiseAmount(valuedAmount(link)),
     status: link.status as 'CLAIMED' | 'RECLAIMED',
     claimedAt: link.claimedAt,
     claimedBy: link.claimedBy,

@@ -1,6 +1,6 @@
 # Stellar network and USDC identity
 
-Issue [#96](https://github.com/webnxt-2030/kleym/issues/96); implementation started from develop `290d5894994f323e83103b29f8dec0a94a3ef12e` on 2026-09-29.
+Issue #96; implementation started from develop `290d5894994f323e83103b29f8dec0a94a3ef12e` on 2026-09-29.
 
 One deployment serves one Stellar network. `STELLAR_NETWORK` must agree with `NETWORK_PASSPHRASE`; known opposite-network Horizon URLs and public-network automated test configurations are refused at first runtime configuration access. Production/public providers require HTTPS. Non-production testnet fixtures may use loopback HTTP.
 

@@ -175,6 +175,22 @@ export function vestingPlanProblem(plan: VestingStep[], expiresAt: string): stri
 /** Where one tranche stands for its recipient. */
 export type TrancheState = 'claimed' | 'locked' | 'unlocked' | 'expired'
 
+interface PaidLink { amount: { toString(): string }; tranches?: { status: string; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date }[] }
+
+const sumParts = (parts: { amount: { toString(): string } }[]) => parts.reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0)).toFixed()
+
+/** What a live link still holds, as the database sees it: the whole prize, or a split prize's parts not yet claimed or returned. */
+export function heldAmount(link: PaidLink): string {
+  if (!link.tranches?.length) return new Decimal(link.amount.toString()).toFixed()
+  return sumParts(link.tranches.filter((t) => (OPEN_PART.status.in as string[]).includes(t.status)))
+}
+
+/** What the recipient can still claim from a live link, now or later: `heldAmount` without parts past their own expiry. */
+export function toComeAmount(link: PaidLink, now: Date): string {
+  if (!link.tranches?.length) return new Decimal(link.amount.toString()).toFixed()
+  return sumParts(link.tranches.filter((t) => { const state = trancheState(t, now); return state === 'locked' || state === 'unlocked' }))
+}
+
 /** One tranche as the claim page shows it. Times are ISO strings, amounts strings. */
 export interface ScheduleEntry {
   index: number
