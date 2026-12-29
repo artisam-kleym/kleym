@@ -628,7 +628,11 @@ test.describe('who can claim', () => {
     await fillWhat(page, { people: 1 })
     await next(page)
     await page.getByText('More options').click()
-    await page.getByTestId('vesting-toggle').check()
+    // Only the box and its name toggle; the explanation is just text.
+    await page.getByTestId('vesting-about').click()
+    await expect(page.getByTestId('vesting-toggle')).not.toBeChecked()
+    await page.getByText('Pay each link in tranches').click()
+    await expect(page.getByTestId('vesting-toggle')).toBeChecked()
     // The suggested schedule must be usable as it is, with the default expiry.
     await expect(page.getByTestId('vesting-problem')).toContainText('2 tranches per link')
     await expect(page.getByTestId('next-step')).toBeEnabled()
@@ -636,7 +640,14 @@ test.describe('who can claim', () => {
     await expect(page.getByTestId('next-step')).toBeEnabled()
     await page.getByRole('button', { name: 'Add tranche' }).click()
     await page.getByRole('button', { name: 'Add tranche' }).click()
-    for (const index of [0, 1, 2, 3]) await page.getByLabel(`Tranche ${index + 1} %`).fill('25')
+    // Adding or removing a tranche shares the prize out again, always to 100%.
+    const shares = async (...expected: string[]) => { for (const [i, share] of expected.entries()) await expect(page.getByLabel(`Tranche ${i + 1} %`)).toHaveValue(share) }
+    await shares('25', '25', '25', '25')
+    await page.getByRole('button', { name: 'Remove' }).last().click()
+    await shares('33.33', '33.33', '33.34')
+    await expect(page.getByTestId('vesting-problem')).toContainText('3 tranches per link')
+    await page.getByRole('button', { name: 'Add tranche' }).click()
+    await shares('25', '25', '25', '25')
     const unlock = (days: number) => {
       const at = new Date(Date.now() + days * 86_400_000)
       return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)

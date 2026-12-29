@@ -134,6 +134,12 @@ export function starterPlan(expiresAt: string | null, now = Date.now()): Vesting
   return [{ share: '50', unlockAt: null }, { share: '50', unlockAt: halfwayTo(expiresAt, now) }]
 }
 
+/** The plan shared out evenly to exactly 100%: two decimals, the last tranche takes what is left (33.33, 33.33, 33.34). */
+export function evenShares(plan: VestingStep[]): VestingStep[] {
+  const each = new Decimal(100).div(plan.length).toDecimalPlaces(2, Decimal.ROUND_DOWN)
+  return plan.map((step, i) => ({ ...step, share: (i === plan.length - 1 ? new Decimal(100).minus(each.times(i)) : each).toFixed() }))
+}
+
 /**
  * Splits one link's amount by a campaign-wide plan. Each tranche is rounded
  * down to 7 places and the last takes the remainder, so the tranches always
