@@ -1078,11 +1078,18 @@ async function submitClaimUnobserved(
      * the link, here as further down, so a retry or the attempt-recovery
      * worker still sends its audit row, webhook and receipt email, once.
      */
-    if (phase === 'claim' && link.status === 'CLAIMED' && link.claimTxHash === hash && link.deliveredAmount && roundWasFinal(link, hash)) {
-      const round = await prisma.ledgerAttempt.findUnique({ where: { transactionHash: hash } })
-      if (round && round.campaignId === link.campaignId && round.kind === 'CLAIM') {
-        const finished = await finishRecordedClaim(link, transaction, round, ephemeralPublicKey, link.deliveredAmount.toFixed(), submit, lookup)
-        if (finished) return finished
+    if (phase === 'claim') {
+      const recorded = await prisma.ledgerAttempt.findUnique({ where: { transactionHash: hash } })
+      if (recorded && recorded.campaignId === link.campaignId && recorded.kind === 'CLAIM') {
+        // Any recorded round's attempt left SUBMITTED is confirmed first, final or not: an open
+        // attempt holds the sponsor source back for every other transaction.
+        const confirmed = await confirmRecordedAttempt(link, transaction, recorded, submit, lookup)
+        if ('outcome' in confirmed) return confirmed.outcome
+        const round = confirmed.attempt
+        if (link.status === 'CLAIMED' && link.claimTxHash === hash && link.deliveredAmount && roundWasFinal(link, hash, round.ledgerSettledAt)) {
+          const finished = await finishRecordedClaim(link, transaction, round, ephemeralPublicKey, link.deliveredAmount.toFixed(), submit, lookup)
+          if (finished) return finished
+        }
       }
     }
     /*
@@ -1224,14 +1231,34 @@ async function submitClaimUnobserved(
 /**
  * Whether the link's recorded round `hash` was its final round: no part left
  * unclaimed was still open when that round reached the ledger. A link that a
- * reclaim or lapse finished after a non-final round already counted that
- * round, and is not completed again from it. Unknown round time: final.
+ * reclaim or lapse finished after a non-final round is not completed from
+ * that round. The round's time is its parts' ledger time, else its attempt's;
+ * with neither known, it is final only if every part is claimed.
  */
-function roundWasFinal(link: SubmitLink, hash: string): boolean {
+function roundWasFinal(link: SubmitLink, hash: string, attemptTime: Date | null): boolean {
   const times = link.tranches.filter((t) => t.claimTxHash === hash && t.claimedAt).map((t) => t.claimedAt!.getTime())
-  if (times.length === 0) return true
-  const at = Math.max(...times)
+  const at = times.length > 0 ? Math.max(...times) : attemptTime?.getTime()
+  if (at === undefined) return link.tranches.every((t) => t.status === 'CLAIMED')
   return link.tranches.every((t) => t.status === 'CLAIMED' || t.expiresAt.getTime() <= at)
+}
+
+/**
+ * A recorded claim's attempt, confirmed: one still SUBMITTED is confirmed by
+ * looking up its exact hash, never resubmitted, and returned as it now
+ * stands. An outcome when it cannot be confirmed yet.
+ */
+async function confirmRecordedAttempt(
+  link: SubmitLink, transaction: Transaction, round: LedgerAttempt, submit: Submitter, lookup: AttemptLookup,
+): Promise<{ attempt: LedgerAttempt } | { outcome: Outcome<Submitted> }> {
+  if (round.status !== 'SUBMITTED') return { attempt: round }
+  if (await stellarContextProblem(link.campaign)) return { outcome: { kind: 'unavailable', detail: 'Claims are temporarily unavailable. Try again shortly.' } }
+  try {
+    await executeAttempt(round, transaction, submit, lookup, false)
+  } catch (error) {
+    logger.warn({ linkId: link.id, hash: round.transactionHash, reason: error instanceof Error ? error.message : 'unknown' }, 'recorded claim could not be confirmed yet')
+    return { outcome: { kind: 'unavailable', detail: 'The transaction is awaiting confirmation. Try again to check the same transaction.' } }
+  }
+  return { attempt: (await prisma.ledgerAttempt.findUnique({ where: { scope: round.scope } })) ?? round }
 }
 
 /**
@@ -1246,20 +1273,10 @@ async function finishRecordedClaim(
   vestingDelivered: string | null, submit: Submitter, lookup: AttemptLookup,
 ): Promise<Outcome<Submitted> | null> {
   const hash = round.transactionHash
-  if (round.status === 'SUBMITTED') {
-    if (await stellarContextProblem(link.campaign)) return { kind: 'unavailable', detail: 'Claims are temporarily unavailable. Try again shortly.' }
-    try {
-      const confirmed = await executeAttempt(round, transaction, submit, lookup, false)
-      if (!confirmed.successful) return null
-    } catch (error) {
-      logger.warn({ linkId: link.id, hash, reason: error instanceof Error ? error.message : 'unknown' }, 'recorded claim could not be confirmed yet')
-      return { kind: 'unavailable', detail: 'The transaction is awaiting confirmation. Try again to check the same transaction.' }
-    }
-    const current = await prisma.ledgerAttempt.findUnique({ where: { scope: round.scope } })
-    if (!current || current.transactionHash !== hash) return null
-    round = current
-  }
-  if (round.status !== 'CONFIRMED') return null
+  const confirmed = await confirmRecordedAttempt(link, transaction, round, submit, lookup)
+  if ('outcome' in confirmed) return confirmed.outcome
+  if (confirmed.attempt.transactionHash !== hash || confirmed.attempt.status !== 'CONFIRMED') return null
+  round = confirmed.attempt
   const landed = { hash, resultXdr: round.resultXdr ?? undefined, settledAt: round.ledgerSettledAt?.toISOString(), feeCharged: round.feeCharged }
   if (vestingDelivered !== null) {
     // The gate for a vesting link: this round's attempt moving CONFIRMED -> SETTLED, once.
@@ -1310,6 +1327,7 @@ async function completeClaim(link: SubmitLink, transaction: Transaction, landed:
   const claimSelect = {
     campaign: { select: { organizationId: true, emailReceipts: true, user: { select: { username: true } } } },
     delivery: { select: { id: true, email: true } },
+    ledgerSettledAt: true,
   } satisfies Prisma.ClaimLinkSelect
   /*
    * Single payout: recording the claim gates the side effects below, so a
@@ -1372,7 +1390,8 @@ async function completeClaim(link: SubmitLink, transaction: Transaction, landed:
   // The ephemeral PUBLIC key and the claimant — what the ledger shows. Never the link (#51).
   await emitWebhook(claimed.campaign.organizationId, 'link.claimed', {
     campaignId: link.campaignId, linkId: link.id, ephemeralPublicKey, claimedBy: recipient ?? '', claimTxHash: landed.hash,
-    claimedAt: claimedAt?.toISOString() ?? null, observedAt: observedAt.toISOString(), timeSource: claimedAt ? 'ledger' : 'unavailable',
+    // The row's ledger time: this claim's, or the one reconciliation recorded.
+    claimedAt: claimed.ledgerSettledAt?.toISOString() ?? null, observedAt: observedAt.toISOString(), timeSource: claimed.ledgerSettledAt ? 'ledger' : 'unavailable',
     claimMemoType: memo?.type ?? null, claimMemo: memo?.value ?? null,
     receiptId: receipt?.receiptId ?? null,
   })

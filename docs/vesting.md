@@ -46,10 +46,15 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   An attempt still `SUBMITTED` (Horizon timed out before the submit saw the
   result) is first confirmed by looking up its exact hash, never by
   resubmitting; until Horizon indexes it, the retry answers "awaiting
-  confirmation". Only the link's final round completes it this way: a round
-  that left parts open (later taken back or lapsed) already counted itself
-  when it recorded them. Completion keeps the ledger time reconciliation
-  recorded when the attempt has none.
+  confirmation". This applies to every recorded round, final or not, so no
+  attempt stays open on the sponsor source. Only the link's final round
+  completes the link this way: a round that left parts open (later taken back
+  or lapsed) is not, and with no ledger time for the round, only a link whose
+  every part is claimed counts it as final. Known gap: an earlier round that
+  reconciliation recorded instead of its submit has no `link.tranche_claim`
+  audit row or count. Completion keeps the ledger time reconciliation
+  recorded when the attempt has none, and the `link.claimed` webhook sends
+  that time.
   Single-payout links use the same rule, gated on the claim record
   (`claimedUnder`) that only the submit path writes, so a single payout that
   reconciliation recorded is also completed by a retry or the
