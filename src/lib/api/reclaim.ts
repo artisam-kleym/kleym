@@ -590,7 +590,8 @@ export async function settleVestingLinks(
     where: { campaignId, ...(linkIds ? { id: { in: linkIds } } : {}), status: { in: ['ACTIVE', 'EXPIRED'] },
       tranches: lapsed ? { some: { status: 'CLAIMED' } } : { some: {}, every: settledParts } },
     select: { id: true, campaign: { select: { senderPublicKey: true, assetCode: true, assetIssuer: true, claimPolicy: true } },
-      tranches: { select: { status: true, amount: true, unlockAt: true, expiresAt: true, balanceId: true, claimTxHash: true, claimedAt: true, reclaimTxHash: true, reclaimedAt: true } } },
+      // In part order, so parts settled at the same ledger time always resolve to the same last claim.
+      tranches: { orderBy: { index: 'asc' }, select: { status: true, amount: true, unlockAt: true, expiresAt: true, balanceId: true, claimTxHash: true, claimedAt: true, reclaimTxHash: true, reclaimedAt: true } } },
   })
   const now = new Date()
   for (const link of links) {
