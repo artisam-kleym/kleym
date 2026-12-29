@@ -1,0 +1,53 @@
+{
+  "status": "PASS",
+  "refusals": [
+    {
+      "stage": "prepare before tranche 1 unlocks",
+      "reason": "locked",
+      "detail": "The next part of this prize unlocks on 2026-12-29 00:12 UTC. Nothing was sent. Open this same link again after that time."
+    },
+    {
+      "stage": "prepare after round 1, before tranche 2 unlocks",
+      "reason": "locked",
+      "detail": "The next part of this prize unlocks on 2026-12-29 00:14 UTC. Nothing was sent. Open this same link again after that time."
+    }
+  ],
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "3e2f78919d508a9f0b4806da664f2808ee4ede1ad302a46030a452cfa2e83e3c",
+      "ledger": 6495864,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "48408cee608c985131a4b709c068f367b7b9aa595f8f3e6e1f78e957cebf4e69",
+      "ledger": 6495865,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX1 (temporary account)",
+      "hash": "f9030ffba331d4c680ab8ef4c37ef79bb8140cb74241d4c0b62561c34d6a8415",
+      "ledger": 6495902,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX2 (claims tranches 1)",
+      "hash": "a9c529934d9ec176642884838065681d67650c5834b46c9903e2cc305141e734",
+      "ledger": 6495904,
+      "successful": true
+    },
+    {
+      "stage": "round 2 TX1 (temporary account)",
+      "hash": "ac3a886833c5fae5080029272783576c64f65b51a886966036e33745f57a195b",
+      "ledger": 6495926,
+      "successful": true
+    },
+    {
+      "stage": "round 2 TX2 (claims tranches 2)",
+      "hash": "9b1c8d836d5efbc2c4f086bcf0c0d9996263765f825b8becbf81927fb9883a45",
+      "ledger": 6495928,
+      "successful": true
+    }
+  ]
+}
