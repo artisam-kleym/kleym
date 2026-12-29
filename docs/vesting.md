@@ -31,10 +31,10 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   claimed. An earlier round's record is never overwritten, so replays answer
   from it.
 - Two submits of the same round at once (a double-click) both answer `ok`, but
-  the round's side effects run once. For an earlier round, the submit that
-  records the tranches counts it and writes the `link.tranche_claim` audit
-  row. For the last round, the submit that moves the round's own claim
-  attempt from `CONFIRMED` to `SETTLED` completes the link: the `link.claim`
+  the round's side effects run once, by whichever submit moves the round's own
+  claim attempt from `CONFIRMED` to `SETTLED`. For an earlier round that is
+  the count and the `link.tranche_claim` audit row, also when reconciliation
+  recorded the parts (#189). For the last round it completes the link: the `link.claim`
   audit row, the `link.claimed` webhook, the analytics count and the receipt
   email. Reconciliation never writes that attempt, so a last round it
   recorded from the ledger, while the submit was in flight or after a submit
@@ -50,9 +50,8 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   attempt stays open on the sponsor source. Only the link's final round
   completes the link this way: a round that left parts open (later taken back
   or lapsed) is not, and with no ledger time for the round, only a link whose
-  every part is claimed counts it as final. Known gap: an earlier round that
-  reconciliation recorded instead of its submit has no `link.tranche_claim`
-  audit row or count. Completion keeps the ledger time reconciliation
+  every part is claimed counts it as final.
+  Completion keeps the ledger time reconciliation
   recorded when the attempt has none, and the `link.claimed` webhook sends
   that time.
   Single-payout links use the same rule, gated on the claim record
