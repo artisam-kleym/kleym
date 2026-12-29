@@ -82,6 +82,17 @@ async function ownershipIsInTheQuery(): Promise<void> {
   check('the campaign filter lists only the caller\'s campaigns', names.every((c) => c.name === 'Mallory promo'))
 }
 
+async function historyShowsWhatWasClaimed(): Promise<void> {
+  console.log('\n1b. History shows the parts of a split prize that were claimed, not the whole prize')
+  const u = await user()
+  const [c] = await campaigns(u, ['Split'])
+  const later = new Date(Date.now() + 86_400_000)
+  const link = await prisma.claimLink.create({ data: { campaignId: c!.id, ephemeralPublicKey: Keypair.random().publicKey(), amount: '1', status: 'CLAIMED', claimedAt: new Date() }, select: { id: true } })
+  await prisma.claimTranche.createMany({ data: (['CLAIMED', 'CLAIMED', 'CLAIMED', 'RECLAIMED'] as const).map((status, i) => ({ linkId: link.id, index: i + 1, amount: '0.25', expiresAt: later, status })) })
+  const row = (await history(u, {})).rows.find((r) => r.linkId === link.id)
+  check('3 of 4 parts claimed reads 0.75', row?.amount === '0.75', row?.amount)
+}
+
 async function filtersComposeAndSurvivePaging(): Promise<void> {
   console.log('\n2. Search and status compose, across pages')
   const u = await user()
@@ -155,6 +166,7 @@ async function historyCarriesTheRecord(): Promise<void> {
 async function main(): Promise<void> {
   try {
     await ownershipIsInTheQuery()
+    await historyShowsWhatWasClaimed()
     await filtersComposeAndSurvivePaging()
     await orderingIsStable()
     await historyCarriesTheRecord()

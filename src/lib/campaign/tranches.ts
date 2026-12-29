@@ -8,10 +8,23 @@
  */
 import { z } from 'zod'
 import { Decimal } from 'decimal.js'
+import type { Prisma } from '@/generated/prisma/client'
 import { isStellarAmount } from '@/lib/stellar/amount'
 
 /** Month 1 SOW, D1: at most four balances per link. */
 export const MAX_TRANCHES = 4
+
+/** A part whose balance is still on the ledger, as the database sees it. */
+export const OPEN_PART = { status: { in: ['ACTIVE', 'EXPIRED'] } } satisfies Prisma.ClaimTrancheWhereInput
+
+/**
+ * Links with money the sender may still have to take back. A split prize reads
+ * CLAIMED once no part can reach the recipient, while a part nobody claimed
+ * still waits on the ledger, so the link's own status is not enough.
+ */
+export const HOLDS_MONEY = {
+  OR: [{ status: { in: ['ACTIVE', 'EXPIRED'] } }, { status: 'CLAIMED', tranches: { some: OPEN_PART } }],
+} satisfies Prisma.ClaimLinkWhereInput
 
 const trancheInput = z
   .object({
@@ -121,6 +134,12 @@ export function starterPlan(expiresAt: string | null, now = Date.now()): Vesting
   return [{ share: '50', unlockAt: null }, { share: '50', unlockAt: halfwayTo(expiresAt, now) }]
 }
 
+/** The plan shared out evenly to exactly 100%: two decimals, the last tranche takes what is left (33.33, 33.33, 33.34). */
+export function evenShares(plan: VestingStep[]): VestingStep[] {
+  const each = new Decimal(100).div(plan.length).toDecimalPlaces(2, Decimal.ROUND_DOWN)
+  return plan.map((step, i) => ({ ...step, share: (i === plan.length - 1 ? new Decimal(100).minus(each.times(i)) : each).toFixed() }))
+}
+
 /**
  * Splits one link's amount by a campaign-wide plan. Each tranche is rounded
  * down to 7 places and the last takes the remainder, so the tranches always
@@ -151,4 +170,61 @@ export function vestingPlanProblem(plan: VestingStep[], expiresAt: string): stri
   }
   if (!sum.equals(100)) return `The percentages add up to ${sum.toFixed()}%, not 100%.`
   return null
+}
+
+/** Where one tranche stands for its recipient. */
+export type TrancheState = 'claimed' | 'locked' | 'unlocked' | 'expired'
+
+interface PaidLink { amount: { toString(): string }; tranches?: { status: string; amount: { toString(): string }; unlockAt: Date | null; expiresAt: Date }[] }
+
+const sumParts = (parts: { amount: { toString(): string } }[]) => parts.reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0)).toFixed()
+
+/** What a live link still holds, as the database sees it: the whole prize, or a split prize's parts not yet claimed or returned. */
+export function heldAmount(link: PaidLink): string {
+  if (!link.tranches?.length) return new Decimal(link.amount.toString()).toFixed()
+  return sumParts(link.tranches.filter((t) => (OPEN_PART.status.in as string[]).includes(t.status)))
+}
+
+/** What the recipient can still claim from a live link, now or later: `heldAmount` without parts past their own expiry. */
+export function toComeAmount(link: PaidLink, now: Date): string {
+  if (!link.tranches?.length) return new Decimal(link.amount.toString()).toFixed()
+  return sumParts(link.tranches.filter((t) => { const state = trancheState(t, now); return state === 'locked' || state === 'unlocked' }))
+}
+
+/** One tranche as the claim page shows it. Times are ISO strings, amounts strings. */
+export interface ScheduleEntry {
+  index: number
+  amount: string
+  unlockAt: string | null
+  state: TrancheState
+}
+
+/**
+ * Where a tranche stands at `now`. Expired tranches (past their own expiry,
+ * or already returned) belong to the sender; a funded tranche is unlocked
+ * from `unlockAt` on, exactly as its ledger predicate allows.
+ */
+export function trancheState(
+  tranche: { unlockAt: Date | null; expiresAt: Date; status: string },
+  now: Date,
+): TrancheState {
+  if (tranche.status === 'CLAIMED') return 'claimed'
+  if (tranche.status === 'RECLAIMED' || tranche.status === 'EXPIRED' || tranche.expiresAt <= now) return 'expired'
+  if (tranche.unlockAt && tranche.unlockAt > now) return 'locked'
+  return 'unlocked'
+}
+
+/** A vesting link's schedule for the claim page, in tranche order. */
+export function scheduleView(
+  tranches: { index: number; amount: { toString(): string } | string; unlockAt: Date | null; expiresAt: Date; status: string }[],
+  now: Date,
+): ScheduleEntry[] {
+  return [...tranches]
+    .sort((a, b) => a.index - b.index)
+    .map((t) => ({
+      index: t.index,
+      amount: new Decimal(t.amount.toString()).toFixed(),
+      unlockAt: t.unlockAt?.toISOString() ?? null,
+      state: trancheState(t, now),
+    }))
 }

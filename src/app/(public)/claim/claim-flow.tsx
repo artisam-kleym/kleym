@@ -14,7 +14,8 @@ import { clearFragment, readFragment } from '@/lib/claim/fragment'
 import { claimTraceHeaders } from '@/lib/claim/trace'
 import { prepareProofMessage, type PrepareProofInput } from '@/lib/claim/prepare-proof'
 import { claimProofClock } from '@/lib/claim/proof-clock'
-import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isNotReady, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
+import { msUntilNextUnlock, unlockDue } from '@/lib/claim/schedule-clock'
+import { IN_FLIGHT_STATES, STATE_ANNOUNCEMENT, isConversionRefused, isDepositRefused, isLocked, isNotReady, isRecipientRefused, retryTarget, stateFromProblem, type ClaimState } from '@/lib/claim/machine'
 import { ClaimScreen, type Deposit, type DepositDraft, type LinkDetails, type ReceiveAsOption, type ReceiveAsQuote } from './screens'
 import type { DepositMemo } from '@/lib/stellar/memo'
 import type { MobileWalletConfig } from '@/lib/wallet/mobile'
@@ -55,6 +56,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   const [txHash, setTxHash] = useState<string | null>(null)
   const [claimedAt, setClaimedAt] = useState<string | null>(null)
   const [claimedBy, setClaimedBy] = useState<string | null>(null)
+  /** Vesting (D1): the tranches the last claim took, for the success screen. */
+  const [claimedTranches, setClaimedTranches] = useState<number[] | null>(null)
 
   /*
    * Receive-as (#74). The chosen asset and its live quote are ordinary state —
@@ -80,6 +83,14 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   /** The deposit form as typed (a ref: it changes on every keystroke) and, after a refusal, what the form re-opens with. */
   const depositDraft = useRef<DepositDraft | null>(null)
   const [depositRestore, setDepositRestore] = useState<DepositDraft | null>(null)
+  /**
+   * Typed address (#163): the account the recipient typed and confirmed, in a
+   * ref like the deposit, so the flow never drifts back to a wallet. After a
+   * refusal the panel re-opens with what was typed.
+   */
+  const typed = useRef<string | null>(null)
+  const [typedRestore, setTypedRestore] = useState<string | null>(null)
+  const [typedMade, setTypedMade] = useState<string | null>(null)
   const onDepositDraft = useCallback((draft: DepositDraft) => {
     depositDraft.current = draft
   }, [])
@@ -119,7 +130,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
   const pairing = useRef<AbortController | null>(null)
   useEffect(() => () => { pairing.current?.abort() }, [])
   // Public signed bytes only, retained in memory for a lost HTTP response.
-  const pendingClaim = useRef<{ signedXdr: string; recipient: string; delivered: { assetCode: string; destAmount: string; destMin: string } | null } | null>(null)
+  const pendingClaim = useRef<{ signedXdr: string; recipient: string; delivered: { assetCode: string; destAmount: string; destMin: string } | null; tranches: number[] | null } | null>(null)
 
   /*
    * Read the fragment, remove it, then resolve the link. SPEC.md §3.6.
@@ -181,6 +192,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
           recipientPublicKey: body.policy === 'wallet' ? body.recipientPublicKey : null,
           receiveAs: Array.isArray(body.receiveAs) ? body.receiveAs : [],
           exchangeDeposit: body.exchangeDeposit === true,
+          schedule: Array.isArray(body.schedule) ? body.schedule : [],
         })
         /*
          * The policy (#79) is shown on the ready screen, and the credential is
@@ -205,6 +217,26 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       cancelled = true
     }
   }, [resolveAttempt])
+
+  /*
+   * Vesting (#179 F8): a page left open across an unlock moves that part to
+   * unlocked when its time passes, so Claim enables without reopening the
+   * link. Prepare still checks the ledger's close time and refuses if early.
+   */
+  const schedule = link?.schedule
+  useEffect(() => {
+    if (!schedule) return
+    const wait = msUntilNextUnlock(schedule, Date.now())
+    if (wait === null) return
+    const timer = window.setTimeout(() => {
+      setLink((current) => {
+        if (!current) return current
+        const next = unlockDue(current.schedule, Date.now())
+        return next === current.schedule ? current : { ...current, schedule: next }
+      })
+    }, wait)
+    return () => window.clearTimeout(timer)
+  }, [schedule])
 
   /*
    * Another link opened in this tab changes only the fragment, which loads
@@ -264,6 +296,18 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     [problem],
   )
 
+  /**
+   * Typed address (#163): leaving the flow for `ready` (or a gate) without a
+   * claim. The panel re-opens with the address, and nothing typed is carried
+   * into whatever the recipient does next.
+   */
+  const keepTyped = () => {
+    if (!typed.current) return
+    setTypedRestore(typed.current)
+    typed.current = null
+    recipient.current = null
+  }
+
   /*
    * `from` is where the flow starts, and it is `retryTarget`'s answer, not a
    * separate guess: `ready` runs the whole thing, `preparing` resumes at TX2
@@ -312,7 +356,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         setClaimedAt(new Date().toISOString())
         setClaimedBy(pending.recipient)
         setDelivered(pending.delivered)
+        setClaimedTranches(pending.tranches)
         setDepositMade(deposit.current)
+        setTypedMade(typed.current)
         pendingClaim.current = null
         return setState('claimed_success')
       }
@@ -322,6 +368,10 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       if (deposit.current) {
         /* Exchange deposit (#75): the destination is typed, not connected. No wallet is involved. */
         recipientKey = deposit.current.publicKey
+        recipient.current = recipientKey
+      } else if (typed.current) {
+        /* Typed address (#163): no wallet; the server checks the account before TX1 and again before TX2. */
+        recipientKey = typed.current
         recipient.current = recipientKey
       } else {
         /* Wallet first — §3.3 says TX1 fires on COMMITMENT, not on page load. A key left
@@ -343,15 +393,26 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       /* TX1. Skipped on a resume: the ephemeral account is already on the ledger. */
       if (from !== 'preparing') {
         setState('materialising')
+        // A typed address travels with TX1's request, so an account that cannot be paid is refused before TX1 exists.
+        const materialiseInput = { ephemeralPublicKey, ...(typed.current ? { recipientPublicKey: typed.current } : {}) }
         const prepared = await fetch('/api/claims/prepare/materialise', {
           method: 'POST',
-          headers: prepareHeaders('materialise', { ephemeralPublicKey }),
-          body: JSON.stringify({ ephemeralPublicKey }),
+          headers: prepareHeaders('materialise', materialiseInput),
+          body: JSON.stringify(materialiseInput),
         })
         if (!prepared.ok) {
           const p = await problem(prepared)
           setError(p.detail)
-          return setState(stateFromProblem(p.status, p.type))
+          if (isRecipientRefused(p.status, p.type)) {
+            setTypedRestore(typed.current)
+            typed.current = null
+            recipient.current = null
+            return setState('ready')
+          }
+          // Vesting (D1): nothing unlocked yet. Nothing was built; back to `ready`, which says when.
+          const back = isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type)
+          if (back === 'ready' || back === 'otp_required' || back === 'code_required' || back === 'passkey_required') keepTyped()
+          return setState(back)
         }
         const body = await prepared.json()
 
@@ -387,13 +448,14 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       setState('preparing')
       // Only a chosen asset with a price in hand is asked for; anything else is the asset as sent.
       // The floor SHOWN travels with it, so the envelope is never bound below what was read.
-      const conversion = receiveAs && quote?.status === 'quoted'
+      const conversion = receiveAs && quote?.status === 'quoted' && !typed.current
         ? { assetCode: receiveAs.assetCode, assetIssuer: receiveAs.assetIssuer, destMin: quote.destMin }
         : null
       let prepared: Response
       for (let attempt = 1; ; attempt += 1) {
         const input = { ephemeralPublicKey, recipientPublicKey: recipientKey,
-          ...(conversion ? { receiveAs: conversion } : {}), ...(deposit.current ? { memo: deposit.current.memo } : {}) }
+          ...(conversion ? { receiveAs: conversion } : {}), ...(deposit.current ? { memo: deposit.current.memo } : {}),
+          ...(typed.current ? { typed: true as const } : {}) }
         prepared = await fetch('/api/claims/prepare/claim', {
           method: 'POST',
           headers: prepareHeaders('claim', input),
@@ -423,6 +485,14 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
          * "Try again" with the same address is a dead end, and TX1 has
          * already landed, so resuming at TX2 from `ready` is what happens next.
          */
+        // Typed address (#163): the account changed after TX1. Back to `ready`, panel open; TX1 is already on the ledger.
+        if (isRecipientRefused(p.status, p.type)) {
+          setTypedRestore(typed.current)
+          typed.current = null
+          recipient.current = null
+          setError(p.detail)
+          return setState('ready')
+        }
         if (isDepositRefused(p.status, p.type)) {
           deposit.current = null
           // Back to `ready` with the form open and filled as it was: the
@@ -432,7 +502,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
           return setState('ready')
         }
         setError(p.detail)
-        return setState(stateFromProblem(p.status, p.type))
+        const back = isLocked(p.status, p.type) ? 'ready' : stateFromProblem(p.status, p.type)
+        if (back === 'ready' || back === 'otp_required' || back === 'code_required' || back === 'passkey_required') keepTyped()
+        return setState(back)
       }
       const plan = await prepared.json()
 
@@ -446,6 +518,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         // An exchange account cannot sign; the server refuses that shape before
         // it gets here, so this is a belt for the braces.
         if (deposit.current) throw new Error('That address would need to sign, which an exchange account cannot. Check the deposit address with your exchange.')
+        if (typed.current) throw new Error('That account would have to sign this claim, which a typed address cannot. Connect the wallet instead.')
         setState('awaiting_signature')
         try {
           signedXdr = await signBatch(signedXdr, network, recipientKey, phoneBrowser ? () => {
@@ -458,8 +531,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       }
 
       setState('submitting')
+      const tranches: number[] | null = Array.isArray(plan.tranches) ? plan.tranches : null
       pendingClaim.current = { signedXdr, recipient: recipientKey,
-        delivered: plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null }
+        delivered: plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null, tranches }
       const submitted = await fetch('/api/claims/submit', {
         method: 'POST',
         headers: claimHeaders(otpToken.current),
@@ -484,7 +558,9 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       setClaimedAt(new Date().toISOString())
       setClaimedBy(recipientKey)
       setDelivered(plan.conversion ? { assetCode: plan.conversion.assetCode, destAmount: plan.conversion.destAmount, destMin: plan.conversion.destMin } : null)
+      setClaimedTranches(tranches)
       setDepositMade(deposit.current)
+      setTypedMade(typed.current)
       setState('claimed_success')
     } catch (caught) {
       const { walletErrorMessage } = await import('./wallet')
@@ -510,9 +586,22 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     void run(target)
   }, [run, link])
 
+  /** Typed address (#163): the recipient typed and confirmed an account; run the same flow with no wallet. */
+  const onTypedAddress = useCallback(
+    (publicKey: string) => {
+      deposit.current = null
+      typed.current = publicKey
+      setTypedRestore(null)
+      setError(null)
+      void run()
+    },
+    [run],
+  )
+
   /** Exchange deposit (#75): commit to an address and memo, then run the same flow with no wallet. */
   const onDeposit = useCallback(
     (chosen: Deposit) => {
+      typed.current = null
       deposit.current = chosen
       lastDeposit.current = chosen.publicKey
       void run()
@@ -532,6 +621,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     setPairingUri(null)
     deposit.current = null
     lastDeposit.current = null
+    typed.current = null
     setError(null)
     setState('wallet_connecting')
     try {
@@ -547,7 +637,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       stopWatching.current = await watchWallet(network, ({ address: current, networkProblem }) => {
         setWalletNetworkProblem(networkProblem)
         // Only between claims: once a claim has started, the claim's own account check decides.
-        if (!current || stateNow.current !== 'ready' || deposit.current || current === recipient.current) return
+        if (!current || stateNow.current !== 'ready' || deposit.current || typed.current || current === recipient.current) return
         recipient.current = current
         setConnectedRecipient(current)
         setError(null) // Whatever was refused was about the other account.
@@ -571,6 +661,7 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
     setMobileConnecting(true)
     deposit.current = null
     lastDeposit.current = null
+    typed.current = null
     recipient.current = null
     setConnectedRecipient(null)
     stopWatching.current?.()
@@ -670,7 +761,8 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
       })
       if (!response.ok) {
         const p = await problem(response)
-        setCodeError(p.detail ?? 'That code did not work.')
+        // A 400 is a code of the wrong shape: it was never checked and used up no attempt.
+        setCodeError(p.detail ?? (response.status === 400 ? 'That is not a claim code. A code is 13 letters and numbers, with no symbols and no letter U.' : 'That code did not work.'))
         return
       }
       const body = await response.json()
@@ -798,7 +890,11 @@ export function ClaimFlow({ network, mobileWallet }: { network: 'testnet' | 'pub
         quote={quote}
         onReceiveAs={(option) => void onReceiveAs(option)}
         delivered={delivered}
+        claimedTranches={claimedTranches}
         onDeposit={onDeposit}
+        onTypedAddress={onTypedAddress}
+        typedRestore={typedRestore}
+        typedMade={typedMade}
         depositDraft={depositRestore}
         onDepositDraft={onDepositDraft}
         lookupFederation={lookupFederation}

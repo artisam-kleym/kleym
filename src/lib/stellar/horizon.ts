@@ -118,6 +118,55 @@ export async function hasTrustline(publicKey: string, asset: Asset): Promise<boo
   }
 }
 
+/** What the ledger says about an account that is to receive `asset` with nothing to sign (#163). */
+export interface RecipientReadiness {
+  exists: boolean
+  /** Holds a trustline for the asset (always true for XLM). */
+  trusts: boolean
+  /** The issuer allows the trustline to receive (true when no authorization is required). */
+  authorized: boolean
+  /** The trustline's limit leaves room for `amount`. */
+  room: boolean
+}
+
+/**
+ * One read of the account, for a typed-address claim: it must already exist
+ * and accept `amount` of `asset`, because nothing in the claim may need the
+ * recipient's signature. Amounts are compared with Decimal (AGENT.md §4.1).
+ */
+export async function recipientReadiness(publicKey: string, asset: Asset, amount: string): Promise<RecipientReadiness> {
+  let account: Horizon.AccountResponse
+  try {
+    account = await horizon().loadAccount(publicKey)
+  } catch (error) {
+    const status = (error as { response?: { status?: number } })?.response?.status
+    if (status === 404 || (error as { name?: string })?.name === 'NotFoundError') return { exists: false, trusts: false, authorized: false, room: false }
+    throw error
+  }
+  return readinessOf(account.balances as unknown as TrustlineRow[], asset, amount)
+}
+
+/** One balance line as Horizon returns it; only the fields readiness needs. */
+export interface TrustlineRow { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string; limit?: string; buying_liabilities?: string; is_authorized?: boolean }
+
+/**
+ * Readiness from an existing account's balance lines. A trustline is credited
+ * only while `balance + buying_liabilities + amount ≤ limit`, so open buy
+ * offers count against the room; a line authorized only to maintain
+ * liabilities cannot receive.
+ */
+export function readinessOf(balances: TrustlineRow[], asset: Asset, amount: string): RecipientReadiness {
+  if (asset.isNative()) return { exists: true, trusts: true, authorized: true, room: true }
+  const line = balances.find((b) => b.asset_code === asset.getCode() && b.asset_issuer === asset.getIssuer())
+  if (!line) return { exists: true, trusts: false, authorized: false, room: false }
+  return {
+    exists: true,
+    trusts: true,
+    authorized: line.is_authorized !== false,
+    room: line.limit === undefined || new Decimal(line.limit).minus(line.balance).minus(line.buying_liabilities ?? '0').gte(amount),
+  }
+}
+
 /**
  * The sponsor's spendable XLM — total balance minus the reserve it must retain.
  *

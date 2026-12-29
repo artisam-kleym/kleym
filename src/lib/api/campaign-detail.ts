@@ -16,6 +16,7 @@ import { prisma } from '@/lib/db/client'
 import { owned } from './session-guard'
 import { serialiseAmount } from './campaigns'
 import { LINK_ORDER } from './link-order'
+import { partCounts } from './campaign-list'
 import { outstandingLinks } from './suspend'
 
 /** Links the detail page previews before handing off to the full table. */
@@ -57,6 +58,8 @@ export const LINK_SELECT = {
   id: true, status: true, label: true, recipientPublicKey: true, reference: true, category: true, claimedBy: true, claimTxHash: true, claimedAt: true,
   // The deposit memo TX2 carried (#75): how an exchange credited the claimant. Beside the claimant, for a dispute.
   claimMemoType: true, claimMemo: true,
+  // Vesting (D1): each part's amount, unlock and outcome, for the organizer's view of the link.
+  tranches: { orderBy: { index: 'asc' }, select: { index: true, amount: true, unlockAt: true, expiresAt: true, status: true, claimTxHash: true, reclaimTxHash: true } },
   amount: true,
   suspendedAt: true,
 } satisfies Prisma.ClaimLinkSelect
@@ -112,7 +115,7 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
   })
   if (!campaign) return null
 
-  const [counts, outstandingLinksRow, suspendedLinks, inFlight, unpaid] = await Promise.all([
+  const [counts, outstandingLinksRow, suspendedLinks, inFlight, unpaid, parts] = await Promise.all([
     statusCounts(campaign.id),
     /*
      * What the outstanding links are worth, in the campaign's asset — the SUM
@@ -131,10 +134,12 @@ export async function loadCampaignDetail(id: string, organizationId: string) {
     prisma.strandedAccount.count({ where: { campaignId: campaign.id, link: { status: 'ACTIVE' } } }),
     // What Finish paying will ask the wallet for: links whose payment never confirmed.
     prisma.claimLink.aggregate({ where: { campaignId: campaign.id, status: { in: ['PENDING', 'FAILED'] } }, _sum: { amount: true } }),
+    partCounts([campaign.id]),
   ])
   return {
     campaign,
     counts,
+    parts: parts.get(campaign.id) ?? null,
     outstanding: outstandingLinksRow.count,
     outstandingAmount: outstandingLinksRow.amount,
     unpaidAmount: serialiseAmount(unpaid._sum.amount ?? 0),

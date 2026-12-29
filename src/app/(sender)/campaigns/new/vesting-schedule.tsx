@@ -2,13 +2,15 @@
 
 import { useId } from 'react'
 import { Button, Input } from '@/components/ui'
-import { MAX_TRANCHES, halfwayTo, starterPlan, type VestingStep } from '@/lib/campaign/tranches'
+import { MAX_TRANCHES, evenShares, halfwayTo, starterPlan, type VestingStep } from '@/lib/campaign/tranches'
 import { localExpiry } from '@/lib/campaign/expiry'
 
 /**
  * Vesting (D1): pay every link in up to four tranches, each a share of that
  * link's prize unlocking at its own time. All tranches expire with the
- * campaign. Off by default; the campaign is then exactly what it was.
+ * campaign. Off by default; the campaign is then exactly what it was. Adding
+ * or removing a tranche shares the prize out evenly again; any share can then
+ * be typed over.
  */
 export function VestingSchedule({ plan, expiresAt, problem, disabled = false, onChange }: {
   plan: VestingStep[] | null
@@ -24,16 +26,15 @@ export function VestingSchedule({ plan, expiresAt, problem, disabled = false, on
   return (
     <fieldset className="min-w-0 rounded-lg border border-outline-variant bg-surface-container-low p-md" data-testid="vesting-schedule">
       <legend className="px-xs font-mono text-label-md text-on-surface">Vesting (optional)</legend>
-      <label className="flex items-start gap-sm">
-        <input type="checkbox" className="mt-1 h-5 w-5" checked={plan !== null} disabled={disabled}
+      {/* Only the box and its name toggle: a click on the explanation must not discard a typed schedule. */}
+      <label className="flex min-h-11 w-fit cursor-pointer items-center gap-sm text-label-md font-semibold text-on-surface">
+        <input type="checkbox" className="h-5 w-5" checked={plan !== null} disabled={disabled} aria-describedby={`${id}-about`}
           onChange={(event) => onChange(event.target.checked ? starterPlan(expiresAt) : null)} data-testid="vesting-toggle" />
-        <span className="flex flex-col gap-xs">
-          <span className="text-label-md font-semibold text-on-surface">Pay each link in tranches</span>
-          <span className="text-body-md text-on-surface-variant">
-            Each tranche is its own claimable balance on Stellar: the recipient can claim it from its unlock time until the campaign expires. Every tranche adds a sponsored reserve.
-          </span>
-        </span>
+        Pay each link in tranches
       </label>
+      <p id={`${id}-about`} className="text-body-md text-on-surface-variant" data-testid="vesting-about">
+        Each tranche is its own claimable balance on Stellar: the recipient can claim it from its unlock time until the campaign expires. Every tranche adds a sponsored reserve.
+      </p>
 
       {plan && (
         <div className="mt-md flex flex-col gap-md">
@@ -62,13 +63,13 @@ export function VestingSchedule({ plan, expiresAt, problem, disabled = false, on
               )}
               {plan.length > 2 && (
                 <Button type="button" variant="secondary" className="min-h-11" disabled={disabled}
-                  onClick={() => onChange(plan.filter((_, i) => i !== index))}>Remove</Button>
+                  onClick={() => onChange(evenShares(plan.filter((_, i) => i !== index)))}>Remove</Button>
               )}
             </div>
           ))}
           {plan.length < MAX_TRANCHES && (
             <Button type="button" variant="secondary" className="min-h-11 self-start" disabled={disabled}
-              onClick={() => onChange([...plan, { share: '', unlockAt: plan.at(-1)?.unlockAt ?? null }])}>Add tranche</Button>
+              onClick={() => onChange(evenShares([...plan, { share: '', unlockAt: plan.at(-1)?.unlockAt ?? null }]))}>Add tranche</Button>
           )}
           <p id={`${id}-problem`} role={problem ? 'alert' : undefined} className={`text-body-md ${problem ? 'text-error' : 'text-on-surface-variant'}`} data-testid="vesting-problem">
             {problem ?? `${plan.length} tranches per link. Each link's prize is split by these percentages; the last tranche takes any rounding remainder. Timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}

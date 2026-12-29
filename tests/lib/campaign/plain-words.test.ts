@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { campaignState, claimRule, linkState, prizeSummary } from '@/lib/campaign/plain-words'
+import { campaignState, claimProgress, claimRule, linkState, prizeSummary } from '@/lib/campaign/plain-words'
 
 const now = new Date('2026-12-22T00:00:00Z')
 const later = new Date('2026-12-29T00:00:00Z')
-const row = { status: 'ACTIVE', claimed: 1, linkCount: 2, suspendedAt: null, expiresAt: later, finished: false }
+const row = { status: 'ACTIVE', claimed: 1, linkCount: 2, parts: null as { claimed: number; total: number } | null, suspendedAt: null, expiresAt: later, finished: false }
 
 describe('plain words', () => {
   it('describes who gets what', () => {
@@ -27,7 +27,19 @@ describe('plain words', () => {
     expect(label({ status: 'EXPIRED', expiresAt: now, finished: true })).toBe('Ended')
   })
 
+  it('never calls a split prize all claimed while a part is unclaimed', () => {
+    const split = { ...row, status: 'EXPIRED', claimed: 1, linkCount: 1, expiresAt: now, parts: { claimed: 3, total: 4 } }
+    expect(campaignState(split, now).label).toBe('Money to take back')
+    expect(campaignState({ ...split, finished: true }, now).label).toBe('Ended')
+    expect(campaignState({ ...split, status: 'RECLAIMED', finished: true }, now).label).toBe('Money returned')
+    expect(campaignState({ ...split, parts: { claimed: 4, total: 4 }, finished: true }, now).label).toBe('All claimed')
+    expect(claimProgress(split).label).toBe('3 of 4 parts claimed')
+    expect(claimProgress(row).label).toBe('1 of 2 claimed')
+  })
+
   it('names each link', () => {
+    expect(linkState({ status: 'CLAIMED', suspendedAt: null, tranches: [{ status: 'CLAIMED' }, { status: 'ACTIVE' }] }, true).label).toBe('Partly claimed')
+    expect(linkState({ status: 'CLAIMED', suspendedAt: null, tranches: [{ status: 'CLAIMED' }] }, true).label).toBe('Claimed')
     expect(linkState({ status: 'ACTIVE', suspendedAt: null }, false).label).toBe('Waiting')
     expect(linkState({ status: 'ACTIVE', suspendedAt: now }, false).label).toBe('Turned off')
     expect(linkState({ status: 'ACTIVE', suspendedAt: null }, true).label).toBe('Expired')

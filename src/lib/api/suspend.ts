@@ -21,6 +21,7 @@ import { logger } from '@/lib/config/logger'
 import { trackCampaign } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { recordAudit } from './audit'
+import { HOLDS_MONEY, heldAmount } from '@/lib/campaign/tranches'
 import { owned } from './session-guard'
 
 export type SuspendRefusal = 'draft' | 'settled' | 'expired'
@@ -101,12 +102,17 @@ export async function outstandingLinks(campaignId: string): Promise<Outstanding>
   // ACTIVE and EXPIRED both mean "a balance was created and nothing says it
   // moved" — the same reading settleReclaimStatus uses. The value is the SUM
   // of each link's own amount (#73): the campaign figure is only the default.
-  const rows = await prisma.claimLink.aggregate({
-    where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] } },
-    _count: { id: true },
-    _sum: { amount: true },
-  })
-  return { count: rows._count.id, amount: new Decimal(rows._sum.amount?.toString() ?? '0').toFixed() }
+  const open = { campaignId, ...HOLDS_MONEY }
+  // Vesting (D1, #162): a split prize still open counts only the parts not yet claimed or returned.
+  const [single, parts] = await Promise.all([
+    prisma.claimLink.aggregate({ where: { ...open, tranches: { none: {} } }, _count: { id: true }, _sum: { amount: true } }),
+    prisma.claimTranche.aggregate({ where: { link: open, status: { notIn: ['CLAIMED', 'RECLAIMED'] } }, _sum: { amount: true } }),
+  ])
+  const vestingLinks = await prisma.claimLink.count({ where: { ...open, tranches: { some: {} } } })
+  return {
+    count: single._count.id + vestingLinks,
+    amount: new Decimal(single._sum.amount?.toString() ?? '0').plus(parts._sum.amount?.toString() ?? '0').toFixed(),
+  }
 }
 
 /**
@@ -196,12 +202,12 @@ export async function suspendLink(
 
   const link = await prisma.claimLink.findFirst({
     where: { id: linkId, campaignId: campaign.id },
-    select: { id: true, status: true, suspendedAt: true, amount: true },
+    select: { id: true, status: true, suspendedAt: true, amount: true, tranches: { select: { status: true, amount: true, unlockAt: true, expiresAt: true } } },
   })
   if (!link) return { kind: 'not-found' }
 
-  // The link's own amount (#73), not the campaign default.
-  const amount = new Decimal(link.amount.toString()).toFixed()
+  // The link's own amount (#73), not the campaign default; for a split prize (D1), what is left in it.
+  const amount = heldAmount(link)
   const base = { linkId: link.id, expiresAt: campaign.expiresAt, amount, assetCode: campaign.assetCode }
 
   if (link.suspendedAt) return { kind: 'ok', value: { ...base, suspendedAt: link.suspendedAt, already: true } }

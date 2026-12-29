@@ -4,7 +4,7 @@ import { ClaimedBar } from '@/components/ui'
 import { approvalStatus, selfApproving } from '@/lib/api/approvals'
 import { LINK_PREVIEW, loadCampaignDetail } from '@/lib/api/campaign-detail'
 import { pageScope, roleAtLeast } from '@/lib/api/session-guard'
-import { claimRule, prizeSummary } from '@/lib/campaign/plain-words'
+import { claimProgress, claimRule, prizeSummary } from '@/lib/campaign/plain-words'
 import { env } from '@/lib/config/env'
 import { ApprovalPanel } from './approval-panel'
 import { Deadline } from './deadline'
@@ -38,7 +38,8 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   const [loaded, approval] = await Promise.all([loadCampaignDetail(id, org.id), approvalStatus(id, org.id)])
   if (!loaded || !approval) notFound()
-  const { campaign, counts, outstanding, outstandingAmount, unpaidAmount, suspendedLinks, inFlight, expired } = loaded
+  const { campaign, counts, parts, outstanding, outstandingAmount, unpaidAmount, suspendedLinks, inFlight, expired } = loaded
+  const progress = claimProgress({ claimed: counts.CLAIMED, linkCount: campaign.linkCount, parts })
   const operator = roleAtLeast(org.role, 'OPERATOR')
   const expiresAt = campaign.expiresAt.toISOString()
   const unpaid = counts.PENDING + counts.FAILED
@@ -179,7 +180,9 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           expired={expired}
           outstanding={outstanding}
           outstandingAmount={outstandingAmount}
-          canRenew={operator && expired && !campaign.renewal}
+          split={parts !== null}
+          // Renewal rebuilds single payouts only (lib/api/renewal.ts), so it is not offered for a split prize.
+          canRenew={operator && expired && !campaign.renewal && !parts}
           alreadyReclaimed={campaign.reclaims.map((reclaim) => ({
             transactionHash: reclaim.transactionHash,
             amount: reclaim.amount.toFixed(),
@@ -204,10 +207,10 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
         <div className="grid gap-md md:grid-cols-3">
           <div className="solid-card px-[20px] py-md md:col-span-2">
             <p className="mb-md flex flex-wrap justify-between gap-x-md">
-              <strong data-testid="claimed-count">{counts.CLAIMED} of {campaign.linkCount} claimed</strong>
+              <strong data-testid="claimed-count">{progress.label}</strong>
               {outstanding > 0 && <span className="text-on-surface-variant">{outstandingAmount} {campaign.assetCode} {expired ? 'not claimed' : 'still waiting'}</span>}
             </p>
-            <ClaimedBar claimed={counts.CLAIMED} total={campaign.linkCount} />
+            <ClaimedBar claimed={progress.claimed} total={progress.total} />
           </div>
           <div className="solid-card px-[20px] py-md"><Deadline expiresAt={expiresAt} expired={expired} /></div>
         </div>

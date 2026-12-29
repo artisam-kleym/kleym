@@ -72,7 +72,7 @@ async function price(asset: Asset, currency: string, at: Date, rates: RateSource
 }
 
 /** The subset of the client the valuation writers touch, so a test can stand one in. */
-export type ValuationDb = Pick<typeof prisma, 'claimLink' | 'reclaimBatch' | 'valuation' | '$queryRaw'>
+export type ValuationDb = Pick<typeof prisma, 'claimLink' | 'claimTranche' | 'reclaimBatch' | 'ledgerAttempt' | 'valuation' | '$queryRaw'>
 
 /**
  * Records what a settled link was worth at its ledger time — a claim, or a
@@ -82,15 +82,29 @@ export type ValuationDb = Pick<typeof prisma, 'claimLink' | 'reclaimBatch' | 'va
  * The row is written even when no price came back, so "unpriced" is a row
  * the pass can find, not an absence.
  */
+/**
+ * What a settled link moved. A split prize (D1) that reads CLAIMED moved only
+ * its claimed parts: a part that lapsed returns through the reclaim batch,
+ * which is valued on its own, so counting the whole prize here would value
+ * the returned parts twice.
+ */
+export function valuedAmount(link: { amount: { toString(): string }; status: string; tranches?: { status: string; amount: { toString(): string } }[] }): Decimal {
+  if (link.status !== 'CLAIMED' || !link.tranches?.length) return new Decimal(link.amount.toString())
+  return link.tranches.filter((t) => t.status === 'CLAIMED').reduce((sum, t) => sum.plus(t.amount.toString()), new Decimal(0))
+}
+
 export async function recordClaimValuation(linkId: string, feeCharged: string | number | null | undefined, rates: RateSource = dexRates, db: ValuationDb = prisma): Promise<void> {
   const link = await db.claimLink.findUnique({
     where: { id: linkId },
     select: {
       id: true, amount: true, status: true, ledgerSettledAt: true, claimTxHash: true,
       campaign: { select: { id: true, assetCode: true, assetIssuer: true, organization: { select: { id: true, reportingCurrency: true } } } },
+      tranches: { select: { status: true, amount: true } },
     },
   })
   if (!link || (link.status !== 'CLAIMED' && link.status !== 'RECLAIMED') || !link.ledgerSettledAt || !link.claimTxHash) return
+  // A returned split prize is valued part by part, or by Kleym's refund batch: a row for the whole link would count it twice.
+  if (link.status === 'RECLAIMED' && link.tranches?.length) return
   const asset = link.campaign.assetIssuer ? new Asset(link.campaign.assetCode, link.campaign.assetIssuer) : Asset.native()
   const currency = link.campaign.organization.reportingCurrency
   const priced = await price(asset, currency, link.ledgerSettledAt, rates)
@@ -99,7 +113,7 @@ export async function recordClaimValuation(linkId: string, feeCharged: string | 
     create: {
       organizationId: link.campaign.organization.id, campaignId: link.campaign.id, linkId: link.id, kind: link.status === 'CLAIMED' ? 'CLAIM' : 'RECLAIM',
       valuedAt: link.ledgerSettledAt, timeSource: 'ledger', feeKnown: feeCharged != null, assetCode: link.campaign.assetCode, assetIssuer: link.campaign.assetIssuer,
-      amount: new Decimal(link.amount.toString()).toFixed(), feeXlm: feeToXlm(feeCharged).toFixed(), currency,
+      amount: valuedAmount(link).toFixed(), feeXlm: feeToXlm(feeCharged).toFixed(), currency,
       rate: priced.rate, xlmRate: priced.xlmRate, rateSource: priced.rateSource, rateWindow: priced.rateWindow,
       xlmRateSource: priced.xlmRateSource, xlmRateWindow: priced.xlmRateWindow, transactionHash: link.claimTxHash,
     },
@@ -134,6 +148,47 @@ export async function recordReclaimValuation(reclaimBatchId: string, feeCharged:
   })
 }
 
+/**
+ * The reversal of one split-prize part (D1) the sender took back OUTSIDE
+ * Kleym, valued at that part's own ledger time. Idempotent on the part.
+ *
+ * A part returned through Kleym is in its refund batch's amount, so it gets no
+ * row here. The batch may not be recorded yet: a refund Kleym submitted whose
+ * answer was lost is seen on the ledger by reconciliation first, so a refund
+ * still in flight in the journal is left to its batch.
+ */
+export async function recordPartReclaimValuation(trancheId: string, rates: RateSource = dexRates, db: ValuationDb = prisma): Promise<boolean> {
+  const part = await db.claimTranche.findUnique({
+    where: { id: trancheId },
+    select: {
+      id: true, linkId: true, amount: true, status: true, reclaimTxHash: true, reclaimedAt: true,
+      link: { select: { campaign: { select: { id: true, assetCode: true, assetIssuer: true, organization: { select: { id: true, reportingCurrency: true } } } } } },
+    },
+  })
+  if (!part || part.status !== 'RECLAIMED' || !part.reclaimTxHash || !part.reclaimedAt) return false
+  if (await db.reclaimBatch.findUnique({ where: { transactionHash: part.reclaimTxHash }, select: { id: true } })) return false
+  const attempt = await db.ledgerAttempt.findUnique({ where: { transactionHash: part.reclaimTxHash }, select: { status: true } })
+  if (attempt && (attempt.status === 'SUBMITTED' || attempt.status === 'CONFIRMED')) return false
+  // Before parts had rows of their own, a wholly returned split prize was valued once, on its link.
+  if ((await db.valuation.findUnique({ where: { linkId: part.linkId }, select: { kind: true } }))?.kind === 'RECLAIM') return false
+  const { campaign } = part.link
+  const asset = campaign.assetIssuer ? new Asset(campaign.assetCode, campaign.assetIssuer) : Asset.native()
+  const currency = campaign.organization.reportingCurrency
+  const priced = await price(asset, currency, part.reclaimedAt, rates)
+  await db.valuation.upsert({
+    where: { trancheId: part.id },
+    create: {
+      organizationId: campaign.organization.id, campaignId: campaign.id, trancheId: part.id, kind: 'RECLAIM',
+      valuedAt: part.reclaimedAt, timeSource: 'ledger', feeKnown: false, assetCode: campaign.assetCode, assetIssuer: campaign.assetIssuer,
+      amount: new Decimal(part.amount.toString()).toFixed(), feeXlm: '0', currency,
+      rate: priced.rate, xlmRate: priced.xlmRate, rateSource: priced.rateSource, rateWindow: priced.rateWindow,
+      xlmRateSource: priced.xlmRateSource, xlmRateWindow: priced.xlmRateWindow, transactionHash: part.reclaimTxHash,
+    },
+    update: {},
+  })
+  return true
+}
+
 export const REVALUE_PASS_LIMIT = 200
 
 export interface RevalueReport {
@@ -149,7 +204,8 @@ export interface RevalueReport {
  *
  * 1. Movements with NO row: a CLAIMED link (claim hash set) without a
  *    valuation, a ReclaimBatch without one, and a RECLAIMED link whose hash
- *    is not a batch's (reconcile's correction). The claim-time write is
+ *    is not a batch's (reconcile's correction), and a split prize's part the
+ *    sender took back outside Kleym. The claim-time write is
  *    best-effort, so the pass is what makes "every settled movement has a
  *    line" true.
  * 2. Rows still unpriced — the asset rate, or the fee's XLM rate where a fee
@@ -204,6 +260,7 @@ export async function revalueUnpriced(rates: RateSource = dexRates, limit = REVA
         AND l."ledgerSettledAt" IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM "Valuation" v WHERE v."linkId" = l."id")
         AND NOT EXISTS (SELECT 1 FROM "ReclaimBatch" b WHERE b."transactionHash" = l."claimTxHash")
+        AND NOT EXISTS (SELECT 1 FROM "ClaimTranche" t WHERE t."linkId" = l."id")
       ORDER BY l."claimedAt" ASC, l."id" ASC
       LIMIT ${limit}
     `,
@@ -211,6 +268,25 @@ export async function revalueUnpriced(rates: RateSource = dexRates, limit = REVA
   for (const link of corrected) {
     await recordClaimValuation(link.id, null, rates, db)
     report.created += 1
+  }
+  // The same correction for one part of a split prize: the exclusions of `recordPartReclaimValuation`, in the query for the same reason.
+  const parts = await db.$queryRaw<{ id: string }[]>(
+    Prisma.sql`
+      SELECT t."id"
+      FROM "ClaimTranche" t
+      WHERE t."status" = 'RECLAIMED'
+        AND t."reclaimTxHash" IS NOT NULL
+        AND t."reclaimedAt" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM "Valuation" v WHERE v."trancheId" = t."id")
+        AND NOT EXISTS (SELECT 1 FROM "Valuation" v WHERE v."linkId" = t."linkId" AND v."kind" = 'RECLAIM')
+        AND NOT EXISTS (SELECT 1 FROM "ReclaimBatch" b WHERE b."transactionHash" = t."reclaimTxHash")
+        AND NOT EXISTS (SELECT 1 FROM "LedgerAttempt" a WHERE a."transactionHash" = t."reclaimTxHash" AND a."status" IN ('SUBMITTED', 'CONFIRMED'))
+      ORDER BY t."reclaimedAt" ASC, t."id" ASC
+      LIMIT ${limit}
+    `,
+  )
+  for (const part of parts) {
+    if (await recordPartReclaimValuation(part.id, rates, db)) report.created += 1
   }
 
   const rows = await db.valuation.findMany({
@@ -283,9 +359,10 @@ export interface AccountingQuery {
 
 const VALUATION_SELECT = {
   id: true, kind: true, valuedAt: true, timeSource: true, feeKnown: true, assetCode: true, assetIssuer: true, amount: true, feeXlm: true, currency: true,
-  rate: true, xlmRate: true, rateSource: true, rateWindow: true, xlmRateSource: true, xlmRateWindow: true, transactionHash: true, campaignId: true, linkId: true, reclaimBatchId: true,
+  rate: true, xlmRate: true, rateSource: true, rateWindow: true, xlmRateSource: true, xlmRateWindow: true, transactionHash: true, campaignId: true, linkId: true, reclaimBatchId: true, trancheId: true,
   link: { select: { label: true, reference: true, claimedBy: true } },
   reclaimBatch: { select: { balanceCount: true } },
+  tranche: { select: { index: true, linkId: true } },
 } satisfies Prisma.ValuationSelect
 
 export type ValuationRow = Prisma.ValuationGetPayload<{ select: typeof VALUATION_SELECT }> & { campaignName: string }
@@ -343,10 +420,10 @@ export function journalLines(rows: ValuationRow[]): JournalLine[] {
   const out: JournalLine[] = []
   for (const r of rows) {
     const claim = r.kind === 'CLAIM'
-    const entryId = claim ? `claim:${r.linkId}` : r.reclaimBatchId ? `reclaim:${r.reclaimBatchId}` : `reclaim:link:${r.linkId}`
+    const entryId = claim ? `claim:${r.linkId}` : r.reclaimBatchId ? `reclaim:${r.reclaimBatchId}` : r.trancheId ? `reclaim:part:${r.trancheId}` : `reclaim:link:${r.linkId}`
     const date = r.valuedAt.toISOString()
     const base = {
-      entryId, date, campaignId: r.campaignId, campaignName: r.campaignName, linkId: r.linkId, reclaimBatchId: r.reclaimBatchId,
+      entryId, date, campaignId: r.campaignId, campaignName: r.campaignName, linkId: r.linkId ?? r.tranche?.linkId ?? null, reclaimBatchId: r.reclaimBatchId,
       counterparty: r.link?.claimedBy ?? null, transactionHash: r.transactionHash, currency: r.currency,
       timeSource: r.timeSource, feeEvidence: r.feeKnown ? 'confirmed' : 'unavailable',
     }
@@ -361,7 +438,9 @@ export function journalLines(rows: ValuationRow[]): JournalLine[] {
         ? `Claim of ${fixed(r.amount)} ${r.assetCode}${r.link?.label ? ` — ${r.link.label}` : ''}${r.link?.reference ? ` (${r.link.reference})` : ''}`
         : r.reclaimBatch
           ? `Reclaim of ${fixed(r.amount)} ${r.assetCode} — ${r.reclaimBatch.balanceCount} unclaimed link(s) returned (reversal)`
-          : `Reclaim of ${fixed(r.amount)} ${r.assetCode} — link ${r.linkId} returned (reversal)`,
+          : r.tranche
+            ? `Reclaim of ${fixed(r.amount)} ${r.assetCode} — part ${r.tranche.index} of link ${r.tranche.linkId} returned (reversal)`
+            : `Reclaim of ${fixed(r.amount)} ${r.assetCode} — link ${r.linkId} returned (reversal)`,
     })
     const fee = new Decimal(r.feeXlm.toString())
     if (r.feeKnown && fee.greaterThan(0)) {

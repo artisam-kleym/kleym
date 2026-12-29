@@ -12,6 +12,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { StrKey } from '@stellar/stellar-sdk'
+import Decimal from 'decimal.js'
+import type { ScheduleEntry } from '@/lib/campaign/tranches'
 import { Button, Icon, StellarAddress } from '@/components/ui'
 import type { ClaimState } from '@/lib/claim/machine'
 import { MEMO_TYPES, checkMemo, type DepositMemo, type MemoType } from '@/lib/stellar/memo'
@@ -32,6 +34,8 @@ export interface LinkDetails {
   receiveAs: ReceiveAsOption[]
   /** Exchange deposit (#75): may this recipient claim to an address plus a memo? */
   exchangeDeposit: boolean
+  /** Vesting (D1): the link pays in parts. Empty for a single payout. */
+  schedule: ScheduleEntry[]
 }
 
 /** Exchange deposit (#75): where the funds go instead of a connected wallet. */
@@ -100,6 +104,68 @@ function Amount({ amount, assetCode }: { amount: string; assetCode: string }) {
       <span className="text-headline-md text-on-surface-variant">{assetCode}</span>
     </p>
   )
+}
+
+/** Sum of amount strings, in Decimal (AGENT.md §4.1). */
+function sumOf(amounts: string[]): string {
+  return amounts.reduce((sum, amount) => sum.plus(amount), new Decimal(0)).toFixed()
+}
+
+/** Vesting (D1): what this link can claim right now. */
+function unlockedAmount(link: LinkDetails): string {
+  return sumOf(link.schedule.filter((t) => t.state === 'unlocked').map((t) => t.amount))
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+const TRANCHE_STATE_COPY: Record<ScheduleEntry['state'], string> = {
+  claimed: 'Claimed',
+  unlocked: 'Ready to claim',
+  locked: 'Locked',
+  expired: 'Returned to sender',
+}
+
+/** Vesting (D1): the parts of the prize, when each unlocks and where it stands. */
+function Schedule({ link }: { link: LinkDetails }) {
+  return (
+    <ol className="flex flex-col gap-xs" data-testid="claim-schedule" aria-label="Payment schedule">
+      {link.schedule.map((t) => (
+        <li key={t.index} data-state={t.state} className="flex flex-wrap items-baseline justify-between gap-x-md text-body-md">
+          <span className="text-on-surface">{t.amount} {link.assetCode}</span>
+          <span className="text-on-surface-variant">
+            {t.state === 'locked' && t.unlockAt ? `Unlocks ${formatDateTime(t.unlockAt)}` : TRANCHE_STATE_COPY[t.state]}
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Vesting (D1): what this claim took, and what is still to come on the same link. */
+function VestingClaimed({ link, claimed }: { link: LinkDetails; claimed: number[] }) {
+  const took = link.schedule.filter((t) => claimed.includes(t.index))
+  const later = link.schedule.filter((t) => !claimed.includes(t.index) && (t.state === 'locked' || t.state === 'unlocked'))
+  const next = nextUnlock(link.schedule, claimed)
+  return (
+    <>
+      <Amount amount={sumOf(took.map((t) => t.amount))} assetCode={link.assetCode} />
+      <p className="text-body-md text-on-surface-variant" data-testid="vesting-claimed">
+        {later.length === 0
+          ? 'The funds are in your wallet. That was the last part of this prize.'
+          : `The funds are in your wallet. ${sumOf(later.map((t) => t.amount))} ${link.assetCode} is still to come${next ? `; the next part unlocks ${formatDateTime(next)}` : ''}. Keep this link and open it again then.`}
+      </p>
+    </>
+  )
+}
+
+/** Vesting (D1): the next unlock still ahead, or null. */
+function nextUnlock(schedule: ScheduleEntry[], excluding: number[] = []): string | null {
+  return schedule
+    .filter((t) => t.state === 'locked' && t.unlockAt && !excluding.includes(t.index))
+    .map((t) => t.unlockAt!)
+    .sort()[0] ?? null
 }
 
 function formatDate(iso: string): string {
@@ -181,6 +247,10 @@ export function ClaimScreen({
   onDepositDraft,
   lookupFederation,
   depositMade = null,
+  claimedTranches = null,
+  onTypedAddress,
+  typedRestore = null,
+  typedMade = null,
 }: {
   state: ClaimState
   link: LinkDetails | null
@@ -212,6 +282,8 @@ export function ClaimScreen({
   /** PASSKEY policy (#79). */
   passkeyError?: string | null
   onPasskey?: () => void
+  /** Vesting (D1): the tranches the claim just took. */
+  claimedTranches?: number[] | null
   /** Receive-as (#74): the asset chosen, null for the one the sender sent. */
   receiveAs?: ReceiveAsOption | null
   quote?: ReceiveAsQuote | null
@@ -227,6 +299,12 @@ export function ClaimScreen({
   lookupFederation?: (address: string) => Promise<{ accountId: string; memo: DepositMemo | null }>
   /** The deposit that was made, for the success screen. */
   depositMade?: Deposit | null
+  /** Typed address (#163): claim to this account without a wallet. Offered on open and claim-code links. */
+  onTypedAddress?: (publicKey: string) => void
+  /** The address last typed; present after a refusal, so the panel re-opens with it. */
+  typedRestore?: string | null
+  /** The typed address the claim was paid to, for the success screen. */
+  typedMade?: string | null
 }) {
   const usePhoneFreighter = phoneBrowser && !lanternWallet
   switch (state) {
@@ -265,7 +343,17 @@ export function ClaimScreen({
               {link?.senderName ? `${link.senderName} sent you` : 'You have received'}
             </p>
             {link && <Amount amount={link.amount} assetCode={link.assetCode} />}
+            {link && link.schedule.length > 0 && (
+              <p className="text-body-md text-on-surface-variant">Paid in {link.schedule.length} parts. Each part can be claimed once it unlocks.</p>
+            )}
           </Centred>
+
+          {link && link.schedule.length > 0 && <Schedule link={link} />}
+          {link && link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked') && (
+            <p role="status" className="text-center text-body-md text-on-surface" data-testid="claim-locked">
+              Nothing has unlocked yet.{nextUnlock(link.schedule) ? ` The next part unlocks ${formatDateTime(nextUnlock(link.schedule)!)}.` : ''} Keep this link and open it again then.
+            </p>
+          )}
 
           {error && (
             // A refused deposit address or memo lands back here with the reason (#75).
@@ -297,13 +385,24 @@ export function ClaimScreen({
             data-testid="claim-connect"
             className="w-full"
             // Not while a price is still being fetched: the button commits to what is shown.
-            disabled={quote?.status === 'loading' || (!!connectedRecipient && !!walletNetworkProblem)}
+            disabled={quote?.status === 'loading' || (!!connectedRecipient && !!walletNetworkProblem) ||
+              // Vesting (D1): nothing to claim until a part unlocks; the server refuses it too.
+              (!!link && link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked'))}
           >
-            {connectedRecipient ? `Claim ${link?.amount ?? ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
+            {connectedRecipient ? `Claim ${link ? (link.schedule.length ? unlockedAmount(link) : link.amount) : ''} ${link?.assetCode ?? ''}` : lanternWallet ? 'Connect Lantern' : 'Connect Varial Wallet'}
           </Button>}
           {connectedRecipient && <Button variant="secondary" onClick={usePhoneFreighter ? onConnectMobile : onConnect}>Change wallet</Button>}
           {usePhoneFreighter && !connectedRecipient && <Button variant="claim" onClick={onConnectMobile} disabled={!onConnectMobile} data-testid="claim-connect-mobile">Connect Varial Wallet on phone</Button>}
           {usePhoneFreighter && !onConnectMobile && !connectedRecipient && <p role="alert" className="text-body-md text-error">Phone wallet connections are unavailable here. Ask the sender to check Kleym’s phone connection setup.</p>}
+
+          {link && (link.policy === 'open' || link.policy === 'code') && onTypedAddress && !connectedRecipient && (
+            <TypedAddressForm
+              link={link}
+              onTypedAddress={onTypedAddress}
+              restore={typedRestore ?? null}
+              disabled={quote?.status === 'loading' || (link.schedule.length > 0 && !link.schedule.some((t) => t.state === 'unlocked'))}
+            />
+          )}
 
           {link?.exchangeDeposit && onDeposit && (
             <DepositForm
@@ -394,6 +493,11 @@ export function ClaimScreen({
           <Centred>
             <Icon name="check_circle" size={32} filled className="text-secondary" />
             <p className="text-headline-sm text-on-surface">Claimed</p>
+            {typedMade && (
+              <p className="break-all text-body-md text-on-surface-variant" data-testid="typed-made">
+                Sent to <span className="font-mono text-on-surface">{typedMade}</span>, the address you typed.
+              </p>
+            )}
             {depositMade && (
               <p className="text-body-md text-on-surface-variant" data-testid="deposit-made">
                 Sent to <span className="font-mono text-on-surface">{depositMade.publicKey.slice(0, 8)}…</span> with memo{' '}
@@ -408,6 +512,8 @@ export function ClaimScreen({
                   {link ? `${link.amount} ${link.assetCode} was converted on the way — at least ${delivered.destMin} ${delivered.assetCode} is in your wallet; the exact figure is in the transaction.` : 'The funds are in your wallet.'}
                 </p>
               </>
+            ) : link && link.schedule.length > 0 && claimedTranches?.length ? (
+              <VestingClaimed link={link} claimed={claimedTranches} />
             ) : (
               <>
                 {link && <Amount amount={link.amount} assetCode={link.assetCode} />}
@@ -485,6 +591,92 @@ export function ClaimScreen({
         </Centred>
       )
   }
+}
+
+/** An address in groups of four, so a person can check it character by character. */
+function groupsOf4(address: string): string {
+  return address.replace(/(.{4})/g, '$1 ').trim()
+}
+
+/**
+ * Typed address (#163, SOW feature 9). For a recipient with a Stellar account
+ * but no wallet in this browser: they type the address, see it in full, and
+ * confirm it before anything is sent. Kleym then checks on the ledger that
+ * the account exists and already accepts the asset, because nothing in the
+ * claim may need its signature, and refuses in words if it does not.
+ */
+function TypedAddressForm({ link, onTypedAddress, restore, disabled }: {
+  link: LinkDetails
+  onTypedAddress: (publicKey: string) => void
+  /** The address refused last time, so the panel re-opens with it. */
+  restore: string | null
+  disabled: boolean
+}) {
+  const [open, setOpen] = useState(restore !== null)
+  const [address, setAddress] = useState(restore ?? '')
+  const [step, setStep] = useState<'type' | 'confirm'>('type')
+  const [confirmed, setConfirmed] = useState(false)
+  // The shape error waits for the recipient to leave the field or ask to review, not every keystroke.
+  const [touched, setTouched] = useState(false)
+  const confirmHeading = useRef<HTMLParagraphElement>(null)
+  const trimmed = address.trim()
+  const valid = StrKey.isValidEd25519PublicKey(trimmed)
+  const amount = link.schedule.length ? unlockedAmount(link) : link.amount
+  const showError = touched && trimmed.length > 0 && !valid
+  useEffect(() => { if (step === 'confirm') confirmHeading.current?.focus() }, [step])
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} data-testid="typed-open"
+        className="min-h-11 text-center font-mono text-label-md text-primary underline-offset-4 hover:underline">
+        No wallet here? Type your Stellar address instead
+      </button>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-md rounded-lg border border-outline-variant bg-surface-container-low p-md" data-testid="typed-form">
+      <p className="text-label-md font-semibold text-on-surface">Claim to a Stellar address</p>
+      <p className="text-body-md text-on-surface-variant">
+        For an account that already accepts {link.assetCode}. Kleym checks the account on Stellar before anything is sent, and you do not sign anything.
+        A claim cannot be undone, so check the address carefully.
+      </p>
+      {step === 'type' ? (
+        <>
+          <label className="flex flex-col gap-xs">
+            <span className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Your Stellar address</span>
+            <input value={address} onChange={(e) => { setAddress(e.target.value); setConfirmed(false) }} onBlur={() => setTouched(true)} placeholder="G…" spellCheck={false}
+              autoComplete="off" autoCapitalize="characters" data-testid="typed-address" aria-invalid={showError} aria-describedby={showError ? 'typed-address-error' : undefined}
+              className="min-h-11 rounded-lg border border-outline bg-surface px-3 font-mono text-label-md text-on-surface" />
+          </label>
+          {showError && (
+            <p id="typed-address-error" role="alert" className="text-label-sm text-error">That is not a Stellar address. It starts with G and has 56 characters.</p>
+          )}
+          <Button variant="secondary" onClick={() => { setTouched(true); if (valid) setStep('confirm') }} disabled={trimmed.length === 0} data-testid="typed-review">Review this address</Button>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-col gap-xs">
+            <p ref={confirmHeading} tabIndex={-1} className="font-mono text-label-sm uppercase tracking-wider text-on-surface-variant">Confirm this address</p>
+            <p className="break-words rounded-lg border border-outline bg-surface p-sm font-mono text-label-md text-on-surface" data-testid="typed-full" data-address={trimmed}>
+              {groupsOf4(trimmed)}
+            </p>
+          </div>
+          <label className="flex items-start gap-sm text-body-md text-on-surface">
+            <input type="checkbox" className="mt-1 h-5 w-5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="typed-confirm" />
+            <span>I checked every character. This is my account, and it already accepts {link.assetCode} (it has a {link.assetCode} trustline).</span>
+          </label>
+          {link.receiveAs.length > 0 && (
+            <p className="text-body-md text-on-surface-variant" data-testid="typed-as-sent">A typed address receives {link.assetCode}, as sent. To receive another currency, connect a wallet instead.</p>
+          )}
+          <Button variant="claim" className="w-full" onClick={() => onTypedAddress(trimmed)} disabled={!confirmed || disabled} data-testid="typed-claim">
+            Claim {amount} {link.assetCode} to this address
+          </Button>
+          <Button variant="tertiary" onClick={() => { setStep('type'); setConfirmed(false) }}>Change the address</Button>
+        </>
+      )}
+    </div>
+  )
 }
 
 /**

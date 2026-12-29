@@ -801,7 +801,8 @@ model ClaimTranche {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
-  link ClaimLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  link      ClaimLink  @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  valuation Valuation?
 
   @@unique([linkId, index])
   @@index([status, expiresAt])
@@ -1062,6 +1063,9 @@ model Valuation {
   campaignId      String
   linkId          String?       @unique
   reclaimBatchId  String?       @unique
+  /// A split prize's part the sender took back outside Kleym (D1). Its link is
+  /// valued for its claimed parts and a Kleym refund by its batch.
+  trancheId       String?       @unique
   kind            ValuationKind
   /// The ledger instant the rate is for — the claim's or the reclaim's.
   valuedAt        DateTime
@@ -1096,6 +1100,7 @@ model Valuation {
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   link         ClaimLink?    @relation(fields: [linkId], references: [id], onDelete: Cascade)
   reclaimBatch ReclaimBatch? @relation(fields: [reclaimBatchId], references: [id], onDelete: Cascade)
+  tranche      ClaimTranche? @relation(fields: [trancheId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, valuedAt])
   @@index([campaignId, valuedAt])

@@ -173,13 +173,20 @@ export async function watchEphemerals(
    * Read in id order (cuids are time-ordered: oldest first), at most `limit`
    * per pass, from wherever the previous pass stopped, wrapping at the end.
    */
-  const candidate: Prisma.ClaimLinkWhereInput = { status: { in: ['ACTIVE', 'EXPIRED'] }, balanceId: { not: null } }
+  // Vesting (D1, #162): a split prize has no balance of its own, only its parts', and claims in rounds.
+  const candidate: Prisma.ClaimLinkWhereInput = {
+    status: { in: ['ACTIVE', 'EXPIRED'] },
+    OR: [{ balanceId: { not: null } }, { tranches: { some: { balanceId: { not: null } } } }],
+  }
   const page = (after: string | null) =>
     prisma.claimLink.findMany({
       where: after ? { ...candidate, id: { gt: after } } : candidate,
       orderBy: { id: 'asc' },
       take: limit,
-      select: { id: true, campaignId: true, ephemeralPublicKey: true, balanceId: true },
+      select: {
+        id: true, campaignId: true, ephemeralPublicKey: true, balanceId: true,
+        tranches: { where: { status: 'ACTIVE', balanceId: { not: null } }, orderBy: { index: 'asc' }, select: { balanceId: true } },
+      },
     })
 
   const after = await cursor.get()
@@ -257,8 +264,25 @@ export async function watchEphemerals(
 
 type Outcome = 'not-stranded' | 'resolved' | 'handed-off' | 'stranded' | 'critical'
 
+/**
+ * Is anything this link's claim would take still on the ledger? Its one
+ * balance, or (vesting, D1) any part not yet recorded as claimed or returned.
+ * A split prize claims in rounds, creating and merging its temporary account
+ * once per round, so an account left behind by an interrupted round holds a
+ * reserve while those parts wait; once none is left, the claim succeeded and
+ * the database is behind.
+ */
+async function claimableRemains(
+  link: { balanceId: string | null; tranches: { balanceId: string | null }[] },
+  balanceExists: BalanceChecker,
+): Promise<boolean> {
+  if (link.balanceId) return balanceExists(link.balanceId)
+  for (const part of link.tranches) if (await balanceExists(part.balanceId!)) return true
+  return false
+}
+
 async function inspect(
-  link: { id: string; campaignId: string; ephemeralPublicKey: string; balanceId: string | null },
+  link: { id: string; campaignId: string; ephemeralPublicKey: string; balanceId: string | null; tranches: { balanceId: string | null }[] },
   deps: StrandedDeps,
   base: Decimal,
   now: Date,
@@ -274,7 +298,7 @@ async function inspect(
    * the database is behind. Reporting a strand here would be a lie about
    * Kleym's float, so it goes to reconciliation, whose job this is (§7.2).
    */
-  if (!(await deps.balanceExists(link.balanceId!))) {
+  if (!(await claimableRemains(link, deps.balanceExists))) {
     await clear(link.id)
     await deps.askReconcile(link.campaignId)
     logger.info(
@@ -295,7 +319,9 @@ async function inspect(
 
   const detail = critical
     ? `This ephemeral account holds ${held.map((h) => `${h.balance} ${h.asset}`).join(', ')}. A claim applied partially — the funds moved but the account was not merged. This needs a person.`
-    : `TX1 landed and TX2 never followed. ${reserve.toFixed()} XLM of sponsor reserve is locked here until this link is claimed. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
+    : link.balanceId
+      ? `TX1 landed and TX2 never followed. ${reserve.toFixed()} XLM of sponsor reserve is locked here until this link is claimed. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
+      : `A claim round of this split prize stopped after TX1. ${reserve.toFixed()} XLM of sponsor reserve is locked here until the recipient completes a round with the same link; if its remaining parts lapse first, it stays locked. Kleym cannot recover it: the merge needs the ephemeral key, which Kleym does not hold.`
 
   if (critical) {
     logger.error(

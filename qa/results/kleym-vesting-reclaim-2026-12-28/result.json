@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "checkedAt": "2026-12-28T00:11:53.428Z",
+  "commit": "cfc89e6e791285e924a536d953b7b0de66c0de22",
+  "network": "testnet",
+  "asset": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "assetQualification": "official Testnet USDC (Circle issuer), bought on the Testnet DEX",
+  "wallet": "disposable Node signers; not wallet UI acceptance",
+  "path": "registerLinks -> prepareBatch -> submitBatch -> confirmOne; claim round via prepareMaterialise/prepareClaim/submitClaim; prepareReclaim -> submitReclaim (x2), local database",
+  "sender": "GAWNVCBR43VF5SZZJTHDX4XOIOXO7FAJAA4OT56B6PJXDSPADCB4IWGX",
+  "sponsor": "GCM4UXCL7BMMWCGPHRSKQQ23HQGCCLMNGHEJ5MTJRUWIQIQKCT2KUC22",
+  "recipient": "GDZB2774ZYQRB2DY5UDHYSLB6FWZSO4Z27WF2KJ2VI3CXTSFASYESMT7",
+  "linkPublicKey": "GDRLE7TGR2DZPQM62M7DSEKJLVM4YZYLRSW27QU5O4FG6F4B7WEPLVTL",
+  "campaignExpiresAt": "2026-12-28T00:11:38.000Z",
+  "tranches": [
+    {
+      "tranche": 1,
+      "balanceId": "0000000087d1d27f37ba826e61f926c9cc5aca98ceb118d8b9c1a4bbc679ed2aab8b7180",
+      "amount": "1",
+      "unlockAt": null,
+      "outcome": "CLAIMED"
+    },
+    {
+      "tranche": 2,
+      "balanceId": "0000000094c2674ae1a40a5ff2fef3046925110e7657c81378af84de00e5fe390be4b4a2",
+      "amount": "1",
+      "unlockAt": "2026-12-28T00:07:37.413Z",
+      "outcome": "RECLAIMED"
+    },
+    {
+      "tranche": 3,
+      "balanceId": "00000000751728f11519c81a69d27f449206ed2279706acbb795576447f9376b03db27d5",
+      "amount": "1",
+      "unlockAt": "2026-12-28T00:09:37.413Z",
+      "outcome": "RECLAIMED"
+    }
+  ],
+  "reclaim": {
+    "hash": "2894f3fe885a67e6afc736c915fb97b7b56a20996022750bc1d3dcd4501e4ae1",
+    "balances": 2,
+    "amount": "2",
+    "replay": "answered from the record",
+    "earlyPrepare": "refused not-expired",
+    "afterwards": "nothing-left"
+  },
+  "senderUsdcReturned": "2.0000000",
+  "transactions": [
+    {
+      "stage": "sender trustline and DEX purchase",
+      "hash": "71da72784aa65d0ca559545a4981b6ac5c458b35e659cd2065341fef5e8081d8",
+      "ledger": 6478535,
+      "successful": true
+    },
+    {
+      "stage": "vesting funding (app path, sponsored)",
+      "hash": "7a0ed54a0a5b626ab526044b01b872e5401eaf3404597fa3c5729c7c234ec85e",
+      "ledger": 6478536,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX1 (temporary account)",
+      "hash": "3ec2e74ec3116b75dd994f4059f7c1bae28a356678804b02ac31a4b2159d2360",
+      "ledger": 6478537,
+      "successful": true
+    },
+    {
+      "stage": "round 1 TX2 (claims tranches 1)",
+      "hash": "96cb71ae0eb942caa410d3237b2daa02c773c60ef080600074d3d9ebddc937ab",
+      "ledger": 6478539,
+      "successful": true
+    },
+    {
+      "stage": "reclaim of tranches 2 and 3 (sender signs, sponsor pays the fee)",
+      "hash": "2894f3fe885a67e6afc736c915fb97b7b56a20996022750bc1d3dcd4501e4ae1",
+      "ledger": 6478610,
+      "successful": true
+    }
+  ]
+}

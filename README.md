@@ -93,7 +93,7 @@ blanket Mainnet assurance.
 | [Technical specification](SPEC.md) | Claim protocol, data model and application requirements |
 | [Website and app architecture](docs/website-app-architecture.md) | Separate public website, application and worker |
 | [QA plan and results](qa/plans/kleym-comprehensive-v2-2026-10-26/README.md) | Detailed test cases, scoped results and evidence |
-| [Issues](https://github.com/webnxt-2030/kleym/issues) | Remaining implementation and release work |
+| [Issues](https://github.com/artisam-kleym/kleym/issues) | Remaining implementation and release work |
 
 The application uses Next.js and TypeScript, Stellar SDK, PostgreSQL and Prisma,
 and BullMQ with Redis. Deployments run on Railway. Runtime and dependency versions
