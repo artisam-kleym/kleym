@@ -25,6 +25,10 @@ const { reconcileCampaign, reconcileAll, sweepExpired, openFindings, findingsVal
   '../src/lib/api/reconcile'
 )
 const { outstandingLinks } = await import('../src/lib/api/suspend')
+const { revalueUnpriced } = await import('../src/lib/api/valuations')
+
+/** The valuation pass without a network: every row stays unpriced. */
+const unpriced = { rateAt: async () => ({ rate: null, source: 'unavailable', window: null }) }
 
 let failures = 0
 const check = (name: string, pass: boolean, detail = ''): void => {
@@ -616,6 +620,11 @@ async function vestingSenderReclaimAndCritical(): Promise<void> {
   const link = await prisma.claimLink.findUniqueOrThrow({ where: { id: expired.linkId }, select: { status: true, deliveredAmount: true } })
   check('the link is CLAIMED for the part the recipient took', link.status === 'CLAIMED' && new Decimal(link.deliveredAmount ?? '0').equals('1'), JSON.stringify(link))
   const reclaimedFinding = await prisma.reconciliationFinding.findFirst({ where: { linkId: expired.linkId, kind: 'reclaimed_on_chain', resolvedAt: null } })
+  const claimRow = await prisma.valuation.findUnique({ where: { linkId: expired.linkId }, select: { kind: true, amount: true } })
+  const partRow = await prisma.valuation.findUnique({ where: { trancheId: expired.parts[1]!.id }, select: { kind: true, amount: true, transactionHash: true, valuedAt: true } })
+  check('the claimed part is valued on the link and the returned part as its own reversal, at its ledger time',
+    claimRow?.kind === 'CLAIM' && new Decimal(claimRow.amount.toString()).equals('1') && partRow?.kind === 'RECLAIM' && new Decimal(partRow.amount.toString()).equals('2')
+      && partRow.transactionHash === h && partRow.valuedAt.getTime() === part.reclaimedAt?.getTime(), JSON.stringify({ claimRow, partRow }))
   check('a reclaimed_on_chain finding names part 2', !!reclaimedFinding?.detail.includes('part 2'), reclaimedFinding?.detail ?? 'none')
 
   // A part recorded CLAIMED whose balance is still on the ledger, and a part gone with no indexed operation.
@@ -638,6 +647,46 @@ async function vestingSenderReclaimAndCritical(): Promise<void> {
   const m = await reconcileCampaign(mismatch.campaignId, { loadBalance: holdingParts([mismatch.parts[0]!, { ...mismatch.parts[1]!, amount: '1.9' }]), readDisposal: noDisposal })
   const mf = await prisma.reconciliationFinding.findFirst({ where: { linkId: mismatch.linkId, kind: 'amount_mismatch' } })
   check('an amount mismatch on part 2 is critical and names it', m.critical === 1 && !!mf?.detail.includes('part 2'), mf?.detail ?? 'none')
+}
+
+async function vestingReturnedValuations(): Promise<void> {
+  console.log('\n21. Vesting: every returned part is valued exactly once, whether Kleym or the sender returned it')
+  const past = new Date(Date.now() - 3_600_000)
+  const expired = { linkStatus: 'EXPIRED' as const, campaignStatus: 'EXPIRED' as const, expiresAt: past }
+  const rowsOf = (campaignId: string) => prisma.valuation.findMany({ where: { campaignId }, select: { kind: true, amount: true, linkId: true, trancheId: true, reclaimBatchId: true } })
+  const sumOf = (rows: { amount: { toString(): string } }[]) => rows.reduce((sum, r) => sum.plus(r.amount.toString()), new Decimal(0)).toFixed()
+
+  // Part 1 returned by a Kleym refund batch, part 2 (later) by the sender outside Kleym: the link's own hash is no batch's.
+  const mixed = await vestingFixture([{ amount: '1', status: 'ACTIVE' }, { amount: '2', status: 'ACTIVE' }], expired)
+  const viaKleym = hashOf()
+  await prisma.reclaimBatch.create({ data: { campaignId: mixed.campaignId, transactionHash: viaKleym, balanceCount: 1, amount: '1', ledgerSettledAt: past } })
+  await prisma.claimTranche.update({ where: { id: mixed.parts[0]!.id }, data: { status: 'RECLAIMED', reclaimTxHash: viaKleym, reclaimedAt: new Date('2026-09-01T00:00:00Z') } })
+  await reconcileCampaign(mixed.campaignId, { loadBalance: holdingParts([]), readDisposal: disposals(new Map([[mixed.parts[1]!.balanceId, { claimant: mixed.sender, hash: hashOf() }]])) })
+  await revalueUnpriced(unpriced, 100_000)
+  const rows = await rowsOf(mixed.campaignId)
+  check('one row for the batch, one for the outside part, none for the link', rows.length === 2 && rows.every((r) => r.kind === 'RECLAIM' && r.linkId === null) && rows.some((r) => r.reclaimBatchId) && rows.some((r) => r.trancheId === mixed.parts[1]!.id), JSON.stringify(rows))
+  check('and they add up to the prize', new Decimal(sumOf(rows)).equals('3'), sumOf(rows))
+  await revalueUnpriced(unpriced, 100_000)
+  check('a second pass adds nothing', (await rowsOf(mixed.campaignId)).length === 2)
+
+  // A Kleym refund whose answer was lost: the ledger shows it before its batch is recorded.
+  const flying = await vestingFixture([{ amount: '4', status: 'ACTIVE' }], expired)
+  const lost = hashOf()
+  await prisma.ledgerAttempt.create({ data: { scope: `reclaim:${flying.campaignId}`, campaignId: flying.campaignId, kind: 'RECLAIM', transactionHash: lost, preparedXdr: 'x', status: 'SUBMITTED', metadata: { amount: '4' } } })
+  await reconcileCampaign(flying.campaignId, { loadBalance: holdingParts([]), readDisposal: disposals(new Map([[flying.parts[0]!.balanceId, { claimant: flying.sender, hash: lost }]])) })
+  await revalueUnpriced(unpriced, 100_000)
+  check('a refund still in flight is left to its batch', (await rowsOf(flying.campaignId)).length === 0)
+  await prisma.reclaimBatch.create({ data: { campaignId: flying.campaignId, transactionHash: lost, balanceCount: 1, amount: '4', ledgerSettledAt: past } })
+  await prisma.ledgerAttempt.update({ where: { transactionHash: lost }, data: { status: 'SETTLED' } })
+  await revalueUnpriced(unpriced, 100_000)
+  const landed = await rowsOf(flying.campaignId)
+  check('and valued once, by the batch, when it is recorded', landed.length === 1 && !!landed[0]!.reclaimBatchId && new Decimal(sumOf(landed)).equals('4'), JSON.stringify(landed))
+
+  // The write at correction time failed: the hourly pass creates the row.
+  const missed = await vestingFixture([{ amount: '5', status: 'ACTIVE' }], expired)
+  await prisma.claimTranche.update({ where: { id: missed.parts[0]!.id }, data: { status: 'RECLAIMED', reclaimTxHash: hashOf(), reclaimedAt: past } })
+  await revalueUnpriced(unpriced, 100_000)
+  check('the hourly pass creates a missing part row', (await rowsOf(missed.campaignId)).map((r) => r.trancheId).join() === missed.parts[0]!.id)
 }
 
 async function vestingLapsedPart(): Promise<void> {
@@ -743,6 +792,7 @@ async function main(): Promise<void> {
     await vestingSweepAndOutstanding()
     await vestingSettleGuards()
     await vestingInTheScheduledPass()
+    await vestingReturnedValuations()
   } finally {
     await prisma.$disconnect()
   }
