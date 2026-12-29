@@ -20,6 +20,31 @@ State plainly when something is believed correct but unchecked (`AGENT.md` §6.5
 
 <!-- Entries begin below. Newest first. -->
 
+## 2026-12-29 — Split prizes can be claimed, taken back and tracked part by part (#160, #161, #162)
+
+The claim page lists every part with its amount and unlock time. A part can be claimed once it
+unlocks, and the same link is opened again for the next one. Before that, the claim button is off and
+the page says when to come back. After the deadline the organizer takes back only the parts nobody
+claimed; claimed parts stay with the recipient. The campaign page, History, exports and reminder
+emails show what was really claimed, not the whole prize. Parts claimed or returned outside Kleym are
+picked up from the ledger.
+
+On Send prizes, adding a part shares the percentages evenly, always to 100%, and only the checkbox
+and its label turn tranches on or off.
+
+**Verified by:** `pnpm verify:claims`, `pnpm verify:reclaim`, `pnpm verify:reconcile`, the Playwright
+suite, and the Testnet runs in `qa/results/kleym-varial-week-2-2026-12-29` (Varial Wallet, 1 and
+400 USDC) and `qa/results/kleym-week-2-final-build-2026-12-29` (scripted).
+
+## 2026-12-28 — Claim to a typed Stellar address (#163)
+
+A recipient with no wallet at hand can type the address of an account that already accepts the
+prize's asset, check it, and claim without signing anything. Kleym looks the account up on Stellar
+first and refuses an address that does not exist or cannot receive the asset, before anything is sent.
+
+**Verified by:** `e2e/claim-page.spec.ts` and the Testnet runs in
+`qa/results/kleym-varial-week-2-2026-12-29` and `qa/results/kleym-typed-claim-2026-12-28`.
+
 ## 2026-12-24 — An unfinished Send prizes form comes back
 
 Refreshing or closing Send prizes no longer loses the form. What was typed is kept in that browser
