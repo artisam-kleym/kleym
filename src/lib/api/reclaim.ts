@@ -30,7 +30,7 @@ import { stellarContextProblem } from '@/lib/stellar/context'
 import { horizonResultCode } from './batches'
 import { recordClaimValuation, recordReclaimValuation } from './valuations'
 import { recipientOf } from './claims'
-import { trancheState } from '@/lib/campaign/tranches'
+import { HOLDS_MONEY, trancheState } from '@/lib/campaign/tranches'
 import { readDisposal } from '@/lib/stellar/disposal'
 import { feeChargedOf } from '@/lib/stellar/fees'
 import { ledgerSettlementTime } from '@/lib/stellar/settlement-time'
@@ -631,17 +631,15 @@ async function ledgerClaimant(balanceId: string): Promise<string | null> {
 /**
  * Moves the campaign to RECLAIMED once nothing is left to return.
  *
- * "Nothing left" means no link is still ACTIVE or EXPIRED — a CLAIMED link is
- * not outstanding, it is finished. A campaign whose links were all claimed by
+ * "Nothing left" means no link still holds money (`HOLDS_MONEY`) — a CLAIMED link
+ * is finished, unless it is a split prize with a part nobody claimed. A campaign whose links were all claimed by
  * recipients never becomes RECLAIMED; there was nothing to reclaim.
  */
 export async function settleReclaimStatus(
   campaignId: string,
 ): Promise<{ status: string; remaining: number }> {
   await settleVestingLinks(campaignId)
-  const remaining = await prisma.claimLink.count({
-    where: { campaignId, status: { in: ['ACTIVE', 'EXPIRED'] } },
-  })
+  const remaining = await prisma.claimLink.count({ where: { campaignId, ...HOLDS_MONEY } })
 
   if (remaining > 0) {
     const campaign = await prisma.campaign.findUniqueOrThrow({

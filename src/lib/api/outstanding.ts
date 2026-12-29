@@ -10,6 +10,7 @@
  */
 import Decimal from 'decimal.js'
 import { prisma } from '@/lib/db/client'
+import { OPEN_PART } from '@/lib/campaign/tranches'
 import { owned } from './session-guard'
 import { readSenderBalances, type SenderBalanceReader } from './reclaim'
 import { renewalSource, RenewalRefused } from './renewal'
@@ -36,6 +37,7 @@ export interface Outstanding {
 
 /** Pure: the ledger's balances for these links, counted and summed. */
 export function outstandingFromLedger(
+  /** A split prize (D1) has one balance per part, listed as its own row. */
   links: { balanceId: string | null }[],
   onLedger: Map<string, string>,
 ): { count: number; amount: string } {
@@ -66,20 +68,22 @@ export async function loadOutstanding(
   })
   if (!campaign) return null
 
-  const [links, rowsUnclaimed, remindable, onLedger] = await Promise.all([
+  const [links, parts, openLinks, openParts, remindable, onLedger] = await Promise.all([
     prisma.claimLink.findMany({ where: { campaignId: campaign.id, balanceId: { not: null } }, select: { balanceId: true } }),
-    prisma.claimLink.count({ where: { campaignId: campaign.id, status: { in: ['ACTIVE', 'EXPIRED'] } } }),
+    prisma.claimTranche.findMany({ where: { link: { campaignId: campaign.id }, balanceId: { not: null } }, select: { balanceId: true } }),
+    prisma.claimLink.count({ where: { campaignId: campaign.id, status: { in: ['ACTIVE', 'EXPIRED'] }, tranches: { none: {} } } }),
+    prisma.claimTranche.count({ where: { link: { campaignId: campaign.id }, ...OPEN_PART } }),
     // The same links the reminder pass will mail: a suspended link is not reminded.
     prisma.delivery.count({ where: { sentAt: { not: null }, email: { not: null }, link: { campaignId: campaign.id, status: 'ACTIVE', suspendedAt: null } } }),
     readBalances(campaign.senderPublicKey),
   ])
-  const { count, amount } = outstandingFromLedger(links, onLedger)
+  const { count, amount } = outstandingFromLedger([...links, ...parts], onLedger)
 
   return {
     count,
     amount,
     assetCode: campaign.assetCode,
-    rowsUnclaimed,
+    rowsUnclaimed: openLinks + openParts,
     expiresAt: campaign.expiresAt.toISOString(),
     expired: campaign.expiresAt.getTime() <= now.getTime(),
     reclaimScheduledFor: campaign.expiresAt.toISOString(),

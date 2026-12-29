@@ -8,10 +8,23 @@
  */
 import { z } from 'zod'
 import { Decimal } from 'decimal.js'
+import type { Prisma } from '@/generated/prisma/client'
 import { isStellarAmount } from '@/lib/stellar/amount'
 
 /** Month 1 SOW, D1: at most four balances per link. */
 export const MAX_TRANCHES = 4
+
+/** A part whose balance is still on the ledger, as the database sees it. */
+export const OPEN_PART = { status: { in: ['ACTIVE', 'EXPIRED'] } } satisfies Prisma.ClaimTrancheWhereInput
+
+/**
+ * Links with money the sender may still have to take back. A split prize reads
+ * CLAIMED once no part can reach the recipient, while a part nobody claimed
+ * still waits on the ledger, so the link's own status is not enough.
+ */
+export const HOLDS_MONEY = {
+  OR: [{ status: { in: ['ACTIVE', 'EXPIRED'] } }, { status: 'CLAIMED', tranches: { some: OPEN_PART } }],
+} satisfies Prisma.ClaimLinkWhereInput
 
 const trancheInput = z
   .object({

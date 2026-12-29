@@ -90,6 +90,11 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   a claim valuation) when any tranche was claimed, otherwise `RECLAIMED` under
   the reclaim hash. `settleReclaimStatus` does this on every reclaim path,
   including replays, so a stop between the record and the settle heals.
+- A link can read CLAIMED while a part nobody claimed still waits on the
+  ledger. That part stays outstanding (`HOLDS_MONEY` in
+  `src/lib/campaign/tranches.ts`): the campaign stays under Active as "Money to
+  take back", **Get it back** is offered, and the campaign is not RECLAIMED until
+  the part is returned. Progress on Home and the campaign page counts parts.
 - No receipt or `link.claimed` webhook is issued when reclaim settles a partly
   claimed link.
 - The campaign detail lists each part of a vesting link with its state and a

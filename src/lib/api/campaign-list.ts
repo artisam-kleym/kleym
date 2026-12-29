@@ -12,9 +12,10 @@
  * clause is the test that matters.
  */
 import { z } from 'zod'
-import type { Prisma } from '@/generated/prisma/client'
+import { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
 import type { HomeTab } from '@/lib/campaign/plain-words'
+import { HOLDS_MONEY } from '@/lib/campaign/tranches'
 import { serialiseAmount } from './campaigns'
 
 export const CAMPAIGN_STATUSES = [
@@ -102,8 +103,8 @@ export function homeTabWhere(tab: HomeTab, now: Date): Prisma.CampaignWhereInput
   const finished: Prisma.CampaignWhereInput = {
     OR: [
       { status: { in: ['RECLAIMED', 'CANCELLED'] } },
-      { expiresAt: { lte: now }, links: { none: { status: { in: ['ACTIVE', 'EXPIRED'] } } } },
-      { links: { some: {}, none: { status: { in: ['PENDING', 'ACTIVE', 'EXPIRED', 'FAILED'] } } } },
+      { expiresAt: { lte: now }, links: { none: HOLDS_MONEY } },
+      { links: { some: {}, none: { OR: [{ status: { in: ['PENDING', 'FAILED'] } }, HOLDS_MONEY] } } },
     ],
   }
   return tab === 'finished' ? finished : { NOT: finished }
@@ -135,6 +136,31 @@ function endOfDay(date: Date): Date {
   return end
 }
 
+export interface PartCount { claimed: number; total: number }
+
+/**
+ * Parts claimed per campaign, for campaigns with a split prize; an unsplit
+ * prize beside one counts as one part.
+ *
+ * `$queryRaw`, justified: `groupBy` cannot group parts by their link's
+ * campaign, and reading the rows is unbounded in the number of links. The ids
+ * are bound parameters and come from the caller's organisation-scoped read.
+ */
+export async function partCounts(campaignIds: string[]): Promise<Map<string, PartCount>> {
+  if (!campaignIds.length) return new Map()
+  const rows = await prisma.$queryRaw<{ campaignId: string; claimed: bigint; total: bigint }[]>(Prisma.sql`
+    SELECT l."campaignId" AS "campaignId",
+           COUNT(*) FILTER (WHERE COALESCE(t."status", l."status") = 'CLAIMED') AS "claimed",
+           COUNT(*) AS "total"
+    FROM "ClaimLink" l
+    LEFT JOIN "ClaimTranche" t ON t."linkId" = l."id"
+    WHERE l."campaignId" IN (${Prisma.join(campaignIds)})
+    GROUP BY l."campaignId"
+    HAVING COUNT(t."id") > 0
+  `)
+  return new Map(rows.map((r) => [r.campaignId, { claimed: Number(r.claimed), total: Number(r.total) }]))
+}
+
 export interface CampaignListRow {
   id: string
   name: string
@@ -146,6 +172,8 @@ export interface CampaignListRow {
   claimPolicy: string
   linkCount: number
   claimed: number
+  /** Split prizes (D1): parts claimed, out of all parts. Null when no prize is split. */
+  parts: PartCount | null
   status: string
   /** Nothing is left for the sender to do: see homeTabWhere. */
   finished: boolean
@@ -179,6 +207,8 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
         where: { AND: [{ organizationId, id: { in: campaigns.map((c) => c.id) } }, homeTabWhere('finished', now)] }, select: { id: true },
       })).map((c) => c.id))
 
+  const parts = await partCounts(campaigns.map((c) => c.id))
+
   const rows: CampaignListRow[] = campaigns.map((c) => ({
     id: c.id,
     name: c.name,
@@ -189,6 +219,7 @@ export async function listCampaigns(organizationId: string, query: CampaignListQ
     claimPolicy: c.claimPolicy,
     linkCount: c.linkCount,
     claimed: c._count.links,
+    parts: parts.get(c.id) ?? null,
     status: c.status,
     finished: finished.has(c.id),
     suspendedAt: c.suspendedAt,
