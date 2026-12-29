@@ -91,6 +91,14 @@ describe('sendReminders records before it enqueues', () => {
     expect(report.reminded).toBe(1)
   })
 
+  it('a split prize partly claimed: the email states what is still to come', async () => {
+    const d = deps()
+    const part = (status: string, amount: string) => ({ status, amount, unlockAt: null, expiresAt: EXPIRES })
+    db.delivery.findMany.mockResolvedValue([{ ...delivery, link: { ...delivery.link, tranches: [part('CLAIMED', '2.5'), part('ACTIVE', '10')] } }])
+    await sendReminders(d, NOW, { cursor, report: sink })
+    expect(d.enqueue).toHaveBeenCalledWith(expect.objectContaining({ amount: '10' }))
+  })
+
   it('enqueue rejects: the row is rolled back to what it was and the floor released', async () => {
     const d = deps()
     d.enqueue.mockRejectedValueOnce(new Error('redis gone'))

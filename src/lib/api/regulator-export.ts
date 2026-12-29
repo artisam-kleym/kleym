@@ -27,9 +27,21 @@ export const REGULATOR_COLUMNS = [
   'amountPerLink', 'senderPublicKey', 'sponsorPublicKey', 'expiresAt', 'screeningDecision', 'screenedAt',
   'linkId', 'label', 'reference', 'category', 'note', 'amount', 'linkStatus', 'ephemeralPublicKey', 'balanceId',
   'fundingTxHash', 'claimedBy', 'claimedAt', 'claimTxHash', 'claimMemoType', 'claimMemo',
+  // Last, so a reader of the earlier columns by position is unaffected.
+  'claimedAmount',
 ] as const
 
 export type RegulatorRow = Record<(typeof REGULATOR_COLUMNS)[number], string | null>
+
+/**
+ * How much of `amount` the recipient claimed, in the campaign's asset. A split
+ * prize (D1) counts its claimed parts, whether or not the link is finished;
+ * null when nothing was claimed.
+ */
+function claimedAmount(link: { status: string; amount: { toString(): string }; tranches: { status: string; amount: { toString(): string } }[] }): string | null {
+  const claimed = (link.tranches.length ? link.tranches : [link]).filter((part) => part.status === 'CLAIMED')
+  return claimed.length ? claimed.reduce((sum, part) => sum.plus(part.amount.toString()), new Decimal(0)).toFixed() : null
+}
 
 /** Campaigns created in the window, every link of each. Scoped by organisation in the query, never after. */
 export async function regulatorRows(query: RegulatorQuery): Promise<RegulatorRow[]> {
@@ -48,6 +60,7 @@ export async function regulatorRows(query: RegulatorQuery): Promise<RegulatorRow
         select: {
           id: true, label: true, reference: true, category: true, note: true, amount: true, status: true, ephemeralPublicKey: true, balanceId: true,
           claimedBy: true, claimedAt: true, claimTxHash: true, claimMemoType: true, claimMemo: true, batch: { select: { transactionHash: true } },
+          tranches: { select: { status: true, amount: true } },
         },
       },
     },
@@ -67,6 +80,7 @@ export async function regulatorRows(query: RegulatorQuery): Promise<RegulatorRow
         claimedBy: l.claimedBy, claimedAt: l.claimedAt?.toISOString() ?? null, claimTxHash: l.claimTxHash,
         // The deposit memo TX2 carried (#75): what an exchange credited the claimant from.
         claimMemoType: l.claimMemoType, claimMemo: l.claimMemo,
+        claimedAmount: claimedAmount(l),
       })
     }
   }

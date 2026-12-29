@@ -16,7 +16,6 @@
  * one address, and looking like a spammer is the fastest way to lose delivery.
  */
 import { createHash } from 'node:crypto'
-import Decimal from 'decimal.js'
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/db/client'
 import { logger } from '@/lib/config/logger'
@@ -26,6 +25,7 @@ import { redisPassCursor, type PassCursor } from '@/lib/queue/pass-cursor'
 import { recordPassReport, type PassReportSink } from '@/lib/queue/pass-report'
 import { REMINDER_INTERVAL_MS } from '@/lib/queue/schedule'
 import { emitWebhook } from '@/lib/webhooks/emit'
+import { toComeAmount } from '@/lib/campaign/tranches'
 import { outstandingLinks } from './suspend'
 
 const DAY_MS = 86_400_000
@@ -168,8 +168,9 @@ export async function sendReminders(
         link: {
           select: {
             id: true,
-            // What THIS link pays (#73), like the delivery email.
+            // What THIS link pays (#73), like the delivery email; for a split prize (D1), what is still to come.
             amount: true,
+            tranches: { select: { status: true, amount: true, unlockAt: true, expiresAt: true } },
             campaign: { select: { id: true, name: true, assetCode: true, expiresAt: true, reminderDaysBefore: true, user: { select: { username: true } } } },
           },
         },
@@ -216,7 +217,7 @@ export async function sendReminders(
         email: delivery.email,
         senderName: campaign.user.username,
         campaignName: campaign.name,
-        amount: new Decimal(delivery.link.amount.toString()).toFixed(),
+        amount: toComeAmount(delivery.link, now),
         assetCode: campaign.assetCode,
         expiresAt: campaign.expiresAt.toISOString(),
         sentAt: delivery.sentAt!.toISOString(),

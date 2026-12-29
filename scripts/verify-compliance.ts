@@ -305,6 +305,12 @@ async function regulatorExport(): Promise<void> {
   check('and none from another organisation', !rows.some((r) => r.campaignId === foreign.id))
   const claimed = rows.find((r) => r.reference === 'PAY-2026-001')!
   check('who sent what, to whom, when, and the transaction', claimed.createdBy === owner.username && claimed.amountPerLink === '5' && claimed.category === 'payroll' && claimed.claimedBy !== null && claimed.claimTxHash === 'ab'.repeat(32) && claimed.linkStatus === 'CLAIMED', JSON.stringify(claimed))
+  check('an unclaimed link has no claimed amount; a claimed one has its own', claimed.claimedAmount === claimed.amount && rows.filter((r) => r.linkStatus !== 'CLAIMED').every((r) => r.claimedAmount === null), JSON.stringify(rows.map((r) => [r.linkStatus, r.claimedAmount])))
+  const later = new Date(Date.now() + 86_400_000)
+  await prisma.claimTranche.createMany({ data: (['CLAIMED', 'RECLAIMED'] as const).map((status, i) => ({ linkId: claimed.linkId!, index: i + 1, amount: '2.5', expiresAt: later, status })) })
+  const split = (await regulatorRows({ organizationId: o.id })).find((r) => r.linkId === claimed.linkId)!
+  check('a split prize states only its claimed parts, beside the whole amount', split.claimedAmount === '2.5' && split.amount === claimed.amount, JSON.stringify([split.claimedAmount, split.amount]))
+  await prisma.claimTranche.deleteMany({ where: { linkId: claimed.linkId! } })
   check('no delivery email column', !(REGULATOR_COLUMNS as readonly string[]).includes('email'))
 
   const q = { organizationId: o.id, organizationName: o.name }

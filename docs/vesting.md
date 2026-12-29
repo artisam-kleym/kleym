@@ -95,10 +95,15 @@ The two predicates never overlap, and before `unlockAt` nobody can claim.
   `src/lib/campaign/tranches.ts`): the campaign stays under Active as "Money to
   take back", **Get it back** is offered, and the campaign is not RECLAIMED until
   the part is returned. Progress on Home and the campaign page counts parts.
-- No receipt or `link.claimed` webhook is issued when reclaim settles a partly
-  claimed link.
+- Settling a partly claimed link through reclaim sends no receipt email and no
+  `link.claimed` webhook. Its receipt, for the sum claimed, is issued the first
+  time the organisation downloads its receipts.
 - The campaign detail lists each part of a vesting link with its state and a
   link to the claim or refund transaction.
+
+- Reports state what moved: History shows the parts claimed, the regulator
+  export adds `claimedAmount` beside the whole `amount`, a reminder email states
+  what is still to come, and turning off one link states what is left in it.
 
 ## Reconciliation and the stranded-account monitor (#162)
 

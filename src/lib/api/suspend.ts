@@ -21,7 +21,7 @@ import { logger } from '@/lib/config/logger'
 import { trackCampaign } from '@/lib/analytics/server'
 import { emitWebhook } from '@/lib/webhooks/emit'
 import { recordAudit } from './audit'
-import { HOLDS_MONEY } from '@/lib/campaign/tranches'
+import { HOLDS_MONEY, heldAmount } from '@/lib/campaign/tranches'
 import { owned } from './session-guard'
 
 export type SuspendRefusal = 'draft' | 'settled' | 'expired'
@@ -202,12 +202,12 @@ export async function suspendLink(
 
   const link = await prisma.claimLink.findFirst({
     where: { id: linkId, campaignId: campaign.id },
-    select: { id: true, status: true, suspendedAt: true, amount: true },
+    select: { id: true, status: true, suspendedAt: true, amount: true, tranches: { select: { status: true, amount: true, unlockAt: true, expiresAt: true } } },
   })
   if (!link) return { kind: 'not-found' }
 
-  // The link's own amount (#73), not the campaign default.
-  const amount = new Decimal(link.amount.toString()).toFixed()
+  // The link's own amount (#73), not the campaign default; for a split prize (D1), what is left in it.
+  const amount = heldAmount(link)
   const base = { linkId: link.id, expiresAt: campaign.expiresAt, amount, assetCode: campaign.assetCode }
 
   if (link.suspendedAt) return { kind: 'ok', value: { ...base, suspendedAt: link.suspendedAt, already: true } }
