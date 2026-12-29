@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import Decimal from 'decimal.js'
 import { computeCost } from '@/lib/campaign/cost'
 import { EXPIRY_PRESETS, presetExpiry } from '@/lib/campaign/expiry'
-import { MAX_TRANCHES, halfwayTo, parseTrancheSchedule, payoutSchedule, splitIntoTranches, starterPlan, vestingPlanProblem } from '@/lib/campaign/tranches'
+import { MAX_TRANCHES, evenShares, halfwayTo, parseTrancheSchedule, payoutSchedule, splitIntoTranches, starterPlan, vestingPlanProblem } from '@/lib/campaign/tranches'
 
 const campaignExpiresAt = new Date('2027-03-01T00:00:00.000Z')
 const tranche = (amount: string, unlockAt: string | undefined, expiresAt = '2027-02-28T00:00:00.000Z') => ({ amount, ...(unlockAt ? { unlockAt } : {}), expiresAt })
@@ -114,6 +114,18 @@ describe('vestingPlanProblem', () => {
     expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: '' }], expiresAt)).toBe('Tranche 2 needs an unlock date and time.')
     expect(vestingPlanProblem([{ share: '50', unlockAt: null }, { share: '50', unlockAt: expiresAt }], expiresAt)).toBe('Tranche 2 must unlock before the campaign expires.')
     expect(vestingPlanProblem([{ share: '50', unlockAt: '2027-02-01T00:00:00.000Z' }, { share: '50', unlockAt: '2027-01-01T00:00:00.000Z' }], expiresAt)).toMatch(/unlock order/)
+  })
+})
+
+describe('evenShares', () => {
+  const step = { share: '', unlockAt: null }
+  it.each([[2, ['50', '50']], [3, ['33.33', '33.33', '33.34']], [4, ['25', '25', '25', '25']]])('shares %i tranches out to exactly 100%%', (count, shares) => {
+    const plan = evenShares(Array.from({ length: count }, () => step))
+    expect(plan.map((s) => s.share)).toEqual(shares)
+    expect(vestingPlanProblem(plan, '2027-03-01T00:00:00.000Z')).toBeNull()
+  })
+  it('keeps each unlock time', () => {
+    expect(evenShares([step, { share: '90', unlockAt: '2027-01-01T00:00:00.000Z' }])[1]).toEqual({ share: '50', unlockAt: '2027-01-01T00:00:00.000Z' })
   })
 })
 
