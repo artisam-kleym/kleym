@@ -86,6 +86,26 @@ wallet switches to another account.
 
 **Verified by:** `e2e/csv-gate.spec.ts`, `e2e/claim-page.spec.ts`.
 
+## 2026-12-23 — Varial Wallet claims, with account and network checks (#150, #151)
+
+Varial Wallet works for paying and claiming on desktop, and connects on Android. When the recipient
+changes the account in the wallet, the claim page follows it before claiming. On the wrong network it
+turns Claim off and asks for the right one. A wrong code or a wrong wallet is refused.
+
+**Verified by:** real claims with Varial Wallet desktop for all three link types, each with a refused
+case, in `qa/results/kleym-varial-desktop-claims-2026-12-23`. On Android, connecting was checked on a
+phone; a claim there was not part of this run.
+
+## 2026-12-21 — Pay one prize in up to four parts (#147, #148, #149)
+
+On Send prizes, an organizer can split a prize into two to four parts, each with its own share and
+unlock time. Every part is locked on Stellar separately, and nobody can claim it before it unlocks.
+Before paying, the review step shows the network reserve the parts need. Links paid in one go work as
+before.
+
+**Verified by:** the Testnet runs in `qa/results/kleym-vesting-funding-2026-12-21`,
+`qa/results/kleym-vesting-preview-2026-12-21` and `qa/results/kleym-vesting-recheck-2026-12-23`.
+
 ## 2026-09-17 — Campaign templates and recurring schedules (#82)
 
 A campaign's terms — asset, amount, expiry as an offset, claim policy, reminders, receive-as,

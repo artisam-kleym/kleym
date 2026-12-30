@@ -45,6 +45,8 @@ Stellar fees and reserves, so recipients do not need an XLM top-up.
 | Take back unclaimed parts | After the deadline, the sender can take back only the parts nobody claimed |
 | Reconciliation | Parts claimed or returned outside Kleym are recorded from the Stellar ledger |
 | [Typed-address claims](docs/typed-address-claims.md) | Claim to a typed Stellar address with no wallet connected |
+| Reserve preview | The network reserve a split prize needs is shown before payment |
+| Varial Wallet | Pay and claim on desktop, connect on Android |
 | Wallet and network checks | Claim and payment pages follow account changes and stop on the wrong network |
 | Simpler Send prizes form | Four steps, an optional backup key, and an unfinished form that comes back |
 
