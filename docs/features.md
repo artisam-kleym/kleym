@@ -20,6 +20,14 @@ State plainly when something is believed correct but unchecked (`AGENT.md` §6.5
 
 <!-- Entries begin below. Newest first. -->
 
+## 2026-12-30 — The homepage and README show December's features
+
+The public homepage has a section on split prizes, two more campaign cards (costs before you pay,
+checks before money moves) and two new answers: paying one prize in parts, and claiming without
+connecting a wallet. The README lists the December features with links to their guides.
+
+**Verified by:** `pnpm verify:landing`, and the new sections viewed at 390, 768 and 1280 px wide.
+
 ## 2026-12-29 — Split prizes can be claimed, taken back and tracked part by part (#160, #161, #162)
 
 The claim page lists every part with its amount and unlock time. A part can be claimed once it
@@ -77,6 +85,26 @@ On the claim page, a refusal about one wallet account now disappears when the
 wallet switches to another account.
 
 **Verified by:** `e2e/csv-gate.spec.ts`, `e2e/claim-page.spec.ts`.
+
+## 2026-12-23 — Varial Wallet claims, with account and network checks (#150, #151)
+
+Varial Wallet works for paying and claiming on desktop, and connects on Android. When the recipient
+changes the account in the wallet, the claim page follows it before claiming. On the wrong network it
+turns Claim off and asks for the right one. A wrong code or a wrong wallet is refused.
+
+**Verified by:** real claims with Varial Wallet desktop for all three link types, each with a refused
+case, in `qa/results/kleym-varial-desktop-claims-2026-12-23`. On Android, connecting was checked on a
+phone; a claim there was not part of this run.
+
+## 2026-12-21 — Pay one prize in up to four parts (#147, #148, #149)
+
+On Send prizes, an organizer can split a prize into two to four parts, each with its own share and
+unlock time. Every part is locked on Stellar separately, and nobody can claim it before it unlocks.
+Before paying, the review step shows the network reserve the parts need. Links paid in one go work as
+before.
+
+**Verified by:** the Testnet runs in `qa/results/kleym-vesting-funding-2026-12-21`,
+`qa/results/kleym-vesting-preview-2026-12-21` and `qa/results/kleym-vesting-recheck-2026-12-23`.
 
 ## 2026-09-17 — Campaign templates and recurring schedules (#82)
 

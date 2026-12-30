@@ -459,6 +459,11 @@
 .sectionIntro .textLink {
   margin-top: 24px;
 }
+.split {
+  align-items: center;
+  grid-template-columns: 1.1fr 1fr;
+  padding-top: 0;
+}
 .features {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -968,9 +973,13 @@
     padding-block: 40px;
   }
   .campaigns,
+  .split,
   .faq {
     grid-template-columns: 1fr;
     gap: 32px;
+  }
+  .split > div {
+    order: -1;
   }
   .sectionIntro > p:not(.sectionLabel),
   .faq > div:first-child > p:last-child {

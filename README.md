@@ -36,15 +36,33 @@ Stellar fees and reserves, so recipients do not need an XLM top-up.
 5. **Track the outcome.** Review claims and reclaim expired, unclaimed funds with
    the sender's authorisation.
 
+## New in December 2026
+
+| Feature | What it does |
+| --- | --- |
+| [Split prizes](docs/vesting.md) | Pay one prize in up to four parts, each with its own unlock time |
+| [Claim schedule](docs/vesting.md#claiming) | The claim page shows every part and refuses an early claim |
+| Take back unclaimed parts | After the deadline, the sender can take back only the parts nobody claimed |
+| Reconciliation | Parts claimed or returned outside Kleym are recorded from the Stellar ledger |
+| [Typed-address claims](docs/typed-address-claims.md) | Claim to a typed Stellar address with no wallet connected |
+| Reserve preview | The network reserve a split prize needs is shown before payment |
+| Varial Wallet | Pay and claim on desktop, connect on Android |
+| Wallet and network checks | Claim and payment pages follow account changes and stop on the wrong network |
+| Simpler Send prizes form | Four steps, an optional backup key, and an unfinished form that comes back |
+
+See the [feature notes](docs/features.md) for details and the
+[Varial Wallet test report](qa/results/kleym-varial-week-2-2026-12-29/README.md) for Testnet evidence.
+
 ## Built for real distribution workflows
 
 | For organisers | For recipients |
 | --- | --- |
-| Equal or individual prize amounts | A personal claim link |
+| Equal or individual prize amounts, paid at once or in parts | A personal claim link |
 | CSV recipient import and private link export | Desktop and Android browser flows |
 | Expiry settings and sender-authorised reclaim | Varial Wallet connection (formerly Freighter) |
 | Claim codes, email verification and assigned-wallet claims | No XLM top-up required for supported sponsored claims |
 | Campaign status and transaction history | A transaction receipt after a successful claim |
+| Taking back only the unclaimed parts of a split prize | Claiming to a typed address on open and claim-code links |
 
 An assigned-wallet claim restricts the destination on-chain. Email verification and
 claim codes add application checks; they do not replace that wallet restriction.
@@ -59,9 +77,9 @@ Testnet demonstration from the Artisam Labs team. Login credentials are not
 published in this repository.
 
 **The current deployment uses Stellar Testnet, not real funds. Mainnet is disabled.**
-Kleym is undergoing internal validation and has not yet onboarded external users.
-Desktop and physical Android Freighter flows have been demonstrated; the complete
-release test matrix and operational readiness work are still in progress. Lantern
+Two alpha testers tried Kleym on Testnet in December 2026: each created a prize, paid
+for it with Varial Wallet and claimed it. Desktop and physical Android wallet flows
+have been demonstrated; the complete release test matrix and operational readiness work are still in progress. Lantern
 integration is being prepared and is not advertised as a completed live integration.
 
 Freighter is now Varial Wallet. The [5 November regression and polish report](qa/results/kleym-varial-polish-2026-11-05/README.md)
