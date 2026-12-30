@@ -49,7 +49,7 @@ The interactive Testnet spike accepts `absent`, `existing-no-trustline` and `exi
 | Actual wallet/ledger lifecycle | Passed, with independent public verification at each settlement stage |
 | Hosted CI for implementation commit `7407286` | `startup_failure` before jobs ran; no passing hosted result established |
 
-Initial browser artifacts: [browser-result.json](browser-result.json), [desktop](desktop.png), [mobile](mobile.png). Public preflight: [preflight.json](preflight.json). Historical failed startup runs: PR event, push event. No job logs were available; the cause is not established. Keep PR #118 draft until current checks and review are resolved.
+Initial browser artifacts: [browser-result.json](browser-result.json), [desktop](desktop.png), [mobile](mobile.png). Public preflight: [preflight.json](preflight.json). Historical failed startup runs: 36653249733 (PR event), 36653194181 (push event). No job logs were available; the cause is not established. Keep PR #118 draft until current checks and review are resolved.
 
 ## Session and remaining work
 
