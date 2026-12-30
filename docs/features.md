@@ -20,6 +20,14 @@ State plainly when something is believed correct but unchecked (`AGENT.md` §6.5
 
 <!-- Entries begin below. Newest first. -->
 
+## 2026-12-30 — The homepage and README show December's features
+
+The public homepage has a section on split prizes, two more campaign cards (costs before you pay,
+checks before money moves) and two new answers: paying one prize in parts, and claiming without
+connecting a wallet. The README lists the December features with links to their guides.
+
+**Verified by:** `pnpm verify:landing`, and the new sections viewed at 390, 768 and 1280 px wide.
+
 ## 2026-12-29 — Split prizes can be claimed, taken back and tracked part by part (#160, #161, #162)
 
 The claim page lists every part with its amount and unlock time. A part can be claimed once it
