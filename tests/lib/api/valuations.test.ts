@@ -288,6 +288,24 @@ describe('recordPartReclaimValuation', () => {
     }
   })
 
+  it("never values Kleym's own refund when it commits between the two reads", async () => {
+    // Kleym's refund commits its batch and its attempt's SETTLED together, at whichever read comes first.
+    const s = stub()
+    let committed = false
+    vi.mocked(s.db.reclaimBatch.findUnique).mockImplementation((async () => {
+      const seen = committed ? { id: 'b1' } : null
+      committed = true
+      return seen
+    }) as never)
+    vi.mocked(s.db.ledgerAttempt.findUnique).mockImplementation((async () => {
+      const seen = { status: committed ? 'SETTLED' : 'CONFIRMED' }
+      committed = true
+      return seen
+    }) as never)
+    expect(await recordPartReclaimValuation('t2', at, s.db)).toBe(false)
+    expect(s.writes.upsert).toHaveLength(0)
+  })
+
   it('writes no row for the link of a wholly returned split prize', async () => {
     const { db, writes } = stub()
     vi.mocked(db.claimLink.findUnique).mockResolvedValue({ ...claimedLink, status: 'RECLAIMED', tranches: [{ status: 'RECLAIMED', amount: '250' }] } as never)
