@@ -1,7 +1,7 @@
 # Issue #110 — settlement timestamp provenance
 
 Implementation commit: `183440be360a579548544f1e198f11c35a5750e5`, draft PR #119
-to `develop-ade`. [Hosted CI run 37797295045](https://github.com/webnxt-2030/kleym/actions/runs/37797295045)
+to `develop-ade`. Hosted CI run 37797295045
 passed all four jobs, including real PostgreSQL/Redis and browser verification.
 Local typecheck/lint and 755 unit tests passed; the existing moderate audit
 gate remains passed with one disclosed low-severity transitive advisory.
