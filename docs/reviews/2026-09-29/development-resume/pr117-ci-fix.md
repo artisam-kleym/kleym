@@ -1,6 +1,6 @@
 # PR #117 compliance fixture correction
 
-Initial GitHub Actions run: https://github.com/webnxt-2030/kleym/actions/runs/36554758262. At commit a858f1740fb96e80c8f71ee7324898659c4fae02, build/audit, secret guards and browser checks passed; the database job stopped in `verify:compliance`.
+Initial GitHub Actions run: 36554758262. At commit a858f1740fb96e80c8f71ee7324898659c4fae02, build/audit, secret guards and browser checks passed; the database job stopped in `verify:compliance`.
 
 Decisive failure:
 

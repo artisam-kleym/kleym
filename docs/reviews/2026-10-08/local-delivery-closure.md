@@ -2,7 +2,7 @@
 
 Implementation: `0f48d4fe47180b9d57547e1466c93b0551a649dd`, PR #119 to `develop-ade`.
 
-[Hosted CI run 37795965439](https://github.com/webnxt-2030/kleym/actions/runs/37795965439)
+Hosted CI run 37795965439
 passed all four jobs: build/typecheck/lint/audit/unit, real PostgreSQL/Redis
 verification, browser verification and secret-handling guards. Local checks:
 751 unit tests, typecheck/lint and audit at moderate severity passed. Audit
