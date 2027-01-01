@@ -56,11 +56,11 @@ marked complete; progress descriptions below are local drafts for later review.
 
 | Issue | Local progress | Remaining acceptance |
 | --- | --- | --- |
-| [#107](https://github.com/webnxt-2030/kleym/issues/107) | Canonical address policy, runtime webhook/screening/OIDC/federation guard, redirect proof, guarded actual JWKS hook and fixed error categories | DNS private answers/rebinding still require socket-level validation or enforced egress. Actual deployment enforcement has not been proved; issue remains open |
-| [#102](https://github.com/webnxt-2030/kleym/issues/102) | Fewer reads under source lock with fresh sequence/capacity checks; no reuse of preparation observations for admission | Rerun current candidate's real PostgreSQL multi-process recovery/concurrency harness and measure deployed contention/throughput |
-| [#103](https://github.com/webnxt-2030/kleym/issues/103) | Exact spendable calculation reused consistently with the reserve observed in each stage, retaining liabilities and current reserve obligations | Campaign/organization caps, whole-lifecycle capital/reservations, alert/refill ownership and operational limits remain open |
-| [#111](https://github.com/webnxt-2030/kleym/issues/111) | Production build packaging corrected for native BullMQ | Hosted CI persistence wiring/evidence cadence still need qualification; local build is not hosted CI proof |
-| [#114](https://github.com/webnxt-2030/kleym/issues/114), [#115](https://github.com/webnxt-2030/kleym/issues/115) | Current local verification and readiness boundaries recorded | Fresh complete wallet/ledger/device matrix, backup/restore and separately approved capped release |
+| #107 | Canonical address policy, runtime webhook/screening/OIDC/federation guard, redirect proof, guarded actual JWKS hook and fixed error categories | DNS private answers/rebinding still require socket-level validation or enforced egress. Actual deployment enforcement has not been proved; issue remains open |
+| #102 | Fewer reads under source lock with fresh sequence/capacity checks; no reuse of preparation observations for admission | Rerun current candidate's real PostgreSQL multi-process recovery/concurrency harness and measure deployed contention/throughput |
+| #103 | Exact spendable calculation reused consistently with the reserve observed in each stage, retaining liabilities and current reserve obligations | Campaign/organization caps, whole-lifecycle capital/reservations, alert/refill ownership and operational limits remain open |
+| #111 | Production build packaging corrected for native BullMQ | Hosted CI persistence wiring/evidence cadence still need qualification; local build is not hosted CI proof |
+| #114, #115 | Current local verification and readiness boundaries recorded | Fresh complete wallet/ledger/device matrix, backup/restore and separately approved capped release |
 
 Two additional release gaps were inspected but not changed in this slice:
 

@@ -18,6 +18,12 @@ const prizes = (s: Record<string, string>) => [
   { label: 'Participant 1', amount: '5', tone: s.slate },
   { label: 'Participant 2', amount: '5', tone: s.slate },
 ]
+const PARTS = [
+  { label: 'Part 1', status: 'Claimed' },
+  { label: 'Part 2', status: 'Ready to claim' },
+  { label: 'Part 3', status: 'Unlocks 15 Mar' },
+  { label: 'Part 4', status: 'Unlocks 1 Apr' },
+]
 const STEPS = [
   {
     title: 'Set up your campaign',
@@ -42,12 +48,20 @@ const QUESTIONS = [
     body: 'Yes. Set a default amount for the campaign, then assign custom amounts to individual links. For example, award 20, 15 and 10 USDC to prize winners, and 5 USDC to each remaining participant. Review the total before funding.',
   },
   {
+    title: 'Can I pay one prize in parts?',
+    body: 'Yes. Split a prize into two to four parts and choose when each one unlocks. The recipient uses the same link each time. A part cannot be claimed before its unlock time, and after the campaign ends you can take back only the parts nobody claimed.',
+  },
+  {
+    title: 'Can someone claim without connecting a wallet?',
+    body: 'Yes, on an open or claim-code link. The recipient types the Stellar address of an account that already accepts the prize’s asset, checks it, and claims. Kleym refuses an address that cannot receive the prize before anything is sent.',
+  },
+  {
     title: 'Can I use Kleym on my phone?',
     body: 'Yes. You can create campaigns and open claim links in Android Chrome with Varial Wallet Mobile. On desktop, use the Varial Wallet extension. Return to the original browser tab after wallet approval to follow the result. Lantern integration is being prepared and will be available after its wallet release is verified.',
   },
   {
     title: 'What happens when a link expires?',
-    body: 'An expired link can no longer be claimed by its recipient. You can then take back what nobody claimed: open the campaign, choose Get it back and approve it in your wallet. It does not come back by itself.',
+    body: 'An expired link can no longer be claimed by its recipient. You can then take back what nobody claimed, including single parts of a split prize: open the campaign, choose Get it back and approve it in your wallet. It does not come back by itself.',
   },
   {
     title: 'What should I save before sharing?',
@@ -315,6 +329,89 @@ export function MarketingHome({
                 transaction receipts for ledger confirmation.
               </p>
             </article>
+            <article>
+              <span>
+                <Icon name="toll" size={24} />
+              </span>
+              <h3>Costs before you pay</h3>
+              <p>
+                Check the total and any network costs before your wallet asks
+                you to approve.
+              </p>
+            </article>
+            <article>
+              <span>
+                <Icon name="verified_user" size={24} />
+              </span>
+              <h3>Checks before money moves</h3>
+              <p>
+                Kleym follows account changes in your wallet and stops when it
+                is on the wrong network.
+              </p>
+            </article>
+          </div>
+        </section>
+        <section
+          id="split-prizes"
+          data-home-reveal
+          className={`${s.wrap} ${s.campaigns} ${s.split} ${s.section}`}
+          aria-labelledby="split-title"
+        >
+          <figure className={s.preview} aria-label="Illustrative prize paid in four parts">
+            <div className={s.campaignPreview}>
+              <div className={s.previewTop}>
+                <span className={s.previewMark}>
+                  <Icon name="redeem" size={20} />
+                </span>
+                <span>One prize, one link</span>
+                <span className={s.example}>Example</span>
+              </div>
+              <div className={s.previewHeading}>
+                <div>
+                  <p>Paid in 4 parts</p>
+                  <p className={s.total}>
+                    400 <span>USDC</span>
+                  </p>
+                </div>
+              </div>
+              <table className={s.prizes}>
+                <caption className={s.visuallyHidden}>Example unlock schedule</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">100 USDC each</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PARTS.map((part, index) => (
+                    <tr key={part.label}>
+                      <th scope="row">
+                        <span className={`${s.prizeNumber} ${index < 2 ? s.mint : s.slate}`}>{index + 1}</span>
+                        {part.label}
+                      </th>
+                      <td>{part.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <figcaption>Illustrative example. No funds are transferred here.</figcaption>
+          </figure>
+          <div className={s.sectionIntro}>
+            <p className={s.sectionLabel}>New: split prizes</p>
+            <h2 id="split-title">
+              One prize.
+              <br />
+              Paid in parts.
+            </h2>
+            <p>
+              Split a prize into up to four parts and choose when each one
+              unlocks. The recipient comes back to the same link for every part.
+            </p>
+            <p>
+              If a part is never claimed, you can take back just that part after
+              the campaign ends.
+            </p>
           </div>
         </section>
         <section
@@ -378,8 +475,11 @@ export function MarketingHome({
                   <Icon name="account_balance_wallet" size={24} />
                 </span>
                 <div>
-                  <h3>Connect your wallet</h3>
-                  <p>Check the receiving address and network.</p>
+                  <h3>Connect your wallet, or type your address</h3>
+                  <p>
+                    Check the receiving address and network. Open and claim-code
+                    links also accept a typed Stellar address.
+                  </p>
                 </div>
               </li>
               <li>

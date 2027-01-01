@@ -19,7 +19,7 @@ The third link expires October9,01:39Manila. Reclaim evidence is added only afte
 
 ## Foundation issue qualification
 
-The rows below identify scoped completion evidence. Fresh candidate CI passed all four required jobs in [run37817952364](https://github.com/webnxt-2030/kleym/actions/runs/37817952364) for `1853a5cf41df82cfb68bc2e7c511005feb01cda0`; PR125 merged into `develop-ade` as `994d18481525d736aed2ec5e745377e34d5ae54d`. The five foundation rows #97/#98/#99/#105/#111 are qualified. The final owner refund remains a required checkpoint for closing #100. These scoped closures do not close the parent launch gate.
+The rows below identify scoped completion evidence. Fresh candidate CI passed all four required jobs in run 37817952364 for `1853a5cf41df82cfb68bc2e7c511005feb01cda0`; PR125 merged into `develop-ade` as `994d18481525d736aed2ec5e745377e34d5ae54d`. The five foundation rows #97/#98/#99/#105/#111 are qualified. The final owner refund remains a required checkpoint for closing #100. These scoped closures do not close the parent launch gate.
 
 | Issue | Acceptance and decisive proof |
 | --- | --- |

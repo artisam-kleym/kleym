@@ -132,5 +132,5 @@ After the directory-enabled Lantern build and an approved HTTPS Kleym Testnet de
 
 ## References
 
-- [Centient Lantern integration](https://github.com/webnxt-2030/Centient/blob/main/docs/lantern-integration.md) and its `lib/stellar/lantern.ts`, `wallet-lantern.ts` (reference commit b7a3718d93595e10e99bfb10ace4b16a7a11b67e).
+- Centient Lantern integration and its `lib/stellar/lantern.ts`, `wallet-lantern.ts` (reference commit b7a3718d93595e10e99bfb10ace4b16a7a11b67e).
 - [Lantern directory](https://github.com/kimerran/stellar-lantern/blob/develop/src/core/miniapps/directory.ts) (reference commit 68e87a4a55f5e753ebc5294afa6b418a0f1214eb), plus the supplied 0.6.2 extension's actual Apps bundle and manifest. This is reference source, not an edited Lantern checkout.

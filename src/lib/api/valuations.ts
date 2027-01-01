@@ -166,9 +166,12 @@ export async function recordPartReclaimValuation(trancheId: string, rates: RateS
     },
   })
   if (!part || part.status !== 'RECLAIMED' || !part.reclaimTxHash || !part.reclaimedAt) return false
-  if (await db.reclaimBatch.findUnique({ where: { transactionHash: part.reclaimTxHash }, select: { id: true } })) return false
+  // The attempt is read BEFORE the batch. Kleym's refund commits its batch and SETTLED together, so an attempt
+  // read as SETTLED guarantees the batch read after it sees the batch. In the other order both reads can fall
+  // either side of that commit (no batch yet, then SETTLED), and the refund would be valued twice.
   const attempt = await db.ledgerAttempt.findUnique({ where: { transactionHash: part.reclaimTxHash }, select: { status: true } })
   if (attempt && (attempt.status === 'SUBMITTED' || attempt.status === 'CONFIRMED')) return false
+  if (await db.reclaimBatch.findUnique({ where: { transactionHash: part.reclaimTxHash }, select: { id: true } })) return false
   // Before parts had rows of their own, a wholly returned split prize was valued once, on its link.
   if ((await db.valuation.findUnique({ where: { linkId: part.linkId }, select: { kind: true } }))?.kind === 'RECLAIM') return false
   const { campaign } = part.link

@@ -1,6 +1,6 @@
 # Issue #97: recipient without a trustline - preparation
 
-Date: 2026-09-30. [Issue #97](https://github.com/webnxt-2030/kleym/issues/97), [draft PR #118](https://github.com/webnxt-2030/kleym/pull/118).
+Date: 2026-09-30. Issue #97, draft PR #118.
 
 ## Result
 
